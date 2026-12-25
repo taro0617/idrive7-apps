@@ -7,7 +7,7 @@
 ### 1. 데이터의 신뢰 순서
 
 1. 자신의 HU 서비스 카탈로그(공개 app 개발 문서상 `/etc/oap/someip/someip-interfaces.json`)의 버전별 schema.
-2. 자신의 기존 앱 환경에서 수집한 `someipInterfaces/*.json`과 실제 수신 raw 샘플. 사용자는 `~/source/bmw-mgu/oap_12204.tar`와 `x_call@4.25.3.tgz`를 로컬에 보유한다. 과거 `oap_12204`의 파일 44개 파싱 기록이 있지만 이 문서 작성 환경에서는 실제 원본 raw 및 schema를 열람하지 않았다. 원본은 Git 제외 및 외부 비공개.
+2. 자신의 기존 앱 환경에서 수집한 `someipInterfaces/*.json`과 실제 수신 raw 샘플. 사용자는 `~/source/bmw-mgu/oap_12204.tar`와 `x_call@4.25.3.tgz`를 로컬에 보유한다. 과거 `oap_12204`의 파일 44개 파싱 기록이 있지만 로컬 tar의 파일 목록은 §3.1에서 대조했다. 대상 차량의 원본 raw 및 FES schema는 미확인이다. 원본은 Git 제외 및 외부 비공개.
 3. BASE `kit/runtime/signals.js`, `car.js`, 앱의 `app.json` 및 decoder.
 4. BENCH/IX/CLUSTER/ITERIO/HUD-SIGNALS 등 구현과 코드.
 5. 일반 SOME/IP 문서 또는 추정은 발견 단계까지만 사용한다.
@@ -41,7 +41,7 @@
 
 | 영역 / 논리 값 | Interface · field / 서비스 | 데이터 및 처리 | 근거/상태 |
 |---|---|---|---|
-| Driving mode / FES | `vehicle.FES.statusFESVehicleDynamicSwitchHMI` | 현재 주행 모드 notification. Comfort, Sport, Sport+, Eco Pro 등; 실제 enum/type/경로 검증 | BENCH DEVELOPING, BASE Redline, 기존 TARO 구현; 대상 raw 확인 필요 |
+| Driving mode / FES | `de.bmw.infotainment.drivingexcitement.FES.statusFESVehicleDynamicSwitchHMI` | `actualValueModeDrivingExperience` | §3.1 코드·모의 입력, G02 미확인 |
 | RPM | `vehicle.CDS.statusEngineSpeed2` | 공개 decoder raw × 0.25 rpm | BASE README §7; target catalog 대조 |
 | 차량 속도 | `vehicle.Vehicle2.statusCarSpeed2` | raw × 0.015625 km/h | BASE §7; target catalog 대조 |
 | 수온/유온 | `vehicle.CDS.statusEngineTemperature` | `temperatureEngineDrive`, `temperatureEngineOilDrive`; raw - 48 °C | BASE §7; target catalog 대조 |
@@ -65,41 +65,97 @@
 
 기어, 실제 주행 모드, M Setup, M preset, 변속 프로그램, Drivelogic, 가상 앱 선택값을 서로 치환하지 않는다. 예를 들어 Sport+나 패들 변속만으로 S3라고 판단하지 않는다. 추후 응답 분석으로 신호를 발견하면 `docs/INTERFACES.md`에 근거를 추가한다.
 
+### 3.1 주행 모드 FES 읽기 근거
+
+| 구분 | Interface | Field | 응답 멤버 | Instance / Access |
+|---|---|---|---|---|
+| BASE 선언과 BENCH 모의 입력 | `de.bmw.infotainment.drivingexcitement.FES` | `statusFESVehicleDynamicSwitchHMI` | `actualValueModeDrivingExperience` | BASE `'1'` / `rs` |
+
+Redline과 Live Data에서 동일한 신호 선언을 확인했다. BENCH는 같은 필드와 멤버를 모의 주입한다. 대상 G02 카탈로그와 원본 수신값을 대조하기 전까지 검증 단계는 **upstream_referenced**이다. 신호 사용 근거는 로컬 소스다. [권한 선언](../apps/live_data/app.json), [BENCH 원본 HUD 앱](../../apps/apps/idrive_hud_widgets/app.json)도 대조했다.
+
+- BASE `7790b96` [Redline 권한](../apps/redline/app.json#L27), [수신부](../apps/redline/main.js#L201), [Car](../kit/runtime/car.js#L243), [Live Data](../apps/live_data/signals.js#L142). [빌더](../kit/tools/build.py#L379)는 기본 인스턴스 문자열 1을 지정하며 r은 getter, s는 notifier다. [watch](../kit/runtime/signals.js#L75)는 가용 시 getter가 있으면 조회하고 알림도 같은 핸들러로 전달한다. 이 필드의 쓰기 요청은 없다. [카탈로그 대조](../kit/tools/build.py#L476)에서 지원하지 않는 플래그가 제거될 수 있으므로 생성 manifest도 확인한다.
+- BENCH `bfecc14`의 [입력 버튼](../../apps/bench/page.html)과 [주입부](../../apps/bench/run-app.js#L89)는 4 Comfort, 1 Sport, 2 Sport+, 7 Eco Pro를 숫자로 매초 주입한다. 미전송 선택은 주입 중단이다. Live Data의 문자열 fixture와 함께 콜백 객체 형태를 재현하는 근거다. 예시 `{"actualValueModeDrivingExperience":"SPORT_DYNAMIC"}`은 모의 입력이다. 숫자 예시는 `{"actualValueModeDrivingExperience":4}`이다. 이 예시는 코드가 접근하는 멤버만 보여 준다.
+
+읽기 선언은 아래처럼 해당 필드만 요청한다. 인스턴스는 빌더 기본값으로 지정된다. 기존 앱의 _optional 사유나 무관한 토크·부스트 필드는 제외한다.
+
+```json
+{
+  "signals": {
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "statusFESVehicleDynamicSwitchHMI": "rs"
+    }
+  }
+}
+```
+
+구독 결과의 available, error, shutdown()을 확인한다. 조회 실패와 무응답을 구분한다. 최초 조회와 알림의 순서가 바뀌는 사례를 fixture에 포함한다. 차종별 enum은 코드에서 식별한 값과 실차에서 관측한 값을 각각 기록한다.
+
+#### 코드별 enum 해석
+
+아래 문자열 이름은 [BENCH shared/hud.js](../../apps/shared/hud.js#L423)의 이름표다. 숫자와 문자열이 대상 차량에서 모두 전송되는지는 UNKNOWN이다.
+
+| 숫자 | BENCH 문자열 | Live Data 표시 |
+|---|---|---|
+| 1 | `SPORT_DYNAMIC` | Sport |
+| 2 | `SPORT_EXPERT` | Sport plus |
+| 3 | `SPORT_INDIVIDUAL` | Sport individual |
+| 4 | `COMFORT` | Comfort |
+| 5 | `COMFORT_PLUS` | Comfort plus |
+| 6 | `COMFORT_INDIVIDUAL` | Comfort individual |
+| 7 | `ECO_PRO_EFFICIENT` | Eco pro |
+| 8 | `ECO_PRO_PLUS` | Eco pro plus |
+| 9 | `ECO_PRO_INDIVIDUAL` | Eco pro individual |
+| 10 | `ADAPTIVE` | Adaptive |
+| 15 | `PHEV_SPORT_STANDARD` | 해당 표에 없음 |
+| 16 | `PHEV_SPORT_INDIVIDUAL` | 해당 표에 없음 |
+| 17 | `PHEV_HYBRID_STANDARD` | 해당 표에 없음 |
+| 18 | `PHEV_HYBRID_ECO` | 해당 표에 없음 |
+| 19 | `PHEV_HYBRID_COMFORT` | 해당 표에 없음 |
+| 20 | `PHEV_ELECTRIC_STANDARD` | 해당 표에 없음 |
+| 21 | `PHEV_ELECTRIC_INDIVIDUAL` | 해당 표에 없음 |
+| 22 | `PHEV_BATTERYCONTROL` | 해당 표에 없음 |
+| 23 | `PHEV_SPORT_PLUS` | 해당 표에 없음 |
+| 28 | `BOOST` | 해당 표에 없음 |
+
+- Live Data는 문자열 SPORT_DYNAMIC, SPORT_EXPERT, ECO_PRO_EFFICIENT도 직접 매핑한다. 0, 61, 62, 63은 해당 앱에서 null 처리한다. G02의 무효 코드 확정은 보류한다.
+- [Redline driveModeOf](../apps/redline/hud.js#L499)는 1~3·15·16·23·28을 sport, 4~6·10을 comfort, 7~9를 eco, 17~22를 hybrid로 묶는다. 문자열은 대문자 변환 후 SPORT/BOOST, HYBRID/ELECTRIC/BATTERY, ADAPTIV, ECO, COMFORT/TRAFFIC 순으로 검색한다. HUD 레이아웃 선택용 분류라서 세부 모드 표시에는 원시 구분을 보존한다.
+- G02 서비스 ID, 버전, 실제 인스턴스, getter ID, notifier ID, 이벤트 그룹, wire type, 전체 응답 구조, 유효·무효 enum, 갱신 주기, 원본 샘플은 UNKNOWN이다. 로컬 OAP tar의 인터페이스 파일 목록에서 FES 정의를 찾지 못했다. G02 수신은 NOT RUN이다. 대상 카탈로그 검증은 BLOCKED다.
+- 최초 미수신·미등록 enum은 `unknown`, 연결 소실은 `disconnected`로 관리한다. 변경 알림만 있는 경우 동일 모드 유지 시간을 장애로 판정하지 않는다. 실제 만료 기준은 미정이다.
+
 ### 4. 인터페이스 문서화 템플릿
 
 신규 및 수정 signal마다 아래 정보를 실제 확인된 값으로 기록한다. 없는 값은 명시적으로 `unknown` 또는 `not_applicable`.
 
 ```yaml
 logicalKey: drive.mode
-interface: de.bmw.infotainment.vehicle.FES
+interface: de.bmw.infotainment.drivingexcitement.FES
 field: statusFESVehicleDynamicSwitchHMI
-# 예시는 문서화 schema이며 실제 app.json schema가 아니다.
-instance: unknown
+responseMember: actualValueModeDrivingExperience
+instance: '1'  # checkout 구독값
+access: 'rs'
 interfaceVersion: unknown
 serviceId: unknown
 getterId: unknown
 setterId: not_applicable
 notifierId: unknown
 eventGroup: unknown
-access: subscribe
-requestSchema: not_applicable
+requestSchema: unknown
 responseSchema: unknown
 rawType: unknown
 rawSample: unknown
 normalizedType: enum
-enumMapping: unknown
+enumMapping: see_section_3_1
 invalidValues: unknown
 unit: not_applicable
-staleAfterMs: 6000   # 기존 TARO drive-mode 정책; 타 신호에는 독립 설정
+staleAfterMs: unknown
 source:
-  repo: bimmer-lab/apps
-  path: docs/DEVELOPING.md
-  commit: unknown
+  commit: 7790b96
+  path: apps/redline/main.js
   targetCatalog: unknown
 verification:
   status: upstream_referenced
   device: G02-ID7
-  evidence: unknown
+  evidence: code_only
 ```
 
 검증 상태는 `unknown` / `upstream_referenced` / `catalog_verified` / `fixture_verified` / `car_observed` / `car_validated`를 구분한다. fixture 통과를 car_validated로 승격하지 않는다. 수신 raw를 보존하되 VIN/계정/개인 위치 등 식별 가능 데이터는 제거한다.
@@ -125,7 +181,7 @@ Independent CID emu OR Cluster/HUD bench fixture
 
 - Demo 상태는 실제 데이터 store/history와 분리하고 UI에 DEMO를 명시한다. 실차에서는 demo 기본 OFF; 신호가 끊겼다고 demo로 자동 전환하지 않는다.
 - 유효하지 않은 값은 0, Comfort, D1 같은 정상 상태로 바꾸지 않는다. 숨김/대시/Unavailable 중 기능에 맞게 처리한다.
-- `taro_drive_mode`의 기존 6초 timeout 정책을 보존하되, 변화 시에만 발생하는 event는 timeout과 실제 subscription health를 별도 검토한다. 한동안 모드가 변경되지 않은 것을 바로 장애로 결론짓지 않는다.
+- 주행 모드의 6초 정책은 후보로만 두고 변경 알림과 구독 상태를 별도로 검증한다.
 - 처음 수신 전, 중복 이벤트, 순서 역전, 잘못된 raw type/enum, disconnect, 재구독, stale, recovery를 테스트한다.
 - 실차 조회는 필요할 때만 하고 폴링/로그/타이머가 차량의 sleep을 방해하지 않도록 종료 시 정리한다.
 - 배포 가능 코드는 신호/서비스에 최소 접근만 한다. 진단 write/clear, 코딩, security session, 제동/조향/구동 토크 관련 제어 등을 자동 실행하지 않는다.

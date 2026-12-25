@@ -210,7 +210,7 @@ CLUSTER는 실제 DKOMBI/HUD 출력에 사용하는 cluster-render 구현과 프
 - 요청, 응답, notifier, broadcast, UDS, renderer IPC를 구분한다. method ACK와 실제 차량 상태 변경을 혼동하지 않는다.
 - 신규 인터페이스마다 interface/field, instance/version, service ID, request/response/event schema, raw type/sample, normalized unit, enum mapping, invalid sentinel, timeout, evidence(commit/catalog/device), 검증 상태를 기록한다.
 - 데이터 흐름: raw → 검증 → decoder(단위·enum) → timestamped state → view model → target renderer. 기존 ctx.signals/car.js가 변환했다면 중복 변환하지 않는다.
-- FES drive mode, actual gear, M Setup, M1/M2, DL은 서로 다른 상태다. FES 주행 모드 수신 후보는 `de.bmw.infotainment.vehicle.FES.statusFESVehicleDynamicSwitchHMI`이며 target raw 검증이 필요하다.
+- FES drive mode, actual gear, M Setup, M1/M2, DL은 서로 다른 상태다. BASE 소스의 읽기 계약은 `de.bmw.infotainment.drivingexcitement.FES` → `statusFESVehicleDynamicSwitchHMI` → `actualValueModeDrivingExperience`, instance `1`, access `rs`다. [docs/INTERFACES.md §3.1](docs/INTERFACES.md)의 코드·모의 enum과 G02 실차 검증 단계를 구분한다.
 - M1/M2·DL(D1~D3/S1~S3)·배기 상태는 대상 차량의 확인되지 않은 값으로 표시하거나 추정하지 않는다. Sport+와 패들 입력을 DL로 대체하지 않는다.
 - valid/unknown/stale/disconnected/unsupported를 구분한다. unknown을 Comfort, 0, D1 등의 정상값으로 변환하지 않는다. 유효하지 않은 자체 overlay는 숨기거나 해제한다.
 - TTL은 신호 갱신 특성에 따라 정한다. 레거시 Drive Mode의 6초 정책은 초기 후보이며 event-on-change 신호의 건강 상태와 별도 검증한다.
@@ -219,6 +219,10 @@ CLUSTER는 실제 DKOMBI/HUD 출력에 사용하는 cluster-render 구현과 프
 - `kit/tools/check_signals.py`, `sigdoc.py` 등 실제 CLI를 확인해 카탈로그 검증한다. 카탈로그 부재 또는 raw 미수집은 NOT RUN/BLOCKED라고 보고한다.
 
 ## 8. UI 및 렌더링 계약
+
+- 신규 MGU UI 페이지 구현 전에 [docs/NATIVE_UI.md](docs/NATIVE_UI.md), 관련 upstream README·기술 문서와 실제 빌더·Runtime 구현을 반드시 확인한다. API와 데이터 구조는 근거를 확인하고 미확인은 UNKNOWN으로 기록한다.
+- 메뉴와 설정은 Native RHMI 우선이다. 기존 native 컴포넌트로 구현 가능한 메뉴와 설정을 Custom Canvas로 다시 만들지 않는다.
+- Ambient Drive와 LocalSend는 읽기 전용 Native UI 참조로 활용한다. 참조 앱의 확장 키를 BASE 지원으로 간주하지 않는다. 기존 BASE 빌더·Runtime과 화면별 독립 에뮬레이터 운영 방식을 유지한다.
 
 - MGU native HMI 페이지를 추가하거나 수정하기 전 적용 가능한 RHMI 컴포넌트와 허용된 stock 앱의 동작, SDK의 지원 widget을 조사한다. UX 목적에 가장 적합한 native 목록·설정·선택·슬라이더·대화상자를 고른다.
 - 모든 것을 label/button/Canvas로 만들지 않는다. 커스텀 계측/그래프/overlay에만 필요한 drawing API를 사용한다. 기존 navigation/focus/input/Back/Home을 유지한다.
