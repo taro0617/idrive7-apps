@@ -1,0 +1,296 @@
+# AGENTS.md — TARO / BMW Custom MGU (ID7)
+
+> 적용 범위: `idrive7-apps` 저장소 전체. 신규 앱, 기존 앱, Runtime, 빌드, 테스트, 배포에 적용한다.
+> 신규 앱·화면 구조 작업 전 [docs/APP_DEVELOPMENT.md](docs/APP_DEVELOPMENT.md), 차량 데이터 작업 전 [docs/INTERFACES.md](docs/INTERFACES.md)를 읽는다.
+> 기준 환경: 2026-12-26. 아래 현황은 사용자 Mac에서 실행한 결과이며 실제 HU 호환성은 별도로 검증한다.
+
+## 1. 가장 중요한 규칙
+
+- 이 프로젝트는 BMW iDrive 7(MGU)의 native OAP 앱 프로젝트다. **TARO 앱의 유일한 개발 저장소는 `~/source/mgu/idrive7-apps`이다.**
+- 기존 App Kit, `app.json`, `main.js`, `kit/runtime`, RHMI, `kit/tools/build.py`, MGU Store 패키징을 유지한다.
+- MGU, DKOMBI, HUD가 각각 필요한 앱도 하나의 소스와 하나의 도메인 상태를 유지한다. target 차이 때문에 앱을 복제하지 않는다.
+- **에뮬레이터는 별도 저장소에서 독립 실행한다.** MGU는 BASE의 emulator, HUD와 Cluster는 BENCH의 기존 bench를 사용한다. 세 화면 동시 표시, 통합 Bench, 공통 simulator server 개발은 요구하지 않는다.
+- BASE로 BENCH의 `kit/`, `bench/`, `shared/`, `tools/`를 통째로 이식하지 않는다. 앱 경로 연결 또는 검증된 staging 연결만 검토한다. 이미 있는 기능을 다시 개발하지 않는다.
+- 기본 기능은 읽기 전용 차량 정보와 보조 표시다. 실차 쓰기, 차량 제어, 진단 변경, 실차 설치, 서비스 재시작, 펌웨어/코딩 변경은 별도 명시적 승인과 안전성 검토 없이는 실행하지 않는다.
+- 미확인 API, enum, service ID, instance, 값의 단위, 신호 의미, 메서드 응답을 추측해 구현하지 않는다. UNKNOWN을 정상 상태로 표시하지 않는다.
+- M 계열의 절제된 스포츠 HMI에 어울리는 독자적인 보조 UI를 만든다. native component 우선, 순정 UI의 안전 정보와 내비게이션을 보존하고 보호된 그래픽/폰트/로고 또는 화면의 픽셀 복제를 금지한다.
+- 작은 변경으로 해결한다. 코드 주석과 문서는 최종 상태를 설명한다. 변경 이력은 Git에 남긴다. 라벨을 반복하는 UI 도움말을 추가하지 않는다.
+- 한국어로 사용자에게 설명하되 코드 식별자, API, Git 메시지는 명확한 영어를 기본으로 한다.
+
+## 2. 저장소 및 로컬 환경
+
+| 별칭 | 로컬 경로 | origin (private) | upstream (공개 원본) | 책임 |
+|---|---|---|---|---|
+| BASE | `~/source/mgu/idrive7-apps` | `taro0617/idrive7-apps` | `cauliflowermossgrape/idrive7-apps` | 앱 소스·빌드·CID emulator |
+| CLUSTER | `~/source/mgu/idrive-apps` | `taro0617/idrive-apps` | `robertnisipeanu/idrive-apps` | 실차 cluster-render 프로토콜·클라이언트 참고 |
+| BENCH | `~/source/mgu/apps` | `taro0617/apps` | `bimmer-lab/apps` | DKOMBI·HUD 로컬 테스트 |
+| LOCAL-REF | `~/source/bmw-mgu` | 없음/별도 확인 | 해당 없음 | 소유 차량 백업·구 개발 checkout·개인 자료 |
+
+```text
+~/source/
+├── mgu/
+│   ├── idrive7-apps/        # BASE · feature/drive-mode 개발 브랜치
+│   │   ├── AGENTS.md
+│   │   ├── apps/taro_<feature>/
+│   │   ├── kit/runtime/
+│   │   ├── kit/tools/
+│   │   ├── docs/
+│   │   ├── oap-sdk/        # 로컬 전용, Git 제외
+│   │   └── dist/           # 로컬 전용, Git 제외
+│   ├── idrive-apps/         # CLUSTER
+│   └── apps/               # BENCH
+│       ├── bench/
+│       ├── shared/
+│       └── apps/
+└── bmw-mgu/                # 별도 reference/기존 작업
+    ├── x_call@4.25.3.tgz
+    ├── oap_12204.tar
+    └── local-ref/x_call-4.25.3/
+```
+
+- 작업 시작 시 cwd, `git rev-parse --show-toplevel`, `git status --short`, branch, commit SHA, `git remote -v`를 확인한다. 위 경로/브랜치는 기준 환경이며 실제 checkout을 우선한다.
+- BASE의 현재 개발 브랜치는 `feature/drive-mode`, CLUSTER/BENCH는 `main`을 기준으로 확인한다. 다른 feature branch 작업은 사용자 변경을 보존하며 진행한다.
+- `origin`은 사용자 소유 private repository, `upstream`은 공개 원본이다. upstream은 조회·fetch·참고용이며 명시 승인 없이 push하지 않는다. 다른 저장소를 병합하거나 upstream sync/reset/force-push하지 않는다.
+- 개발 머신: Mac Studio M2 Max / Apple Silicon / macOS. 로컬 Node.js v22.24.0 (nvm), Python 3.15.2가 사용자 환경에서 실행됨. 실제 HU Node 8.x(공개 사례 8.16.2)는 별도 확인한다.
+- Homebrew Node 26.13.1의 llhttp 9.4/9.5 라이브러리 불일치가 발생할 수 있다. nvm 경로와 `node -v`, `which node`, `nvm which 22`를 확인하고 Py/Node 환경을 임의로 교체하지 않는다.
+- 실차 후보: 2020 BMW X4 G02 Pre-LCI, xDrive, B46 계열, 8HP51, HU_MGU ID7 Lite, DKOMBI4 M View. HU 018 계열 및 정확한 I-step은 실차 기록으로 확인한다. F98 M 차량과 같은 기능·인터페이스가 있다고 가정하지 않는다.
+- `~/source/bmw-mgu/taro`에 있는 레거시 TARO 작업은 참고 대상이다. 현재 BASE에 `taro_drive_mode`가 실제 존재하는지 확인하며 레거시 파일을 임의로 이식하지 않는다.
+
+### 기준 환경에서 실제로 확인한 결과
+
+| 검증 | 결과 |
+|---|---|
+| BASE `node kit/tools/test_runtime.js` | runtime: all ok |
+| BASE `python3 kit/tools/build.py redline` | Redline 2.2.9, `dist/redline@2.2.9.mgu`, 2206 KiB |
+| BASE `node kit/tools/emu.js redline` | 8077, renderer 연결 및 CID 화면 출력 |
+| BENCH `node bench/server.js` | 8078, 원본 HUD Widgets 화면 출력 |
+| BENCH `node bench/server.js cluster_themes` | 8078, 원본 Cluster Themes 화면 출력 |
+| BASE Git 상태 | feature/drive-mode, clean; oap-sdk/ 및 dist/ ignore 확인 |
+| TARO 신규 앱의 BENCH 호환 및 실차 테스트 | NOT RUN; 앱별 검증 필요 |
+
+위 결과는 baseline의 성공 여부이며 모든 앱이나 실차 설치의 성공을 뜻하지 않는다.
+
+## 3. 참조 프로젝트와 근거 확인
+
+| 역할 | 공개 원본 | 조사 대상 |
+|---|---|---|
+| BASE | https://github.com/cauliflowermossgrape/idrive7-apps | apps/, kit/runtime, build.py, emu.js, hu-stub.js, README 앱/신호 문서 |
+| CLUSTER | https://github.com/robertnisipeanu/idrive-apps | native/cluster-render, client, protocol, capability/target |
+| BENCH | https://github.com/bimmer-lab/apps | bench/server.js, run-app.js, page.html, shared, Cluster Themes와 HUD Widgets |
+| IX | https://github.com/suhailpatel/id7-apps | template, 앱 생성, preview, Store 빌드, Node 호환 사례 |
+| EVA | https://github.com/PenguinDukeYDAuto/idrive7-EVAHUD | BASE/BENCH/CLUSTER 사용 사례 |
+| STORE | https://github.com/robertnisipeanu/mgu-store | Store 설치/업데이트, donor SDK, requires, release 규칙 |
+| ITERIO | https://github.com/IterioDev/car-apps | Car Data, Seats, Comfort, overlay 인터페이스 후보 |
+| SIGNALS | https://github.com/mlurker/bmw-idrive7-apps | 공개 HUD/차량 신호 분석 도구 |
+| SIGNAL-UI | https://github.com/ALMSTRA/idv7lol | 렌더러/신호 아키텍처 참고 |
+
+- 실제 checkout → 기존 앱 구현 → BASE runtime → CLUSTER 프로토콜 → BENCH 구현 → 실차 카탈로그/관측을 대조한다. 다른 공개 레퍼런스는 기능 발견에 활용한다.
+- 신호·API의 구체적인 계약은 대상 HU의 카탈로그와 실제 raw 응답 또는 검증된 코드 등 독립된 근거를 교차확인한다. 동일 이름이 실제 지원을 의미하지 않는다.
+- reference를 들여올 때 원본 URL, commit SHA, 경로, 변경 내용, 라이선스/SPDX/NOTICE를 앱 README 또는 provenance 문서로 기록한다.
+- 공개 코드라 하더라도 파일별 라이선스를 확인한다. CLUSTER renderer 서비스는 GPL 계열, client 등 일부는 MPL-2.0, BENCH/BASE에도 별도 라이선스가 있다. MIT라는 루트 표시만으로 전체 파일을 단정하지 않는다.
+- 권리 불명확한 BMW SDK·펌웨어·순정 이미지·상용 앱·폰트·보호된 리소스를 Git이나 Store에 포함하지 않는다.
+
+## 4. 신규 앱 생성·구조
+
+신규 앱 요청은 [docs/APP_DEVELOPMENT.md](docs/APP_DEVELOPMENT.md)를 함께 읽어 실제 앱 패턴을 확인한다.
+
+```text
+idrive7-apps/apps/taro_<feature>/
+├── app.json          # 필수: 기존 BASE manifest schema
+├── main.js           # 필수: native OAP entry/lifecycle
+├── README.md         # 필수: 기능, target, 데이터, 빌드/테스트
+├── icon.png          # Store 타일에 필요한 원본 디자인 아이콘
+├── NOTICE            # 제3자 코드/asset 사용 시
+├── signals.js        # 필요할 때만: raw adapter/decoder
+├── state.js          # 필요할 때만: 도메인 상태
+└── render.js         # 필요할 때만: target별 renderer
+```
+
+- Folder와 app.json.id는 `taro_<feature>`로 동일하게 관리한다. 소문자·숫자·underscore, 짧은 title, 고유 loggingId, Semantic Versioning. 신규 앱의 기본 초기 버전은 별도 요청 없으면 0.1.0.
+- 이미 존재하는 앱의 ID/storage/loggingId를 임의 변경하지 않는다. 기능/target 차이만으로 `_v2`, `_hud`, `_cluster`, `_emu`, `_test` 사본을 만들지 않는다.
+- 앱은 app.json과 main.js의 native OAP 패턴을 따른다. 작은 앱에서는 불필요한 service/adapter 파일이나 폴더 계층을 만들지 않는다.
+- system UID, HU 설치 경로, RHMI generated IDs, catalog를 수동 생성하지 않고 기존 빌더·설치 도구가 결정하도록 한다.
+- app.json은 권한, 화면·설정, version의 단일 원천이다. 기존 BASE app.json에서 실제로 지원하는 키/타입만 선언한다. BENCH 전용 `shared`, `config.target`를 BASE가 지원한다고 가정하지 않는다.
+- main.js는 기존 `mgu.run`/lifecycle, ctx.signals, ctx.ui/renderer 패턴을 활용한다. renderer transport/clock/fixtures와 도메인 상태를 분리하고 동일 기능 로직을 유지한다.
+- Node 8.x용 shipped JS는 해당 런타임 문법, CommonJS, 실제 지원 API에 맞춘다. optional chaining, nullish coalescing, ESM 전용 모듈 등 미지원 구문을 포함하지 않는다. Node 22는 개발 도구/테스트에 사용할 수 있다.
+- 기존 테스트 구조(`kit/tools/test_*.js` 등)를 우선 사용한다. 신규 framework나 독립 generator, package manager, React/Next.js/Vite/Electron, 웹 대시보드 기반 OAP 재작성은 하지 않는다.
+- 다른 앱에서도 실제로 사용하는 코드만 기존 공통 모듈에 포함할 수 있다. `shared/` 자동 복사 기능이 필요한 경우 먼저 현재 빌더의 packaging과 상대 경로를 확인하고 별도 변경으로 검토한다.
+
+## 5. 빌드 및 SDK 계약
+
+**기존 BASE 빌더가 유일한 실차·Store 빌드 기준이다.** 새 `build_local.py`, 독립 패키지 시스템, 전체 Runtime 교체를 만들지 않는다.
+
+| 빌드 구분 | 목적 | SDK/산출물 |
+|---|---|---|
+| Offline preview | 개발 및 미리보기 | 공식 `--preview-only`, 설치 불가 |
+| Local private build | 소유 차량용 검증 | BASE의 실제 로컬 donor SDK, private .mgu |
+| Store source/catalog | MGU Store를 통한 설치 | SDK/firmware 제외; Store가 HU donor로 연결 |
+
+```bash
+cd ~/source/mgu/idrive7-apps
+nvm use 22
+node -v
+python3 --version
+git check-ignore oap-sdk/ dist/
+
+# 원본 baseline 및 앱 단위 빌드
+node kit/tools/test_runtime.js
+python3 kit/tools/build.py redline
+python3 kit/tools/build.py taro_drive_mode  # 앱이 존재할 때
+
+# SDK 없이 검증하는 preview
+python3 kit/tools/build.py --preview-only taro_drive_mode
+# 실제 빌더/preview 옵션은 checkout에서 확인
+```
+
+- SDK는 사용자가 보유한 `x_call@4.25.3.tgz`를 로컬에서 풀고 공식 `kit/tools/extract_sdk.js`로 생성한 `oap-sdk/`를 사용한다. `oap_12204`는 비교·인터페이스 참고 후보이며 권한과 모듈 차이를 확인한다.
+- `oap-sdk/`가 이미 있다면 덮어쓰거나 BENCH stub으로 대체하지 않는다. BASE SDK와 BENCH v0.0.0-bench-stub은 물리적으로 분리한다.
+- 사용자 차량의 SDK/firmware-derived 자료, 빌드된 `javascript/app.js`, private 설치 패키지, 실차 로그와 식별 데이터는 private Git이라도 커밋하지 않는다.
+- BASE의 builder가 app.json → stage → RHMI/manifest → .mgu 등으로 생성하는 흐름, 상대 import 및 기존 localization/권한 처리를 보존한다.
+- build.py/Runtime 변경은 신규 앱만으로 해결 불가능한 경우에 한하여 원인, 범위와 호환성 테스트를 먼저 제안한다. 공용 변경은 대표 기존 앱을 회귀 테스트한다.
+- 실제 Store 배포는 현재 checkout의 `mgu-repo.json`, package catalog, requires 및 installable schema로 확인한다. source-discovery 규칙을 확인하고 wildcard에 개발용 항목/심볼릭 링크가 노출되지 않게 한다.
+- 실차 배포는 SDK-free package + HU donor 방식 등 현재 Store 계약을 우선한다. 로컬 preview·벤치용 산출물은 절대 차량에 설치하지 않는다.
+
+## 6. 화면별 독립 에뮬레이터 정책
+
+### 6.1 MGU(CID) — BASE에서 실행
+
+```bash
+cd ~/source/mgu/idrive7-apps
+nvm use 22
+node kit/tools/emu.js redline
+# 자신의 앱이 생성된 후:
+node kit/tools/emu.js taro_drive_mode
+# http://localhost:8077
+```
+
+- native OAP 화면, settings, input, iDrive knob/touch, Home/Back, 앱 lifecycle과 mgu-render 출력 검증에 사용한다.
+- stock BMW HMI 전체 메뉴/팝업, 모든 SOME/IP RPC/UDS 응답, 실차 timing/GPU/펌웨어 동작을 재현하는 완전한 차량 에뮬레이터가 아니다.
+- 앱이 CID 화면을 제공하지 않으면 해당 화면 테스트를 N/A로 보고한다.
+
+### 6.2 HUD와 DKOMBI — BENCH에서 각각 실행
+
+```bash
+cd ~/source/mgu/apps
+nvm use 22
+
+# HUD: 원본 앱 기준
+node bench/server.js
+# 기본 http://localhost:8078
+
+# 위 서버를 종료한 뒤 계기판:
+node bench/server.js cluster_themes
+# 기본 http://localhost:8078
+```
+
+Node PATH가 충돌하면 `"$(nvm which 22)" bench/server.js <app-id>`로 실행하고 child Node는 필요 시 `BENCH_NODE`로 지정한다. 로컬 테스트 환경이 실차 Node 8.16.2를 사용했다고 가정하지 않는다. 별도 테스트가 필요하면 BENCH의 공식 옵션과 지원 아키텍처를 확인한다.
+
+### 6.3 TARO 앱의 경로 연결 — 소스 복제 금지
+
+- 먼저 BASE에서 신규 앱을 작성하고 **BASE build 및 해당 화면 단위 테스트를 통과**시킨다.
+- BENCH의 `APP_ID`는 앱 ID이고, `APP_DIR`은 BENCH 루트의 `apps/<id>`다. 임의의 절대 경로를 전달하면 자동 연결된다고 가정하지 않는다.
+- 필요할 때만 BENCH checkout에서 BASE 앱 폴더에 대한 로컬 심볼릭 링크를 생성한다. 링크는 BENCH의 Git/Store source에서 제외한다. 경로·ID 충돌, 실제 링크 대상, 빌더의 symlink 처리와 필요한 imports를 확인한다.
+- 이 연결은 아직 TARO 신규 앱에 대해 검증되지 않았다. 예시 명령과 예외 처리는 docs/APP_DEVELOPMENT.md §8.2에 있다.
+- 기본 BENCH는 자체 build.py, kit, HU stub, fake cluster-render를 사용한다. 하나의 소스라도 BASE의 빌드 결과와 BENCH의 실행은 다르다. 화면 검증을 위해 사용하며 제품 패키지는 BASE에서만 빌드한다.
+- BENCH의 app manifest, settings schema, renderer socket, fake state와 BASE Runtime의 차이가 있으면 먼저 진단 로그와 양쪽 API를 확인한다. 테스트 어댑터나 BASE staging을 받는 작은 경로 옵션이 필요할 경우 **BENCH 안에서만** 변경을 제안한다. 앱 소스와 제품 빌더를 검증 도구에 맞춰 왜곡하지 않는다.
+- BASE에 bench/shared/tools를 복사하거나 두 App Kit를 병합하지 않는다. 별도의 3화면 동기화 서버, 공통 빌더 또는 새 에뮬레이터를 구성하지 않는다.
+- 포트/IPC/staging이 충돌하지 않게 한 화면씩 실행한다. 불가피하게 동시 실행하면 문서화된 별도 포트/소켓/출력 설정을 확인한다.
+- 동일 raw fixture와 expected normalized state를 이용해 각 화면이 같은 정보 의미를 표시하는지 검증한다. 실시간 동기 실행은 완료 조건이 아니다.
+
+### 6.4 CLUSTER의 역할
+
+CLUSTER는 실제 DKOMBI/HUD 출력에 사용하는 cluster-render 구현과 프로토콜의 기준이다. 독립 브라우저 emulator로 간주하지 않는다. renderer 서비스 변경은 일반 앱 개발 범위에 포함하지 않는다. 대상 capability·버전 및 Store dependency를 확인하고, 고객 차량에서 임의 scene 교체나 안전 경고 가림을 하지 않는다.
+
+## 7. SOME/IP 인터페이스 및 데이터 계약
+
+상세 후보·응답 계약·검증 상태 양식은 [docs/INTERFACES.md](docs/INTERFACES.md)에 있다.
+
+- 자체 HU 카탈로그, oap_12204의 로컬 백업 someipInterfaces, 실제 raw 이벤트/응답을 우선한다. 공개 앱의 선언/decoder는 교차 확인용이다. 파일 존재와 실제 G02 수신을 구분한다.
+- `app.json.signals`에서 최소 필드만 선언한다. r=getter, s=notifier, w=setter(기본 금지). 실제 flags/instance/method/broadcast schema 및 getter/event ID를 확인한다.
+- 요청, 응답, notifier, broadcast, UDS, renderer IPC를 구분한다. method ACK와 실제 차량 상태 변경을 혼동하지 않는다.
+- 신규 인터페이스마다 interface/field, instance/version, service ID, request/response/event schema, raw type/sample, normalized unit, enum mapping, invalid sentinel, timeout, evidence(commit/catalog/device), 검증 상태를 기록한다.
+- 데이터 흐름: raw → 검증 → decoder(단위·enum) → timestamped state → view model → target renderer. 기존 ctx.signals/car.js가 변환했다면 중복 변환하지 않는다.
+- FES drive mode, actual gear, M Setup, M1/M2, DL은 서로 다른 상태다. FES 주행 모드 수신 후보는 `de.bmw.infotainment.vehicle.FES.statusFESVehicleDynamicSwitchHMI`이며 target raw 검증이 필요하다.
+- M1/M2·DL(D1~D3/S1~S3)·배기 상태는 대상 차량의 확인되지 않은 값으로 표시하거나 추정하지 않는다. Sport+와 패들 입력을 DL로 대체하지 않는다.
+- valid/unknown/stale/disconnected/unsupported를 구분한다. unknown을 Comfort, 0, D1 등의 정상값으로 변환하지 않는다. 유효하지 않은 자체 overlay는 숨기거나 해제한다.
+- TTL은 신호 갱신 특성에 따라 정한다. 레거시 Drive Mode의 6초 정책은 초기 후보이며 event-on-change 신호의 건강 상태와 별도 검증한다.
+- 앱 종료·OFF·disconnect에서 timer, listener, socket, layer를 해제한다. 필요한 조회만 하고 차량 sleep을 방해하는 자원/폴링을 유지하지 않는다.
+- Demo는 명시적 opt-in, 실차 기본 OFF. fixture와 실차 history를 섞지 않고 demo fallback으로 장애를 숨기지 않는다.
+- `kit/tools/check_signals.py`, `sigdoc.py` 등 실제 CLI를 확인해 카탈로그 검증한다. 카탈로그 부재 또는 raw 미수집은 NOT RUN/BLOCKED라고 보고한다.
+
+## 8. UI 및 렌더링 계약
+
+- MGU native HMI 페이지를 추가하거나 수정하기 전 적용 가능한 RHMI 컴포넌트와 허용된 stock 앱의 동작, SDK의 지원 widget을 조사한다. UX 목적에 가장 적합한 native 목록·설정·선택·슬라이더·대화상자를 고른다.
+- 모든 것을 label/button/Canvas로 만들지 않는다. 커스텀 계측/그래프/overlay에만 필요한 drawing API를 사용한다. 기존 navigation/focus/input/Back/Home을 유지한다.
+- M 스타일의 간결함: 어두운 중립 또는 투명 배경, 읽기 쉬운 숫자, 일관된 정렬/폰트 역할, 절제된 스포츠 accent. 불필요한 카드/배지/그림자/라벨 설명을 금지한다.
+- UI는 사용 가능한 정보를 한눈에 구분하게 한다. 화면 크기, 긴 문구, 한글 glyph, 단위, 양수/음수, invalid 상태, 낮/밤을 점검한다. 보호된 이미지/로고/폰트/순정 화면의 복제 및 무단 배포는 금지한다.
+- HUD와 DKOMBI는 cluster-render client의 광고된 target/capability, viewport, layer/asset memory 제한을 적용한다. 공개 예시 panel 1920×720, map 1088×480, hud 800×480은 대상 차량 고정값이 아니다.
+- CID는 mgu-render/RHMI, DKOMBI/HUD는 cluster-render를 사용한다. 서로 교체하지 않는다.
+- HUD의 실제 가시 영역과 DKOMBI의 계기판 가림 영역은 BENCH car view 및 승인된 정차 실차 테스트로 확인한다. 영역 숫자를 G02 공통 사양으로 단정하지 않는다.
+- 작은 투명 보조 overlay만 만들고 속도, 실제 기어, 안전벨트, Check Control, ADAS, 방향지시등, 경고, navigation 안내와 OEM 팝업을 가리지 않는다. 우선순위 충돌/오류 시 자체 layer를 해제한다.
+- 불필요한 프레임 갱신, 큰 texture/PNG encode, frame당 I/O, polling, 무한 queue를 피한다. 저빈도 신호는 변경 시 갱신한다.
+- 사용자 입력을 독점하거나 안전 display를 override하지 않는다. raw data와 view model을 분리하며 각 target에는 필요한 정보만 제공한다.
+
+## 9. 테스트 및 완료 기준
+
+1. 실제 checkout/branch/기존 변경사항과 baseline 확인.
+2. 기존 앱·runtime·interface reference 조사, target(CID/Cluster/HUD)과 필요한 데이터 정의.
+3. 최소 신규 앱 skeleton 및 read-only decoder/state 테스트 작성.
+4. BASE 공식 빌드, 관련 기존 테스트, 권한/패키지 확인.
+5. 사용하는 화면 각각 독립 emulator에서 실제 output·입력·실패 상태 확인.
+6. version/ID/asset/라이선스/Store schema 확인, README와 검증 보고서 갱신.
+7. 실차 테스트가 필요한 경우 사용자에게 승인 요청. 정차 환경, 현재 설치 버전, rollback 방법을 먼저 확인.
+
+| 확인 영역 | 필수 검증 |
+|---|---|
+| Decoder | valid/invalid/unknown enum, 단위, 중복·순서 역전, timeout |
+| SOME/IP | 카탈로그/flags/instance, request/reply/event, malformed/오류·disconnect |
+| CID | 메인·설정·입력, Back/Home, lifecycle, 실제 emulator 출력 |
+| Cluster | fake cluster-render 연결, target, layout, 가시 영역, OFF/cleanup |
+| HUD | fake cluster-render 연결, 투명 overlay, native 경고 보존, OFF/cleanup |
+| Cross-target | 동일 source/decoder/fixture의 normalized state 일치; 동시 실행 불필요 |
+| Package | BASE build, id/version, manifest, assets, requires, secret/SDK 제외 규칙 |
+| Version | 제품 Node 호환, published dependency 호환성 |
+| 안정성 | resource/layer limit, listener/timer/socket 정리, reconnect, car sleep |
+| Vehicle | 명시 승인 후 정차 테스트, 실제 HU/firmware/renderer/결과 기록 |
+
+- 변경 영향에 해당하는 화면만 테스트하고 나머지는 N/A로 명시한다. 화면에서 앱이 실제로 그려지지 않으면 서버 기동만으로 PASS라 하지 않는다.
+- 로컬 fixture 성공, emulator 성공, 실차 성공은 다른 검증 단계다. PASS/FAIL/NOT RUN/BLOCKED/N/A와 실제 명령·출력을 기록한다.
+- UI 변경은 before/after screenshot(페이지, dialog, tile, icon, 문구 포함), 이동/애니메이션/입력 반응은 녹화 또는 실제 연속 프레임을 남긴다.
+- Drive Mode 전환, 앱 OFF, 미지원 상태, 신호 소실, 연결 복귀, renderer 종료, 장비 차이 등을 검증한다. M1/M2·DL mock은 실제 신호로 표현하지 않는다.
+- 정차 테스트에서도 블랙 화면, HU/계기판 오류, 경고 발생 시 자동 후속 작업을 중단하고 상태를 보존한다.
+
+## 10. 배포, 업데이트 및 복구
+
+- 사용자의 차량에 적용되는 앱·도구 설치 및 업데이트는 **MGU Store UI 및 승인된 Store 업데이트 경로로만 제공한다.** 사용자에게 차량 SSH/shell 명령이나 수동으로 배치할 파일을 전달하여 설치 절차를 우회하지 않는다. SDK 준비와 emulator를 위한 Mac 로컬 명령은 이 제한과 별개다.
+- 이 문서는 차량 접근·제어·설치·publish 권한을 부여하지 않는다. 기존 개인 백업의 로컬 분석을 기본으로 한다.
+- Store/updater/deploy/renderer/uplink/Python이 각자 임의의 순서로 업데이트되는 점을 고려한다. 새로운 최소 의존 버전이 필요하면 실제 schema에 따라 component.json 또는 app release.json의 `requires`에 선언한다(Store source의 별도 schema가 적용되면 해당 schema를 확인).
+- updater는 필요한 dependency를 먼저 설치하며 자체 업데이트도 포함한다. catalog의 requirement가 충족되지 않는 상태로 publish하지 않는다.
+- 명시 requirement를 추가하지 않으면 published 상대 버전의 요청·응답, 파일, 설정, CLI 옵션과 호환되어야 한다. 기존 앱 + 새 의존성, 새 앱 + 기존 의존성, 양쪽 신규, rollback을 검증한다.
+- Store와 의존성의 상호 의존적인 변경을 publish할 때는 승인된 test HU/차량을 published baseline 상태로 시작한다. Store repo의 scratch checkout에서 `MGU_RELEASE_LABELS=off node release/release.js stamp`로 다음 version/next를 확정하고 `MGU_PUBLISH=dir:<folder> node release/release.js publish`로 테스트 catalog를 만든다. 실제 계약과 명령을 해당 checkout에서 확인한다.
+- 각 변경 컴포넌트에 대해 해당 USB catalog에서 그 컴포넌트만 Store UI로 업데이트(필수 requires 동반), 요청 시 재시작, updater 실행·Store tile/open·나머지 업데이트 가능 여부 확인. 순서마다 published baseline에서 새로 시작한다.
+- `deploy/hu install`은 branch deploy tool도 설치하므로 독립 업데이트 순서 검증을 대체하지 못한다. 위 절차는 STORE repo 변경에 해당하며 BASE 신규 앱 작업마다 Store를 변경하거나 publish하지 않는다.
+- 필요한 실차 테스트가 수행되지 않으면 미검증 release를 publish하지 않는다.
+
+## 11. Git 및 보안
+
+- 타인의 변경이 있을 수 있으므로 작업 전 상태를 확인한다. reset --hard, clean -fdx, rebase/force-push, 임의 stash/drop, 자동 commit/push 금지.
+- `oap-sdk/`, `dist/`, preview 출력, 실제 HU 원본, `reference/` 자료, VIN/계정/위치/키/토큰, firmware, 생성 번들, 개인 로그, BENCH `.data`와 로컬 앱 링크는 Git 제외. private origin도 예외가 아니다.
+- `git check-ignore`, `git status --short`, staged diff 및 패키지 내용으로 확인한다. 기존 user 파일을 삭제하거나 임의로 .gitignore 전체 교체하지 않는다.
+- 앱 shipped content 변경 시 app.json.version을 적절히 bump한다. 기존 공개 버전을 재사용하지 않는다. 순수 문서/로컬 테스트 변경은 제품 산출물에 영향이 없으면 bump하지 않는다.
+- 공통 Runtime/권한/packaging 변경은 영향 앱 및 requires를 확인한다. 기존 에뮬레이터의 문제를 해결하기 위해 전체 앱/빌드 시스템을 재작성하지 않는다.
+- 실차 설치, 시스템 변경, 비공개 remote 설정 변경, 외부 PR/publish는 모두 별도 사용자 승인 후 진행한다.
+
+### PR 필수 항목
+
+- **AI:** 제품 및 정확한 모델 이름/버전. 여러 모델이면 각각 기록. 알 수 없는 버전을 추측하지 않는다. AI 없음은 `AI: none`.
+- **Tested:** 실제 실행한 suite/명령과 결과, emu/test HU/실차 여부, iDrive/firmware, 미실행 항목.
+- **Human review:** PR 열기 전 실제 사람이 검토했는지.
+- **Screenshots:** 모든 변경 화면의 before/after, 입력/동작 변화는 녹화. 비공개 정보가 보이지 않도록 한다.
+- 원본 Store/앱 저장소의 PR template 및 해당 repo의 규칙을 유지한다.
+
+## 12. 작업 완료 보고
+
+매 작업마다 변경 파일·기능·근거(원본 commit/경로), 실제 빌드·테스트 명령과 결과, CID/Cluster/HUD 개별 상태, 인터페이스/미확인 값, 실차 작업 유무, 가정과 남은 위험·후속 작업을 보고한다.
+
+다음 개발 목표는 BASE의 `apps/taro_drive_mode/`를 작성하거나 기존 코드에서 해당 기능을 확인하고, FES 읽기 전용 상태 → CID 또는 필요한 투명 Cluster/HUD 표시를 각각 검증하는 것이다. M1/M2, DL, 배기, TBT는 실제 인터페이스와 사용자가 요청한 범위가 확인된 뒤 독립적으로 구현한다. 개발 환경을 통합하는 별도 프로젝트를 만들지 않는다.
