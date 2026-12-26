@@ -13,10 +13,13 @@ const base = path.resolve(__dirname, '../..');
 const stage = path.join(base, 'dist/taro_drive_mode');
 const js = path.join(stage, 'source/javascript');
 const { decode, iface, field, member } = require(path.join(js, 'mode'));
-const { layout, placement, texture } = require(path.join(js, 'layout'));
-const { Panel, icons, loadIcons, position } = require(path.join(js, 'panel'));
+const { layout, coordinate, normalize } = require(path.join(js, 'layout'));
+const { Hud } = require(path.join(js, 'hud'));
+const { Panel, icons, loadIcons } = require(path.join(js, 'panel'));
 const tiles = loadIcons();
 const panelFrames = [];
+const hudFrames = [];
+const creates = [];
 const moves = [];
 const unit = require(path.join(base, 'apps/taro_drive_mode/app.json'));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'taro-mode-'));
@@ -78,6 +81,9 @@ const server = net.createServer((sock) => {
                 if (current === 'panel') {
                     assert.strictEqual(packet.length, 14 + 9996);
                     panelFrames.push(packet.slice(14));
+                } else {
+                    assert.strictEqual(packet.length, 18);
+                    hudFrames.push(packet.slice(14).toString('hex'));
                 }
                 continue;
             }
@@ -94,16 +100,20 @@ const server = net.createServer((sock) => {
                 assert(['hud', 'panel'].includes(m.target));
                 assert.strictEqual(m.kind, 'image');
                 assert(m.w * m.h < 15000);
-                const box = m.target === 'panel' ? { x: m.x, y: m.y, w: 51, h: 49,
-                    atlas: { width: 51, height: 49 }, layer: 'ambient', z: -1000, opacity: 1 } : placement(layout[m.target]);
-                assert.deepStrictEqual([m.x, m.y, m.w, m.h, m.iw, m.ih, m.class, m.z, m.opacity],
-                    [box.x, box.y, box.w, box.h, box.atlas.width, box.atlas.height, box.layer, box.z, box.opacity]);
+                creates.push(m);
+                if (m.target === 'panel') {
+                    assert.deepStrictEqual([m.w, m.h, m.iw, m.ih], [51, 49, 51, 49]);
+                    assert(m.x >= 700 && m.x <= 750 && m.y >= 625 && m.y <= 675);
+                } else {
+                    assert.deepStrictEqual([m.w, m.iw, m.ih], [128, 1, 1]);
+                    assert(m.x >= 150 && m.x <= 200 && m.y >= 300 && m.y <= 350 && m.h >= 2 && m.h <= 5);
+                }
+                assert.deepStrictEqual([m.class, m.z, m.opacity], ['ambient', -1000, 1]);
                 assert(!m.contend && !m.exclusive && m.yield && !m.guide_hold);
                 current = m.target;
                 layers.set(current, sock);
             } else if (m.op === 'set') {
-                assert.strictEqual(current, 'panel');
-                moves.push(m);
+                moves.push({ target: current, ...m });
             } else if (m.op === 'drop') {
                 layers.delete(current);
                 current = null;
@@ -123,8 +133,8 @@ async function expect(targets) {
 // The stub has no MGU daemon. Disable its recurring socket search.
 process.env.MGU_RENDERER = 'software';
 const watches = [];
-function start() {
-    const host = headUnit(stage, { dataDir: tmp, live: true, image: async (name, cv) => {
+function start(dir = tmp) {
+    const host = headUnit(stage, { dataDir: dir, live: true, image: async (name, cv) => {
         if (name === 'MAIN_GFX') host.frame = cv;
     } });
     host.ctx.app = new EventEmitter();
@@ -143,6 +153,12 @@ function start() {
 
 async function run() {
     enums();
+    const idle = new Hud({ warn() {} }, {});
+    for (const n of [4, 5, 6, 19, 10, 61, null]) idle.update(decode(n));
+    assert.strictEqual(idle.cache.size, 0);
+    assert.strictEqual(idle.client, null);
+    assert.strictEqual(idle.ref, 0);
+    idle.dispose();
     const blocked = new Panel({ warn() {} }, { get: () => undefined });
     blocked.client = {
         targets: 'panel:800x480', backend: 'id7',
@@ -164,45 +180,90 @@ async function run() {
         assert(tile.some((v, i) => i % 4 === 3 && v === 0));
         assert(tile.some((v, i) => i % 4 === 3 && v > 0));
     }
-    for (const v of [-1, 1.5, 1920, Infinity, '100', null]) {
-        assert.deepStrictEqual(position({ get: () => v }), { x: 829, y: 122 });
-    }
-    // Coordinates offered by the HMI must also be accepted by the renderer.
-    for (const axis of ['X', 'Y']) {
-        const schema = unit.settings.find((s) => s.key === 'cluster' + axis);
-        const k = axis.toLowerCase();
-        const i = k === 'x' ? 0 : 1;
-        const limit = layout.panel.bounds[i + 2] - (i ? 49 : 51);
-        assert.strictEqual(schema.default, layout.panel[k]);
-        assert.strictEqual(schema.steps[0], layout.panel.bounds[i]);
-        assert.strictEqual(schema.steps[schema.steps.length - 1], limit);
-        schema.steps.forEach((value, n) => {
-            assert.strictEqual(value, layout.panel.bounds[i] + n);
-            assert.strictEqual(position({ get: () => value })[k], value);
-        });
-    }
-    {
-        const box = layout.hud;
-        const b = placement(box);
-        assert(b);
-        const pixels = texture({ tile: box.tile, atlas: { x: 0, y: 0, width: box.tile.width, height: box.tile.height } }, 'SPORT');
-        assert.strictEqual(pixels.length, box.tile.width * box.tile.height * 4);
-        assert.strictEqual(pixels[3], 0);
-        assert(pixels.some((v, i) => i % 4 === 3 && v > 0));
-        const crop = { x: 5, y: 2, width: 100, height: 25 };
-        const tuned = placement({ ...box, atlas: crop, scale: 0.75, opacity: 0.6 });
-        assert.strictEqual(tuned.w, Math.round(box.width * 0.75));
-        assert.strictEqual(tuned.opacity, 0.6);
-        const tile = texture(tuned, 'SPORT');
-        for (let i = 0; i < crop.height; i++) {
-            const offset = 4 * ((i + crop.y) * box.tile.width + crop.x);
-            assert(pixels.slice(offset, offset + 400).equals(tile.slice(i * 400, i * 400 + 400)));
+    const axes = {
+        clusterX: [725, 700, 750], clusterY: [650, 625, 675],
+        hudX: [56, 30, 80], hudY: [228, 200, 250], hudThickness: [3, 2, 5],
+    };
+    const saved = { hud: true, cluster: false, clusterX: 829, clusterY: 112, demo: 'on' };
+    const settings = {
+        get: (key) => saved[key], set: (key, value) => { saved[key] = value; },
+        item: (key) => unit.settings.find((s) => s.key === key),
+    };
+    normalize(settings);
+    assert.deepStrictEqual([saved.hud, saved.cluster, saved.clusterX, saved.clusterY, saved.demo],
+        [true, false, 725, 650, 'on']);
+    for (const key of Object.keys(axes)) {
+        const [origin, min, max] = axes[key];
+        const spec = settings.item(key);
+        assert.strictEqual(spec.default, origin);
+        assert.deepStrictEqual(spec.steps, Array.from({ length: max - min + 1 }, (v, i) => min + i));
+        for (const value of spec.steps) {
+            saved[key] = value;
+            assert.strictEqual(coordinate(settings, key), value);
         }
-        for (const invalid of [{ x: -1 }, { y: 0 }, { layer: 'alert' }, { opacity: 2 }, { scale: 10 }, { visible: false },
-            { atlas: { ...crop, x: box.tile.width } }]) assert.strictEqual(placement({ ...box, ...invalid }), null);
+        for (const bad of [min - 1, max + 1, min + 0.5, NaN, Infinity, String(min), null]) {
+            saved[key] = bad;
+            normalize(settings);
+            assert.strictEqual(saved[key], origin);
+        }
     }
-    console.log('transparent pixels, atlas crop, scale, opacity and placement limits OK');
+    const viewport = layout.hud.window;
+    assert.deepStrictEqual(viewport, { x: 120, y: 100, width: 560, height: 280 });
+    assert.strictEqual(layout.hud.width, 128);
+    assert(!unit.settings.some((s) => s.key === 'hudWidth'));
+    let writes = 0;
+    settings.set = (k, v) => { writes++; saved[k] = v; };
+    for (let x = 30; x <= 80; x++) {
+        for (let y = 200; y <= 250; y++) {
+            saved.hudX = x + 120;
+            saved.hudY = y + 100;
+            normalize(settings);
+            assert.strictEqual(saved.hudX, x);
+            assert.strictEqual(saved.hudY, y);
+            const first = writes;
+            normalize(settings);
+            assert.strictEqual(writes, first);
+            assert(x + 128 <= viewport.width && y + 5 <= viewport.height);
+        }
+    }
+    for (const [x, y, dx, dy] of [[175, 227, 55, 227], [55, 327, 55, 227], [149, 351, 56, 228],
+        [201, 299, 56, 228], ['176', 325.5, 56, 228], [undefined, undefined, 56, 228]]) {
+        Object.assign(saved, { hudX: x, hudY: y, clusterX: 746, clusterY: 665, hudThickness: 4 });
+        normalize(settings);
+        assert.deepStrictEqual([saved.hudX, saved.hudY, saved.hudThickness, saved.clusterX, saved.clusterY],
+            [dx, dy, 4, 746, 665]);
+    }
+    console.log('HUD visible window: 2601 absolute pairs migrated once, mixed and malformed axes OK');
+    for (const key of ['eco', 'sport']) {
+        const rgba = tiles.get(key);
+        const colors = new Map();
+        for (let i = 0; i < rgba.length; i += 4) {
+            if (rgba[i + 3] !== 255) continue;
+            const color = rgba.toString('hex', i, i + 4);
+            colors.set(color, (colors.get(color) || 0) + 1);
+        }
+        assert.strictEqual(Array.from(colors).sort((a, b) => b[1] - a[1])[0][0],
+            key === 'eco' ? '00a6e8ff' : 'd51000ff');
+    }
+    console.log('legacy settings, numeric ranges, invalid values and original icon colors OK');
     await new Promise((resolve) => server.listen(process.env.HUD_CLUSTER_SOCKET, resolve));
+    const oldFile = path.join(tmp, 'legacy');
+    fs.mkdirSync(oldFile);
+    const file = path.join(oldFile, 'settings.json');
+    fs.writeFileSync(file, JSON.stringify({
+        hud: false, cluster: false, hudX: 175, hudY: 327, hudThickness: 4, clusterX: 749, clusterY: 670,
+    }));
+    for (let pass = 0; pass < 2; pass++) {
+        const host = start(oldFile);
+        await delay(130);
+        const persisted = JSON.parse(fs.readFileSync(file, 'utf8'));
+        assert.deepStrictEqual([persisted.hudX, persisted.hudY, persisted.hudThickness, persisted.clusterX, persisted.clusterY],
+            [55, 227, 4, 749, 670]);
+        assert(!host.settings.get('hud') && !host.settings.get('cluster'));
+        await host.ui.close('MAIN');
+        host.ctx.app.emit('shutdown');
+    }
+    console.log('0.1.3 settings.json -> 55,227 persisted on disk and unchanged after restart');
     let hu = start();
     async function capture(name) {
         await delay(300);
@@ -217,7 +278,7 @@ async function run() {
         if (!hu.ui.isVisible('MAIN')) await hu.ui.open('MAIN');
         for (let n = 0; n < 40 && !(hu.display.pageTargets || []).length; n++) await delay(25);
         const targets = hu.display.pageTargets;
-        assert.deepStrictEqual(targets.map((t) => t.key), ['hud', 'cluster', 'position']);
+        assert.deepStrictEqual(targets.map((t) => t.key), ['hud', 'hudSettings', 'cluster', 'clusterSettings']);
         const key = id.toLowerCase();
         const before = hu.settings.get(key);
         await targets.find((t) => t.key === key).run();
@@ -235,84 +296,119 @@ async function run() {
     assert(xml.includes('dropDownMenu'));
     assert.strictEqual(Object.keys(screens).length, 2);
     const native = Object.values(Object.values(screens)[1].components);
-    assert(native.some((c) => c.name === 'RESET_POSITION'));
-    for (const axis of ['X', 'Y']) {
-        const component = native.find((c) => c.name === 'SET_CLUSTER' + axis);
+    for (const id of ['RESET_HUD', 'RESET_CLUSTER']) assert(native.some((c) => c.name === id));
+    for (const key of Object.keys(axes)) {
+        const component = native.find((c) => c.name === 'SET_' + key.toUpperCase());
         assert.strictEqual(component.type, 'dropDownMenu');
-        const schema = unit.settings.find((s) => s.key === 'cluster' + axis);
-        assert.strictEqual(component.rows.length, schema.steps.length);
+        assert.strictEqual(component.rows.length, settings.item(key).steps.length);
     }
     const rows = Object.values(screens[Object.keys(screens)[0]].components).filter((c) => c.type !== 'title');
     assert.deepStrictEqual(rows.map((c) => c.name), ['MAIN_GFX']);
     assert.deepStrictEqual(unit.settings.slice(0, 2).map((s) => s.label), ['HUD 드라이브 모드', '계기판 드라이브 모드']);
+    function select(key, value) {
+        const row = settings.item(key).steps.indexOf(value);
+        assert(row >= 0);
+        hu.ui.comp('SET_' + key.toUpperCase()).emit('action', { row });
+    }
+    async function reset(group) {
+        hu.ui.comp('RESET_' + group).emit('action', {});
+        await delay(100);
+    }
     await press('HUD');
     const sub = watches[0];
     const emit = (v) => sub.send({ [member]: v });
     await expect('');
     emit(4);
-    await expect('hud');
+    await delay(120);
+    await expect('');
     const comfort = await capture('comfort');
-    await press('CLUSTER');
-    await expect('hud,panel');
+    select('hudX', 30);
+    select('hudY', 250);
+    select('hudThickness', 5);
     await delay(100);
+    assert.strictEqual(creates.length, 0);
+    assert.strictEqual(moves.length, 0);
+    assert.strictEqual(frames, 0);
+    await press('CLUSTER');
+    await expect('panel');
+    await delay(120);
+    hu.settings.set('clusterY', 676, 'app');
+    assert.strictEqual(hu.settings.get('clusterY'), 650);
+    hu.settings.set('hudThickness', 3.5, 'app');
+    assert.strictEqual(hu.settings.get('hudThickness'), 3);
+    select('hudThickness', 5);
+    await delay(90);
     const first = layers.get('panel');
-    const count = panelFrames.length;
+    assert.deepStrictEqual([creates[0].x, creates[0].y], [725, 650]);
     assert(panelFrames[0].equals(tiles.get('comfort')));
-    for (const v of [4, 'COMFORT', 5, 6, 'COMFORT_INDIVIDUAL']) emit(v);
+    for (const v of [4, 'COMFORT', 5, 6, 'COMFORT_INDIVIDUAL', 19]) emit(v);
     await delay(120);
-    assert.strictEqual(panelFrames.length, count);
-    const select = (axis, value) => {
-        const s = unit.settings.find((e) => e.key === 'cluster' + axis);
-        hu.ui.comp('SET_CLUSTER' + axis).emit('action', { row: s.steps.indexOf(value) });
-    };
-    select('X', 850);
-    select('Y', 135);
-    await delay(120);
-    assert.strictEqual(hu.settings.get('clusterX'), 850);
-    assert.strictEqual(hu.settings.get('clusterY'), 135);
-    assert.deepStrictEqual(moves.map((m) => [m.x, m.y]), [[850, 122], [850, 135]]);
-    assert.strictEqual(panelFrames.length, count);
+    assert.strictEqual(frames, 1);
+    select('clusterX', 750);
+    select('clusterY', 675);
+    await delay(100);
     assert.strictEqual(layers.get('panel'), first);
-    console.log('native X/Y actions, position-only set, shared comfort pixels OK');
+    assert.deepStrictEqual(moves.map((m) => [m.target, m.x, m.y]),
+        [['panel', 750, undefined], ['panel', undefined, 675]]);
+    assert.strictEqual(frames, 1);
     for (const raw of [1, 2, 3, 4, 7, 9, 10, 61]) {
         emit(raw);
-        await expect(raw === 61 ? '' : raw === 10 ? 'hud' : 'hud,panel');
+        await expect(raw === 61 || raw === 10 ? '' : raw === 4 ? 'panel' : 'hud,panel');
         const image = await capture(String(raw));
         assert(!image.equals(comfort));
         if (icons[decode(raw).name]) assert(panelFrames[panelFrames.length - 1].equals(tiles.get(icons[decode(raw).name])));
     }
-    emit(4);
+    assert.deepStrictEqual(hudFrames, ['d51000ff', '00a6e8ff']);
+    assert.deepStrictEqual(creates.filter((m) => m.target === 'hud').map((m) => [m.x, m.y, m.w, m.h]),
+        [[150, 350, 128, 5], [150, 350, 128, 5]]);
+    emit(7);
     await expect('hud,panel');
-    assert.strictEqual(watches.length, 1);
-    await delay(130);
-    await hu.ui.close('MAIN');
-    await expect('hud,panel');
-    const startFrames = frames;
-    emit(4);
-    await delay(80);
-    assert.strictEqual(frames, startFrames);
+    await delay(100);
+    const previous = layers.get('hud');
+    const count = frames;
+    for (const raw of [7, 8, 9, 18, 'ECO PRO']) emit(raw);
+    await delay(90);
+    assert.strictEqual(frames, count);
+    select('hudX', 80);
+    select('hudY', 200);
+    select('hudThickness', 2);
+    await delay(100);
+    assert.strictEqual(frames, count);
+    assert.strictEqual(moves.length, 5);
+    assert.deepStrictEqual(moves.slice(-3).map((m) => [m.target, m.x, m.y, m.h]), [
+        ['hud', 200, undefined, undefined], ['hud', undefined, 300, undefined], ['hud', undefined, undefined, 2]]);
     emit(1);
     await delay(100);
     emit('2');
     await delay(100);
-    assert.strictEqual(frames, startFrames + 4);
+    emit('SPORT_INDIVIDUAL');
+    await delay(100);
+    assert.strictEqual(frames, count + 4);
+    assert.strictEqual(layers.get('hud'), previous);
+    assert.strictEqual(hudFrames[hudFrames.length - 1], 'd51000ff');
+    assert(panelFrames[panelFrames.length - 1].equals(tiles.get('sport_individual')));
+    assert.strictEqual(watches.length, 1);
+    await hu.ui.close('MAIN');
     await press('HUD');
     await expect('panel');
     await press('HUD');
     await expect('hud,panel');
     const n = panelFrames.length;
     layers.get('panel').destroy();
-    await delay(120);
+    await delay(110);
     await expect('hud,panel');
     await delay(100);
     assert.strictEqual(panelFrames.length, n + 1);
-    assert(panelFrames[n].equals(tiles.get('sport_plus')));
+    assert(panelFrames[n].equals(tiles.get('sport_individual')));
+    assert.deepStrictEqual([creates[creates.length - 1].x, creates[creates.length - 1].y], [750, 675]);
     const previousPanel = layers.get('panel');
     layers.get('hud').destroy();
     await delay(120);
     assert(!layers.has('hud'));
     await expect('hud,panel');
     assert.strictEqual(previousPanel, layers.get('panel'));
+    assert.deepStrictEqual([creates[creates.length - 1].x, creates[creates.length - 1].y, creates[creates.length - 1].h],
+        [200, 300, 2]);
     emit(61);
     await expect('');
     emit(3);
@@ -323,7 +419,7 @@ async function run() {
     await delay(300);
     await expect('');
     emit(4);
-    await expect('hud,panel');
+    await expect('panel');
     sub.available = false;
     await expect('');
     sub.available = true;
@@ -347,13 +443,30 @@ async function run() {
     sub.send({ [member]: 4 });
     await delay(100);
     await expect('');
-    assert.strictEqual(hu.settings.get('clusterX'), 850);
-    assert.strictEqual(hu.settings.get('clusterY'), 135);
-    hu.ui.comp('RESET_POSITION').emit('action', {});
-    await delay(80);
-    assert.deepStrictEqual(position(hu.settings), { x: 829, y: 122 });
+    const values = () => Object.keys(axes).map((key) => hu.settings.get(key));
+    assert.deepStrictEqual(values(), [750, 675, 80, 200, 2]);
+    await reset('CLUSTER');
+    assert.deepStrictEqual(values(), [725, 650, 80, 200, 2]);
+    select('clusterX', 700);
+    select('clusterY', 625);
+    await reset('HUD');
+    assert.deepStrictEqual(values(), [700, 625, 56, 228, 3]);
+    assert(hu.settings.get('hud') && hu.settings.get('cluster'));
     watches[1].send({ [member]: 'COMFORT' });
+    await expect('panel');
+    await reset('CLUSTER');
+    assert.deepStrictEqual(values(), [725, 650, 56, 228, 3]);
+    watches[1].send({ [member]: 8 });
     await expect('hud,panel');
+    assert.strictEqual(hu.settings.get("hudX"), 56);
+    assert.strictEqual(hu.settings.get("hudY"), 228);
+    const line = creates[creates.length - 1];
+    assert.deepStrictEqual([line.target, line.x, line.y, line.w, line.h], ['hud', 176, 328, 128, 3]);
+    watches[1].send({ [member]: 4 });
+    await expect('panel');
+    watches[1].send({ [member]: 1 });
+    await expect('hud,panel');
+    console.log('shared pixels, geometry-only updates, independent resets, reconnect and HUD release OK');
     await press('CLUSTER');
     await expect('hud');
     await press('HUD');

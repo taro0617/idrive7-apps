@@ -56,22 +56,34 @@ function symbol(cv, key, x, y, color) {
 module.exports = function menu(ctx, drive) {
     const { listSheet } = require('./kit/sheet');
     const rows = ctx.spec.settings.filter((s) => s.type === 'bool');
-    const axes = ctx.spec.settings.filter((s) => s.key === 'clusterX' || s.key === 'clusterY');
-    function resetPosition() {
-        axes.forEach((s) => {
-            if (ctx.settings.get(s.key) !== s.default) ctx.settings.set(s.key, s.default, 'user');
-        });
+    const panels = [
+        { id: 'cluster', title: 'Cluster Settings', reset: 'RESET_CLUSTER' },
+        { id: 'hud', title: 'HUD Settings', reset: 'RESET_HUD' },
+    ];
+    for (const group of panels) {
+        group.fields = ctx.spec.settings.filter((s) => s.type === 'number' && s.key.indexOf(group.id) === 0);
+        group.resetDefaults = () => {
+            for (const s of group.fields) {
+                if (ctx.settings.get(s.key) !== s.default) ctx.settings.set(s.key, s.default, 'user');
+            }
+        };
+        ctx.ui.onClick(group.reset, group.resetDefaults);
     }
-    ctx.ui.onClick('RESET_POSITION', resetPosition);
 
-    function openPosition() {
-        // Same Settings source for the renderer sheet and native RHMI drop-downs.
+    function openSettings(group) {
         const settings = Object.create(ctx.settings);
-        settings.schema = axes;
-        const sheet = listSheet(settings, 'Cluster Icon Position', {
-            extra: () => [{ label: 'Reset Position', open: resetPosition }],
+        settings.schema = group.fields;
+        const sheet = listSheet(settings, group.title, {
+            extra: () => [{ label: 'Reset to Default', open: group.resetDefaults }],
         });
-        if (!ctx.sheet || !ctx.sheet(sheet)) return ctx.ui.open('POSITION');
+        if (ctx.sheet && ctx.sheet(sheet)) return;
+        // Kit has a single native settings container. Reuse its wired rows.
+        for (const item of panels) {
+            ctx.ui.visible(item.reset, item === group);
+            item.fields.forEach((s) => ctx.ui.visible('SET_' + s.key.toUpperCase(), item === group));
+        }
+        rows.forEach((s) => ctx.ui.visible('SET_' + s.key.toUpperCase(), false));
+        return ctx.ui.open('POSITION');
     }
     let mode = null;
     let dirty = true;
@@ -79,37 +91,30 @@ module.exports = function menu(ctx, drive) {
         if (!dirty) return;
         dirty = false;
         const cv = ctx.canvas(1600, 520).clear(bg);
-        cv.line(66, 201, 805, 201, 2, '#273443');
+        cv.line(65, 200, 802, 200, 2, '#273443');
+        cv.line(850, 200, 1550, 200, 2, '#273443');
         rows.forEach((item, i) => {
-            const y = 123 + i * 156;
+            const y = 119 + i * 162;
             const on = ctx.settings.get(item.key);
             symbol(cv, item.key, 119, y, on ? ice : '#94a8bb');
             drawLabel(cv, item.label, 203, y);
             cv.roundRect(713, y - 26, 52, 52, 9, on ? ice : '#94a8bb');
             if (on) cv.polyline([[724, y], [735, y + 11], [754, y - 11]], 6, bg);
             else cv.roundRect(717, y - 22, 44, 44, 6, bg);
-            cv.target(55, y - 73, 760, 146, () => ctx.settings.cycle(item.key, 'user'), item.key, 10);
+            cv.target(55, y - 73, 750, 146, () => ctx.settings.cycle(item.key, 'user'), item.key, 10);
+            const group = panels.find((p) => p.id === item.key);
+            cv.text(group.title, 882, y - 1, 41, white, { literal: true });
+            const values = group.fields.map((s) => {
+                const axis = s.key === 'hudThickness' ? 'Thickness' : s.key.slice(-1);
+                return axis + '  ' + ctx.settings.get(s.key);
+            }).join('      ');
+            cv.text(values, 883, y + 48, 29, ice, { literal: true });
+            cv.polyline([[1488, y - 16], [1503, y], [1488, y + 16]], 4, ice);
+            cv.target(851, y - 73, 700, 146, () => openSettings(group), item.key + 'Settings', 10);
         });
-
-        cv.line(66, 357, 805, 357, 2, '#273443');
-        cv.text('Cluster Icon Position', 85, 446, 40, white, { literal: true });
-        const point = axes.map((s) => s.key.slice(-1) + ' ' + ctx.settings.get(s.key)).join('    ');
-        cv.text(point, 690, 445, 32, ice, { align: 'right', literal: true });
-        cv.polyline([[733, 414], [749, 433], [733, 452]], 4, ice);
-        cv.target(55, 361, 760, 146, openPosition, 'position', 10);
-
-        // The dial indicates reception only. Enum numbers have no physical scale.
-        const color = mode ? ice : '#52687e';
-        cv.arc(1190, 278, 208, 211, -122, 122, '#354c60');
-        for (let angle = -120; angle <= 120; angle += 6) {
-            cv.arc(1190, 278, angle % 30 ? 187 : 174, 199, angle - 0.5, angle + 0.5, color);
-        }
-        cv.arc(1190, 278, 205, 213, -9, 9, color);
-        const label = mode || '-';
-        const opts = { font: 'bold', literal: true, align: 'center' };
-        const size = Math.min(62, Math.floor(306 * 62 / cv.textWidth(label, 62, opts)));
-        cv.text(label, 1190, 270 + size * 0.34, size, mode ? '#f3f7fc' : color, opts);
-        if (mode) cv.line(1146, 335, 1234, 335, 4, color);
+        cv.line(66, 370, 1550, 370, 2, '#273443');
+        cv.text(mode || '-', 800, 460, 50, mode ? ice : '#52687e',
+            { align: 'center', font: 'bold', literal: true });
         return ctx.ui.image('MAIN_GFX', cv);
     }
 

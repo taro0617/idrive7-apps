@@ -200,7 +200,8 @@ mgu.run({
 2. build.py가 VP8L과 PAM의 크기·채널·비트 깊이를 검사하고 임시 디렉터리에 9,996바이트짜리 .rgba를 만든다. [pack_data.py](../kit/tools/pack_data.py)로 만든 panel_icons.pack만 앱의 기존 독립 팩 경로에 원자적으로 갱신한다. 변경이 없으면 교체하지 않아 에뮬레이터가 다시 빌드되지 않는다. .pack과 .rgba는 앱 단위 ignore에 둔다. 원본 5장과 manifest는 소스 관리 대상이다.
 3. 제품 빌드, 미리보기 및 독립 BENCH는 javascript/panel_icons.pack을 사용한다. 새 checkout에서는 BASE를 먼저 빌드한다. BENCH는 생성된 팩을 복사하므로 원본 교체 때 BASE를 재빌드한 후 BENCH를 다시 실행한다. SDK와 생성된 app.js를 다른 저장소에 복사하지 않는다.
 4. [Kit 팩](../kit/runtime/pack.js)의 기존 JSON 접근자는 바이너리를 반환하지 않는다. [panel.js](../apps/taro_drive_mode/panel.js)는 Kit MAGIC과 팩 인덱스를 사용해 .rgba 엔트리를 초기화 시 한 번씩 압축 해제한다. Node 8의 fs, Buffer, zlib으로 읽는다. 앱에 WebP 디코더가 필요 없다.
-5. 개발용 CID의 위치 행은 기본 Kit 설정 목록과 Native RHMI number/dropDownMenu를 공유한다. [컴포넌트 가이드](NATIVE_UI.md#cluster-position)를 참고한다. X/Y는 대상별로 저장한다. 같은 아이콘에는 pixels를 생략하고 좌표만 바꾸면 set으로 옮긴다. 연결이 끊어지면 ref를 버리고 새 타깃 크기 확인 후 현재 아이콘만 복구한다.
+5. 개발용 CID의 위치 행은 기본 Kit 설정 목록과 Native RHMI number/dropDownMenu를 공유한다. [컴포넌트 가이드](NATIVE_UI.md#cluster-position)를 참고한다. X/Y와 HUD 두께는 대상별로 저장한다. [기본값과 조정 범위](../AGENTS.md#drive-mode-rendering)는 좌상단 원점 기준이다. 이미지 색상과 같은 Eco·Sport 수평선은 폭 128px의 단색 쿼드로 그린다. Comfort에는 HUD 레이어가 없다. 같은 아이콘에는 pixels를 생략하고 좌표만 바꾸면 set으로 옮긴다. 연결이 끊어지면 ref를 버리고 새 타깃 크기 확인 후 현재 타일 또는 유효한 수평선만 복구한다.
+   - DKOMBI는 타깃 원점, HUD X/Y는 560×280 가시 창의 왼쪽 위 기준이다. 800×480 전체 타깃을 받는 서비스로 보낼 때 [HUD 접근자](../apps/taro_drive_mode/hud.js)만 (120,100)을 더한다. MGU와 BENCH 설정에는 상대 좌표를 사용한다. 기존 절대 좌표를 이관한 뒤 같은 주행 모드에서 변경 전후 캔버스의 실제 픽셀 경계를 비교한다.
 6. 패키지 검사 시 업데이트용 아카이브와 소스 아카이브에서 해당 팩을 직접 찾는다. 알파 0 및 중간 알파를 포함한 모든 RGBA 바이트, 파일 크기, 레이어 메모리, 좌표 한계, 고정 모드 중복 및 무효값 해제, 설정 복구를 검증한다. BENCH의 가시성 검사와 실차 경고 우선권 확인은 별도 단계다.
 
 ## 7. 앱 생성 도구

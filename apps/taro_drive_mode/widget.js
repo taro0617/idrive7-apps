@@ -1,21 +1,29 @@
 'use strict';
 
+const { coordinate, layout } = require('./layout');
 const { ClusterRender } = require('./cluster_render_client');
-
-const { layout, placement, texture } = require('./layout');
 
 // Each output owns its socket and one ref. An idle or invalid widget owns neither.
 class Widget {
-    constructor(target, log) {
+    constructor(target, log, settings) {
         this.target = target;
         this.log = log;
+        this.settings = settings;
+        const box = layout[target];
+        this.viewport = box.size;
+        this.prefix = target === 'panel' ? 'cluster' : 'hud';
+        this.width = box.width;
+        this.iw = box.width;
+        this.ih = box.height;
         this.client = null;
         this.value = null;
         this.ref = 0;
     }
 
-    show(value) {
-        if (!layout[this.target].visible) value = null;
+    // Map to the final visual key before comparing. Different raw enums can
+    // use the same pixels, and a settings change may only move the quad.
+    update(state) {
+        const value = state && state.quality === 'valid' ? this.visual(state.name) : null;
         if (value === this.value) return;
         this.value = value;
         if (!value) {
@@ -43,28 +51,52 @@ class Widget {
         cr.connect();
     }
 
+    x() { return coordinate(this.settings, this.prefix + 'X'); }
+    y() { return coordinate(this.settings, this.prefix + 'Y'); }
+    height() { return this.ih; }
+
+    place() {
+        if (!this.ref) return;
+        const x = this.x(), y = this.y(), h = this.height();
+        if (x === this.lastX && y === this.lastY && h === this.lastH) return;
+        const changes = {};
+        if (x !== this.lastX) changes.x = x;
+        if (y !== this.lastY) changes.y = y;
+        if (h !== this.lastH) changes.h = h;
+        this.client.set(this.ref, changes);
+        this.lastX = x;
+        this.lastY = y;
+        this.lastH = h;
+    }
+
     draw() {
         const cr = this.client;
-        const b = placement(layout[this.target]);
-        if (!b) return this.drop();
-        const target = String(cr.targets || '').split(',').find((entry) => entry.split(':')[0] === this.target);
-        if (target !== this.target + ':' + b.size && !(cr.backend === 'bench' && target === this.target)) {
-            this.log.warn('Unsupported viewport: ' + target);
-            return;
-        }
         if (!this.ref) {
+            const t = String(cr.targets || '').split(',').find((s) => s.split(':')[0] === this.target);
+            if (t !== this.target + ':' + this.viewport && !(cr.backend === 'bench' && t === this.target)) {
+                this.log.warn('Unsupported viewport: ' + t);
+                return this.drop();
+            }
+            this.lastX = this.x();
+            this.lastY = this.y();
+            this.lastH = this.height();
             this.ref = cr.image({
-                target: this.target, klass: b.layer, z: b.z, opacity: b.opacity,
-                x: b.x, y: b.y, w: b.w, h: b.h, iw: b.atlas.width, ih: b.atlas.height,
+                target: this.target, klass: 'ambient', z: -1000, opacity: 1,
+                x: this.lastX, y: this.lastY, w: this.width, h: this.lastH, iw: this.iw, ih: this.ih,
                 exclusive: false, contend: false, yield: true, guide_hold: false,
             });
         }
-        if (this.ref && !cr.pixels(this.ref, null, texture(b, this.value))) this.drop();
+        if (this.ref && !cr.pixels(this.ref, null, this.cache.get(this.value))) this.drop();
     }
 
     drop() {
         if (this.ref) this.client.drop(this.ref);
         this.ref = 0;
+    }
+
+    dispose() {
+        this.close();
+        if (this.cache) this.cache.clear();
     }
 
     close() {

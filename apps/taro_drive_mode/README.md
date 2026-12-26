@@ -1,10 +1,10 @@
-# Drive Mode 0.1.2
+# Drive Mode 0.1.4
 
 `taro_drive_mode`는 iDrive 7의 읽기 전용 주행 모드 앱이다. 최초 설정은 둘 다 OFF다.
 
 | MAIN 체크박스 | 출력 |
 |---|---|
-| HUD 드라이브 모드 | `hud`에 현재 모드 한 줄 |
+| HUD 드라이브 모드 | Eco 파랑과 Sport 빨강의 수평선. Comfort는 숨김 |
 | 계기판 드라이브 모드 | `panel`에 51×49 모드 아이콘 |
 
 Runtime이 체크박스 두 개를 저장한다. 앱을 다시 시작하면 설정만 복구하고 새 FES 입력을 기다린다. CID의 Back/Home은 설정을 바꾸지 않는다. MainApp의 자동 시작과 백그라운드 실행이 허용되어야 화면을 닫은 상태에서도 동작한다. 앱 종료 및 Stop all은 두 표시를 정리한다. 렌더러는 별도 서비스이며 이 앱은 설치·재시작·차량 제어를 수행하지 않는다.
@@ -21,13 +21,33 @@ Runtime이 체크박스 두 개를 저장한다. 앱을 다시 시작하면 설�
 | sport_plus.rgba | 2, 23 | SPORT+ 및 PHEV SPORT PLUS |
 | sport_individual.rgba | 3, 16 | SPORT INDIVIDUAL 및 PHEV SPORT INDIVIDUAL |
 
-ADAPTIVE, 일반 HYBRID, ELECTRIC 계열, BATTERY CONTROL, BOOST는 대응 아이콘이 없어 계기판 출력을 정리한다. 예를 들어 10은 decoder에서 유효하므로 HUD는 기존대로 ADAPTIVE를 그린다. 숫자 61 등 미지원 값은 두 출력에서 숨긴다. 지원 근거는 로컬 소스이며 실차 raw는 미확인이다.
+ADAPTIVE, 일반 HYBRID, ELECTRIC 계열, BATTERY CONTROL, BOOST, 미확인 값에는 대응 그림이 없다. 해당 모드는 두 화면의 자체 출력을 해제한다. FES 원본 enum은 [mode.js](mode.js)에 보존한다. 표시용 그룹으로 차량 값을 덮어쓰지 않는다.
 
-### Cluster Icon Position
+## 모드별 HUD
 
-첫 화면의 아래 행을 누른다. Cluster Icon Position X와 Y는 좌상단 원점의 정수 좌표이며 Reset Position은 (829, 122)로 되돌린다. 설정 키는 clusterX, clusterY다. ID7 panel 1920×720에서 기존 중앙 상단 제한 구역 720 ≤ x < 1200, 110 ≤ y < 200 안에 아이콘 전체가 들어가도록 X 720–1149, Y 110–151만 허용한다. 저장값이 범위를 벗어나면 해당 축에 기본값을 적용한다. 차종이나 해상도를 임의로 환산하지 않는다. 이 구역은 BENCH 모의 기준이고 지도 창과 일부 겹친다.
+[hud.js](hud.js)는 원본 eco와 sport에서 알파가 255인 픽셀의 최빈 RGB를 사용한다. Eco는 #00A6E8, Sport 세 종류는 #D51000이다. Comfort에는 소켓도 레이어도 만들지 않는다. Eco·Sport에서 Comfort로 가면 즉시 자체 ref를 drop하고 연결을 닫는다. 순정선은 차량이 소유한다.
 
-[menu.js](menu.js)의 Kit 목록과 Native POSITION의 SET_CLUSTERX, SET_CLUSTERY는 같은 Runtime 설정에 저장한다. [layout.js](layout.js)의 panel 기본점·제한선과 app.json의 default·steps를 함께 관리한다. 좌표 변경은 현재 image ref의 x,y만 갱신한다. 영구 저장한 좌표는 서비스 재접속에도 사용한다.
+cluster-render의 image 한 개에 최초 사용 시 생성하는 1×1 RGBA8 단색을 넣고 128×두께로 그린다. 새 파일이나 텍스트, 폰트, 아이콘을 HUD에 보내지 않는다. 색이 같으면 픽셀을 보내지 않고 높이와 위치의 변화는 같은 ref에 set으로 반영한다. 재연결 시 현재 유효한 상태만 복구한다.
+
+## MGU 미세 조정
+
+MAIN의 왼쪽은 각 표시의 독립 토글, 오른쪽은 대상별 설정이다. ON/OFF와 무관하게 미리 설정할 수 있다. [선택 범위](app.json)의 steps는 오름차순 정수다. 화면별 Reset to Default는 해당 숫자들만 초기화한다.
+
+| 대상 | 키 | 메뉴 | 기본 | 허용값 |
+|---|---|---|---:|---|
+| Cluster Settings | clusterX | Icon Position X | 725 | 700–750 |
+| Cluster Settings | clusterY | Icon Position Y | 650 | 625–675 |
+| HUD Settings | hudX | Line Position X (relative) | 56 | 30–80 |
+| HUD Settings | hudY | Line Position Y (relative) | 228 | 200–250 |
+| HUD Settings | hudThickness | Line Thickness | 3 | 2–5 |
+
+[layout.js](layout.js)는 기존 저장값을 축별로 검증한다. 기존 키와 토글을 보존한다. 이전 0.1.2의 위쪽 배치와 새 범위가 겹치지 않아, 범위를 벗어나는 값만 해당 기본값으로 복구한다. HUD를 끈 사용자에게 새 HUD 렌더링을 자동으로 활성화하지 않는다. 좌표 저장·반영은 MGU settings와 앱의 설정 변경 콜백을 이용한다. 정수 직접 입력 위젯은 현재 Kit에서 지원하지 않으므로 기존 Numeric 선택 목록을 쓴다. [입력 경로](../../docs/NATIVE_UI.md#cluster-position)
+
+- 계기판은 타깃의 왼쪽 위에서 아이콘 왼쪽 위까지 1px 단위로 센다. 1920×720 타깃과 원본 51×49를 유지한다. Y=671이 전체 아이콘이 보이는 마지막 행이다. 672–675는 아래 1–4px가 화면 밖에 놓인다. 추가 스케일과 강제 보정을 하지 않는다.
+- HUD는 560×280 가시 창의 좌상단이 (0,0)이다. MGU와 저장 파일의 hudX, hudY, BENCH 설정 패널은 이 원점 기준이다. 조정 단위는 1px이다. 폭은 128px로 고정한다.
+- 800×480 전체 타깃의 가시 창은 (120,100)에서 시작한다. [Hud.x/y](hud.js)에서 출력 명령을 만들 때만 (120,100)을 더한다. 기본값 (56,228)은 기존 (176,328)에 나타난다. 상대 최솟값 (30,200)은 (150,300), 최댓값 (80,250)은 (200,350)이 된다. 두께와 계기판 좌표에는 오프셋을 적용하지 않는다.
+- [layout.js](layout.js)는 0.1.3의 정수 X 150–200을 30–80으로, Y 300–350을 200–250으로 이관한다. 축마다 판정한 뒤 같은 키에 저장한다. 이미 이관한 값과 정상 두께·스위치·계기판 위치를 보존한다. 예전 값 (175,327)은 (55,227)로 저장되고 재기동 후에도 같은 곳에 보인다.
+- HUD 조정 범위는 속도·Sport RPM 예약 구역과 겹친다. 순정선과 실제 겹치는지, 속도·경고를 가리지 않는지는 차종과 표시 레이어 순서에 따라 달라진다. 경고 우선권을 해제하지 않는다. 승인된 정차 확인 전에는 HUD를 OFF로 유지한다.
 
 ## 데이터
 
@@ -42,7 +62,7 @@ ADAPTIVE, 일반 HYBRID, ELECTRIC 계열, BATTERY CONTROL, BOOST는 대응 아�
 
 ## 표시와 우선권
 
-[widget.js](widget.js)는 두 target에 각각 연결하고 알려진 뷰포트에서만 HUD에 Kit 글꼴로 그린 투명 텍스트를 보낸다. 계기판은 [panel.js](panel.js)가 원본 크기의 투명 이미지를 보낸다. 전환 때 자체 image 한 개만 갱신한다. 무효값, OFF, 종료 시 자체 레이어 참조와 연결을 정리한다. 연결이 끊기면 기존 ref를 폐기하고 새 hello에서 크기를 다시 확인한다. FES 재연결은 새 신호를 기다린다.
+[widget.js](widget.js)가 타깃별로 별도 소켓과 단일 image ref를 관리한다. [panel.js](panel.js)가 원본 타일, [hud.js](hud.js)가 단색 선을 보낸다. 신호가 invalid, 서비스가 unavailable이거나 오류·OFF·종료 상태면 소유한 레이어만 제거한다. 서버가 끊기면 이전 ref를 비우고 새 타깃 크기를 확인해 색·위치·아이콘을 복구한다. 신호 서비스 복구 시에는 새 FES 값을 기다린다.
 
 - HUD의 800×480과 panel의 1920×720은 BENCH의 ID7 기준이다. BENCH의 hello는 타깃 이름만 제공한다. 실차에서는 예고된 크기와 일치해야 출력한다.
 - 작은 ambient 레이어에 투명 배경을 유지한다. exclusive·contend·guide_hold를 요청하지 않고 yield를 켠다. 경고, 순정 팝업, 안내 및 OEM 표시와의 우선순위는 차량 서비스와 실제 레이아웃에 의존한다. 실차에서 가시 영역과 경고·내비게이션 겹침을 확인하기 전에는 사용 승인을 판단할 수 없다.
@@ -69,7 +89,7 @@ node kit/tools/emu.js taro_drive_mode --port 18077
 
 ## 개발용 CID
 
-[menu.js](menu.js)가 MAIN_GFX에 두 토글 행, 위치 설정 진입 행과 수신 모드를 그린다. 행 전체가 입력 대상이며 체크 표시는 Runtime의 설정값에서 다시 읽는다. Kit의 한글 글꼴이 없는 기본 환경에서는 두 문구에 필요한 한글만 직접 그린다. 설정 라벨을 바꾸면 기본 패키지의 글자 모양도 확인한다. 벡터 아이콘과 눈금은 앱에서 직접 그린다. 눈금에는 차량 수치나 모드 순서의 의미가 없다. 두 출력이 모두 OFF이거나 정상 데이터가 없으면 가운데에 대시가 보인다.
+[menu.js](menu.js)가 MAIN_GFX에 타깃별 스위치와 설정 진입 영역, 수신 모드를 그린다. 체크 표시는 Runtime의 설정값에서 다시 읽는다. Kit의 한글 글꼴이 없는 기본 환경에서는 두 문구에 필요한 한글만 직접 그린다. 설정 라벨을 바꾸면 기본 패키지의 글자 모양도 확인한다. 메뉴의 타깃 기호는 직접 그린다. 두 출력이 모두 OFF이거나 정상 데이터가 없으면 가운데에 대시가 보인다.
 
 BASE의 웹 에뮬레이터에서 실제 체크 영역을 누른다. 기본 신호 패널에는 FES 입력이 없다. 로컬 HU stub에 같은 필드를 넣어 CID 모드 전환을 확인하려면 빌드 후 아래처럼 실행한다. 각 프레임은 원본 1600×520 Canvas다.
 
@@ -82,12 +102,7 @@ DRIVE_MODE_FRAMES=/tmp/taro-cid node kit/tools/test_taro_drive_mode.js
 
 ## 화면 조정
 
-[layout.js](layout.js)의 hud와 panel을 따로 조절한다. 앱 설정 cluster는 panel에 연결된다. 아래 배율, tile, atlas와 폰트 조정은 HUD 텍스트 전용이다. 계기판 이미지는 고정 51×49다.
-
-- x, y는 타깃 좌상단 픽셀 기준이다. width, height에 scale을 곱하고 반올림해 그린다. 배율을 바꿔도 좌상단은 유지한다.
-- tile의 width, height, font는 모드가 바뀔 때 만드는 투명 원본 한 장의 규격이다. atlas의 x, y, width, height는 이 타일 안에서 잘라 쓸 픽셀 범위다. 자른 범위만 전송하므로 글자까지 잘리지 않게 조절한다.
-- opacity는 0 초과 1 이하, layer는 ambient 또는 content, z는 −1000부터 0, visible은 개발용 출력 허용 여부다. 기본은 ambient, −1000이다. 경고용 등급은 허용하지 않는다.
-- visible과 사용자 설정이 모두 켜지고 유효한 모드와 지원 뷰포트가 있어야 표시된다. bounds는 [왼쪽, 위, 오른쪽, 아래]의 개발용 제한선이다. 소스나 목적 범위가 벗어나면 해당 레이어를 만들지 않는다. [widget.js](widget.js)가 연결과 레이어를 관리한다.
+드롭다운의 위치·두께를 변경하면 [Widget](widget.js)이 해당 대상의 좌표 또는 높이만 보낸다. 신호 선택과 화면 배치에 영향을 주는 설정은 분리해 유지한다. 실차가 다른 해상도를 광고하면 출력을 생략한다. [타깃 규약](../../AGENTS.md#drive-mode-rendering)을 따른다.
 
 ## BENCH
 

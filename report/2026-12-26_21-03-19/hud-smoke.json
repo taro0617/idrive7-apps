@@ -1,0 +1,178 @@
+[
+  {
+    "tag": "idle",
+    "n": 4,
+    "color": null,
+    "layer": null,
+    "coords": null,
+    "targets": []
+  },
+  {
+    "tag": "blue-default",
+    "n": 9,
+    "color": "00a6e8ff",
+    "layer": {
+      "key": "1:1",
+      "conn": 1,
+      "ref": 1,
+      "app": "taro_drive_mode",
+      "kind": "image",
+      "target": "hud",
+      "class": "ambient",
+      "z": -1000,
+      "x": 176,
+      "y": 328,
+      "w": 128,
+      "h": 3,
+      "visible": 1,
+      "opacity": 1,
+      "exclusive": 0,
+      "iw": 1,
+      "ih": 1,
+      "uniforms": {},
+      "state": "shown",
+      "reason": "",
+      "warnings": [
+        "under BMW's own speed / Sport rev band x120-350 y235-380"
+      ]
+    },
+    "coords": [
+      384,
+      176,
+      328,
+      303,
+      330
+    ],
+    "targets": [
+      "hud"
+    ]
+  },
+  {
+    "tag": "thick",
+    "n": 9,
+    "color": "00a6e8ff",
+    "layer": {
+      "key": "1:1",
+      "conn": 1,
+      "ref": 1,
+      "app": "taro_drive_mode",
+      "kind": "image",
+      "target": "hud",
+      "class": "ambient",
+      "z": -1000,
+      "x": 176,
+      "y": 328,
+      "w": 128,
+      "h": 5,
+      "visible": 1,
+      "opacity": 1,
+      "exclusive": 0,
+      "iw": 1,
+      "ih": 1,
+      "uniforms": {},
+      "state": "shown",
+      "reason": "",
+      "warnings": [
+        "under BMW's own speed / Sport rev band x120-350 y235-380"
+      ]
+    },
+    "coords": [
+      640,
+      176,
+      328,
+      303,
+      332
+    ],
+    "targets": [
+      "hud"
+    ]
+  },
+  {
+    "tag": "red-thick",
+    "n": 2,
+    "color": "d51000ff",
+    "layer": {
+      "key": "1:1",
+      "conn": 1,
+      "ref": 1,
+      "app": "taro_drive_mode",
+      "kind": "image",
+      "target": "hud",
+      "class": "ambient",
+      "z": -1000,
+      "x": 176,
+      "y": 328,
+      "w": 128,
+      "h": 5,
+      "visible": 1,
+      "opacity": 1,
+      "exclusive": 0,
+      "iw": 1,
+      "ih": 1,
+      "uniforms": {},
+      "state": "shown",
+      "reason": "",
+      "warnings": [
+        "under BMW's own speed / Sport rev band x120-350 y235-380"
+      ]
+    },
+    "coords": [
+      640,
+      176,
+      328,
+      303,
+      332
+    ],
+    "targets": [
+      "hud"
+    ]
+  },
+  {
+    "tag": "red-default",
+    "n": 2,
+    "color": "d51000ff",
+    "layer": {
+      "key": "1:1",
+      "conn": 1,
+      "ref": 1,
+      "app": "taro_drive_mode",
+      "kind": "image",
+      "target": "hud",
+      "class": "ambient",
+      "z": -1000,
+      "x": 176,
+      "y": 328,
+      "w": 128,
+      "h": 3,
+      "visible": 1,
+      "opacity": 1,
+      "exclusive": 0,
+      "iw": 1,
+      "ih": 1,
+      "uniforms": {},
+      "state": "shown",
+      "reason": "",
+      "warnings": [
+        "under BMW's own speed / Sport rev band x120-350 y235-380"
+      ]
+    },
+    "coords": [
+      384,
+      176,
+      328,
+      303,
+      330
+    ],
+    "targets": [
+      "hud"
+    ]
+  },
+  {
+    "tag": "comfort-again",
+    "n": 5,
+    "color": null,
+    "layer": null,
+    "coords": null,
+    "targets": []
+  }
+]

@@ -2,11 +2,13 @@
 
 const mgu = require('./kit/mgu');
 const { decode, iface, field, member } = require('./mode');
-const { Widget } = require('./widget');
+const { Hud } = require('./hud');
+const { normalize, coordinate } = require('./layout');
 const { Panel } = require('./panel');
 
 function background(ctx) {
-    const hud = new Widget('hud', ctx.log);
+    normalize(ctx.settings);
+    const hud = new Hud(ctx.log, ctx.settings);
     const panel = new Panel(ctx.log, ctx.settings);
     let subscription = null;
     let state = null;
@@ -17,8 +19,8 @@ function background(ctx) {
 
     function paint() {
         const current = stopped || paused ? null : state;
-        hud.show(ctx.settings.get('hud') === true && current ? current.value : null);
-        panel.update(ctx.settings, ctx.settings.get('cluster') === true ? current : null);
+        hud.update(ctx.settings.get('hud') === true ? current : null);
+        panel.update(ctx.settings.get('cluster') === true ? current : null);
         if (listener) listener(state);
     }
 
@@ -92,10 +94,19 @@ function background(ctx) {
         listener = null;
         process.removeListener('exit', stop);
         release();
+        hud.dispose();
         panel.dispose();
     }
 
-    ctx.settings.onChange(sync);
+    const geometry = { clusterX: panel, clusterY: panel, hudX: hud, hudY: hud, hudThickness: hud };
+    ctx.settings.onChange((key) => {
+        if (key === 'hud' || key === 'cluster' || !key) return sync();
+        const output = geometry[key];
+        if (!output) return;
+        const accepted = coordinate(ctx.settings, key);
+        if (accepted !== ctx.settings.get(key)) return ctx.settings.set(key, accepted, 'app');
+        output.place();
+    });
     if (ctx.app) ctx.app.on('shutdown', stop);
     if (ctx.onPanic) ctx.onPanic((on) => { paused = on; sync(); });
     process.once('exit', stop);

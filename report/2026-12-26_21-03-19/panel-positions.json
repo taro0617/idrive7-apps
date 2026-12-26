@@ -1,0 +1,206 @@
+[
+  {
+    "tag": "min",
+    "n": 3,
+    "icon": "sport_individual",
+    "layer": {
+      "key": "1:1",
+      "conn": 1,
+      "ref": 1,
+      "app": "taro_drive_mode",
+      "kind": "image",
+      "target": "panel",
+      "class": "ambient",
+      "z": -1000,
+      "x": 700,
+      "y": 625,
+      "w": 51,
+      "h": 49,
+      "visible": 1,
+      "opacity": 1,
+      "exclusive": 0,
+      "iw": 51,
+      "ih": 49,
+      "uniforms": {},
+      "state": "shown",
+      "reason": "",
+      "warnings": []
+    },
+    "targets": [
+      "panel"
+    ]
+  },
+  {
+    "tag": "edge",
+    "n": 3,
+    "icon": "sport_individual",
+    "layer": {
+      "key": "1:1",
+      "conn": 1,
+      "ref": 1,
+      "app": "taro_drive_mode",
+      "kind": "image",
+      "target": "panel",
+      "class": "ambient",
+      "z": -1000,
+      "x": 750,
+      "y": 671,
+      "w": 51,
+      "h": 49,
+      "visible": 1,
+      "opacity": 1,
+      "exclusive": 0,
+      "iw": 51,
+      "ih": 49,
+      "uniforms": {},
+      "state": "shown",
+      "reason": "",
+      "warnings": []
+    },
+    "targets": [
+      "panel"
+    ]
+  },
+  {
+    "tag": "max",
+    "n": 3,
+    "icon": "sport_individual",
+    "layer": {
+      "key": "1:1",
+      "conn": 1,
+      "ref": 1,
+      "app": "taro_drive_mode",
+      "kind": "image",
+      "target": "panel",
+      "class": "ambient",
+      "z": -1000,
+      "x": 750,
+      "y": 675,
+      "w": 51,
+      "h": 49,
+      "visible": 1,
+      "opacity": 1,
+      "exclusive": 0,
+      "iw": 51,
+      "ih": 49,
+      "uniforms": {},
+      "state": "shown",
+      "reason": "",
+      "warnings": []
+    },
+    "targets": [
+      "panel"
+    ]
+  },
+  {
+    "tag": "restart",
+    "n": 3,
+    "icon": "sport_individual",
+    "layer": {
+      "key": "2:1",
+      "conn": 2,
+      "ref": 1,
+      "app": "taro_drive_mode",
+      "kind": "image",
+      "target": "panel",
+      "class": "ambient",
+      "z": -1000,
+      "x": 750,
+      "y": 675,
+      "w": 51,
+      "h": 49,
+      "visible": 1,
+      "opacity": 1,
+      "exclusive": 0,
+      "iw": 51,
+      "ih": 49,
+      "uniforms": {},
+      "state": "shown",
+      "reason": "",
+      "warnings": []
+    },
+    "targets": [
+      "panel"
+    ]
+  },
+  {
+    "tag": "default",
+    "n": 3,
+    "icon": "sport_individual",
+    "layer": {
+      "key": "2:1",
+      "conn": 2,
+      "ref": 1,
+      "app": "taro_drive_mode",
+      "kind": "image",
+      "target": "panel",
+      "class": "ambient",
+      "z": -1000,
+      "x": 725,
+      "y": 650,
+      "w": 51,
+      "h": 49,
+      "visible": 1,
+      "opacity": 1,
+      "exclusive": 0,
+      "iw": 51,
+      "ih": 49,
+      "uniforms": {},
+      "state": "shown",
+      "reason": "",
+      "warnings": []
+    },
+    "targets": [
+      "panel"
+    ]
+  },
+  {
+    "tag": "adaptive",
+    "n": 10,
+    "layer": null,
+    "targets": []
+  },
+  {
+    "tag": "off",
+    "n": 61,
+    "layer": null,
+    "targets": []
+  },
+  {
+    "tag": "recovered",
+    "n": 2,
+    "icon": "sport_plus",
+    "layer": {
+      "key": "4:1",
+      "conn": 4,
+      "ref": 1,
+      "app": "taro_drive_mode",
+      "kind": "image",
+      "target": "panel",
+      "class": "ambient",
+      "z": -1000,
+      "x": 725,
+      "y": 650,
+      "w": 51,
+      "h": 49,
+      "visible": 1,
+      "opacity": 1,
+      "exclusive": 0,
+      "iw": 51,
+      "ih": 49,
+      "uniforms": {},
+      "state": "shown",
+      "reason": "",
+      "warnings": []
+    },
+    "targets": [
+      "panel"
+    ]
+  },
+  {
+    "tag": "invalid",
+    "n": 61,
+    "layer": null,
+    "targets": []
+  }
+]

@@ -133,9 +133,11 @@ settings.onChange(() => ui.visible('MODE', !!settings.get('show')))
 <a id="cluster-position"></a>
 ### 타깃 좌표 설정 예시
 
-[Drive Mode](../apps/taro_drive_mode/app.json)의 POSITION은 menu와 settings:true를 조합한다. 두 number의 steps는 1px 간격이다. 저장값에 해당하는 행이 선택되며 처음에는 기본값을 사용한다. ID7의 SET_CLUSTERX와 SET_CLUSTERY는 dropDownMenu다. Runtime이 action.row를 steps 인덱스로 처리하므로 앱에서 같은 이벤트에 중복 저장을 연결하지 않는다. RESET_POSITION은 일반 button이며 ctx.settings.set으로 두 기본값을 복구한다.
+[Drive Mode](../apps/taro_drive_mode/app.json)는 Cluster Settings와 HUD Settings를 분리한다. ID7 키는 clusterX, clusterY, hudX, hudY, hudThickness다. 정수 단위의 type:number와 steps로 선언하며 배열은 허용하는 숫자만 1px 간격으로 나열한다. 직접 정수 입력 위젯은 이 빌더에 없다. 저장값에 맞는 옵션이 선택되고 신규 설치는 default를 사용한다. 픽셀 단위로 조절하는 좌측 상단 좌표와 실제 허용 범위는 [개발 규칙](../AGENTS.md#drive-mode-rendering)을 참조한다.
 
-현재 MAIN은 개발용 canvas다. [메뉴](../apps/taro_drive_mode/menu.js)는 Kit listSheet에 같은 number 두 개와 Reset Position을 제공하고, renderer sheet를 열 수 없는 경우 ui.open('POSITION')으로 Native 화면을 연다. 에뮬레이터에서는 Kit 목록을 클릭하고 Native 경로는 생성 XML과 HU stub의 action으로 검증한다. 실제 차량의 원본 위젯 스킨과 허용 행 수는 실차 측정 대상이다. 좌표 적용·저장은 각각 [계기판 출력](../apps/taro_drive_mode/panel.js)과 Kit settings에 맡긴다.
+[진입 화면](../apps/taro_drive_mode/menu.js)의 각 대상은 기존 Kit listSheet에 해당 number 설정만 넘긴다. 이 목록을 지원하지 않으면 ui.open('POSITION')으로 Native menu에 들어간다. 같은 공용 컨테이너에서 대상에 따라 SET_CLUSTERX, SET_CLUSTERY 또는 SET_HUDX, SET_HUDY, SET_HUDTHICKNESS와 해당 초기화 버튼만 노출한다. 두 Reset to Default는 각각 RESET_CLUSTER와 RESET_HUD로 연결된다. 직접 키패드를 작성하지 않는다. HUD는 560×280 가시 창의 상대 좌표를 메인 화면·목록·선택 옵션·초기화에 사용한다. 기본값은 hudX=56, hudY=228이다. UI에서 렌더러용 오프셋을 더하지 않는다. Runtime이 dropDownMenu의 action.row를 steps 인덱스로 해석하므로 앱이 같은 행을 두 번 저장하지 않는다.
+
+BASE 브라우저에서 Kit 목록 선택과 저장·재시작을 시험한다. 네이티브 분기에는 생성 XML·컴포넌트와 HU stub의 action 검사가 필요하다. 차량의 위젯 스킨, 주행 중 가용성, 컨트롤러·터치 입력은 별도 검증한다. 숫자 직접 입력은 지원되는 upstream 계약과 빌더 동작을 확인한 경우에만 채택한다.
 
 ## 4. 이동·포커스와 검증
 
