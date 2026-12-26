@@ -185,6 +185,39 @@ def setting_options(s):
     return values, labels
 
 
+def pack_panel_icons(adir, icons):
+    """Compile lossless WebP to straight RGBA8. Only apps opting in need libwebp."""
+    import filecmp
+    import subprocess
+    decoder = shutil.which('dwebp')
+    if not decoder:
+        raise SystemExit('Panel icons need dwebp from libwebp (Mac: brew install webp)')
+    out = os.path.join(adir, 'panel_icons.pack')
+    with tempfile.TemporaryDirectory() as temp:
+        for name in icons:
+            if not isinstance(name, str) or not re.fullmatch(r'[a-z0-9_]+', name):
+                raise SystemExit('Bad panel icon name: ' + name)
+            src = os.path.join(adir, 'assets', name + '.webp')
+            with open(src, 'rb') as f:
+                header = f.read(16)
+            if header[:4] != b'RIFF' or header[8:] != b'WEBPVP8L':
+                raise SystemExit(src + ': expected a lossless VP8L WebP')
+            pam = subprocess.check_output([decoder, src, '-quiet', '-pam', '-o', '-'])
+            fields, sep, pixels = pam.partition(b'ENDHDR\n')
+            if (not sep or fields.splitlines() != [b'P7', b'WIDTH 51', b'HEIGHT 49', b'DEPTH 4',
+                                                   b'MAXVAL 255', b'TUPLTYPE RGB_ALPHA']
+                    or len(pixels) != 51 * 49 * 4):
+                raise SystemExit(src + ': expected 51x49 RGBA8 with alpha')
+            with open(os.path.join(temp, name + '.rgba'), 'wb') as f:
+                f.write(pixels)
+        # A standalone data pack is also understood by the independent BENCH builder.
+        candidate = os.path.join(temp, 'icons.pack')
+        pack_data.pack(temp, candidate)
+        if not os.path.isfile(out) or not filecmp.cmp(candidate, out, shallow=False):
+            with open(candidate, 'rb') as src, tempfile.NamedTemporaryFile(dir=adir, suffix='.tmp', delete=False) as dst:
+                shutil.copyfileobj(src, dst)
+            os.replace(dst.name, out)
+
 
 def fetch_assets(adir, assets):
     """Large files an app needs but git doesn't keep (app.json "assets"): downloaded once, checked by SHA-256."""
@@ -677,6 +710,8 @@ def build(app_id, language='en', preview_only=False):
               open(os.path.join(src, 'config', 'base.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
     # app code
     fetch_assets(adir, spec.get('assets', []))
+    if spec.get('panelIcons'):
+        pack_panel_icons(adir, spec['panelIcons'])
     for f in os.listdir(adir):
         if f.endswith('.js'):
             shutil.copy(os.path.join(adir, f), os.path.join(src, 'javascript', 'app.js' if f == 'main.js' else f))

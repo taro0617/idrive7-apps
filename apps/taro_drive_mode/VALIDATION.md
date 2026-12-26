@@ -1,4 +1,16 @@
-# Drive Mode 0.1.0 검증 기록
+# Drive Mode 0.1.2 검증 기록
+
+[계기판 아이콘과 위치 검증](../../report/2026-12-26_17-06-09/README.md) · [앱 시험](../../kit/tools/test_taro_drive_mode.js)
+
+원본 5장의 전체 RGBA 대조, 두 배포 아카이브, 설정 저장과 초기화, 좌표 전용 명령, 중복 픽셀 억제, 패널 단독·HUD 회귀 BENCH 및 Node 8.17.0 확인을 통과했다. 실제 차량과 Native RHMI의 물리 컨트롤러, 경고 우선권은 미검증이다.
+
+## 0.1.1
+
+[검증 보고서](../../report/2026-12-26_15-06-43/README.md) · [앱 테스트](../../kit/tools/test_taro_drive_mode.js)
+
+기본 빌드와 개발용 Canvas 입력, 저장·복구, 소프트웨어 FES 모의 프레임, HUD와 panel의 개별 BENCH 출력, 렌더러 재연결 및 해제 검사를 통과했다. 실차 우선순위와 순정 경고·안내 시야는 미검증이다. Native RHMI는 개발 화면 확인 후 전환할 예정이다.
+
+## 0.1.0 이력
 
 대상은 BASE feature/drive-mode 6b49cb3 위의 신규 소스다. 신규 앱으로 전환 전 화면은 N/A다. 사람의 코드 리뷰와 실제 차량 검증은 미완료다.
 

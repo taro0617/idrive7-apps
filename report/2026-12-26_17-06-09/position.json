@@ -1,0 +1,246 @@
+[
+  {
+    "tag": "right",
+    "n": 3,
+    "icon": "sport_individual",
+    "layer": {
+      "key": "1:1",
+      "conn": 1,
+      "ref": 1,
+      "app": "taro_drive_mode",
+      "kind": "image",
+      "target": "panel",
+      "class": "ambient",
+      "z": -1000,
+      "x": 1149,
+      "y": 122,
+      "w": 51,
+      "h": 49,
+      "visible": 1,
+      "opacity": 1,
+      "exclusive": 0,
+      "iw": 51,
+      "ih": 49,
+      "uniforms": {},
+      "state": "shown",
+      "reason": "",
+      "warnings": []
+    },
+    "targets": [
+      "panel"
+    ]
+  },
+  {
+    "tag": "bottom",
+    "n": 3,
+    "icon": "sport_individual",
+    "layer": {
+      "key": "1:1",
+      "conn": 1,
+      "ref": 1,
+      "app": "taro_drive_mode",
+      "kind": "image",
+      "target": "panel",
+      "class": "ambient",
+      "z": -1000,
+      "x": 1149,
+      "y": 151,
+      "w": 51,
+      "h": 49,
+      "visible": 1,
+      "opacity": 1,
+      "exclusive": 0,
+      "iw": 51,
+      "ih": 49,
+      "uniforms": {},
+      "state": "shown",
+      "reason": "",
+      "warnings": []
+    },
+    "targets": [
+      "panel"
+    ]
+  },
+  {
+    "tag": "restored",
+    "n": 3,
+    "icon": "sport_individual",
+    "layer": {
+      "key": "2:1",
+      "conn": 2,
+      "ref": 1,
+      "app": "taro_drive_mode",
+      "kind": "image",
+      "target": "panel",
+      "class": "ambient",
+      "z": -1000,
+      "x": 1149,
+      "y": 151,
+      "w": 51,
+      "h": 49,
+      "visible": 1,
+      "opacity": 1,
+      "exclusive": 0,
+      "iw": 51,
+      "ih": 49,
+      "uniforms": {},
+      "state": "shown",
+      "reason": "",
+      "warnings": []
+    },
+    "targets": [
+      "panel"
+    ]
+  },
+  {
+    "tag": "left",
+    "n": 3,
+    "icon": "sport_individual",
+    "layer": {
+      "key": "2:1",
+      "conn": 2,
+      "ref": 1,
+      "app": "taro_drive_mode",
+      "kind": "image",
+      "target": "panel",
+      "class": "ambient",
+      "z": -1000,
+      "x": 720,
+      "y": 110,
+      "w": 51,
+      "h": 49,
+      "visible": 1,
+      "opacity": 1,
+      "exclusive": 0,
+      "iw": 51,
+      "ih": 49,
+      "uniforms": {},
+      "state": "shown",
+      "reason": "",
+      "warnings": []
+    },
+    "targets": [
+      "panel"
+    ]
+  },
+  {
+    "tag": "default",
+    "n": 3,
+    "icon": "sport_individual",
+    "layer": {
+      "key": "2:1",
+      "conn": 2,
+      "ref": 1,
+      "app": "taro_drive_mode",
+      "kind": "image",
+      "target": "panel",
+      "class": "ambient",
+      "z": -1000,
+      "x": 829,
+      "y": 122,
+      "w": 51,
+      "h": 49,
+      "visible": 1,
+      "opacity": 1,
+      "exclusive": 0,
+      "iw": 51,
+      "ih": 49,
+      "uniforms": {},
+      "state": "shown",
+      "reason": "",
+      "warnings": []
+    },
+    "targets": [
+      "panel"
+    ]
+  },
+  {
+    "tag": "invalid",
+    "n": 61,
+    "layer": null,
+    "targets": []
+  },
+  {
+    "tag": "off",
+    "n": 0,
+    "layer": null,
+    "targets": []
+  },
+  {
+    "tag": "on",
+    "n": 2,
+    "icon": "sport_plus",
+    "layer": {
+      "key": "4:1",
+      "conn": 4,
+      "ref": 1,
+      "app": "taro_drive_mode",
+      "kind": "image",
+      "target": "panel",
+      "class": "ambient",
+      "z": -1000,
+      "x": 829,
+      "y": 122,
+      "w": 51,
+      "h": 49,
+      "visible": 1,
+      "opacity": 1,
+      "exclusive": 0,
+      "iw": 51,
+      "ih": 49,
+      "uniforms": {},
+      "state": "shown",
+      "reason": "",
+      "warnings": []
+    },
+    "targets": [
+      "panel"
+    ]
+  },
+  {
+    "tag": "both",
+    "n": 2,
+    "icon": "sport_plus",
+    "layer": {
+      "key": "4:1",
+      "conn": 4,
+      "ref": 1,
+      "app": "taro_drive_mode",
+      "kind": "image",
+      "target": "panel",
+      "class": "ambient",
+      "z": -1000,
+      "x": 829,
+      "y": 122,
+      "w": 51,
+      "h": 49,
+      "visible": 1,
+      "opacity": 1,
+      "exclusive": 0,
+      "iw": 51,
+      "ih": 49,
+      "uniforms": {},
+      "state": "shown",
+      "reason": "",
+      "warnings": []
+    },
+    "targets": [
+      "panel",
+      "hud"
+    ]
+  },
+  {
+    "tag": "hud-only",
+    "n": 0,
+    "layer": null,
+    "targets": [
+      "hud"
+    ]
+  },
+  {
+    "tag": "clear",
+    "n": 61,
+    "layer": null,
+    "targets": []
+  }
+]

@@ -130,6 +130,13 @@ settings.onChange(() => ui.visible('MODE', !!settings.get('show')))
 
 최상위 settings에 값이 있고 어느 화면에도 settings:true가 없으면 빌더가 SETTINGS를 추가한다. 직접 같은 이름을 중복 선언하지 않는다. 설정 목록에 프로젝트 크레딧 행이 추가된다. 번역 크레딧은 해당 리소스가 있을 때만 추가된다. BTN_SETTINGS는 Runtime에서 먼저 그리기 기반 sheet를 시도하고 실패하면 SETTINGS를 연다. Native 설정을 항상 노출하려면 menu에 settings:true를 넣거나 별도 일반 버튼에서 생성된 SETTINGS를 연다.
 
+<a id="cluster-position"></a>
+### 타깃 좌표 설정 예시
+
+[Drive Mode](../apps/taro_drive_mode/app.json)의 POSITION은 menu와 settings:true를 조합한다. 두 number의 steps는 1px 간격이다. 저장값에 해당하는 행이 선택되며 처음에는 기본값을 사용한다. ID7의 SET_CLUSTERX와 SET_CLUSTERY는 dropDownMenu다. Runtime이 action.row를 steps 인덱스로 처리하므로 앱에서 같은 이벤트에 중복 저장을 연결하지 않는다. RESET_POSITION은 일반 button이며 ctx.settings.set으로 두 기본값을 복구한다.
+
+현재 MAIN은 개발용 canvas다. [메뉴](../apps/taro_drive_mode/menu.js)는 Kit listSheet에 같은 number 두 개와 Reset Position을 제공하고, renderer sheet를 열 수 없는 경우 ui.open('POSITION')으로 Native 화면을 연다. 에뮬레이터에서는 Kit 목록을 클릭하고 Native 경로는 생성 XML과 HU stub의 action으로 검증한다. 실제 차량의 원본 위젯 스킨과 허용 행 수는 실차 측정 대상이다. 좌표 적용·저장은 각각 [계기판 출력](../apps/taro_drive_mode/panel.js)과 Kit settings에 맡긴다.
+
 ## 4. 이동·포커스와 검증
 
 - ID7에서 첫 화면이 기본 부모다. 이후 화면은 parent 기본값 true로 첫 화면의 ID가 ParentState에 들어간다. parent:false는 생략한다. 문자열로 임의 부모를 지정하는 기능은 UNSUPPORTED다. `ui.open('INFO')`, `ui.close('INFO')`는 openState와 closeState를 호출한다. Back은 HMI의 부모 이동을 우선한다. Home 재정의 API는 UNKNOWN이다.

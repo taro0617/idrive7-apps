@@ -3,19 +3,23 @@
 const mgu = require('./kit/mgu');
 const { decode, iface, field, member } = require('./mode');
 const { Widget } = require('./widget');
+const { Panel } = require('./panel');
 
 function background(ctx) {
-    const widgets = { hud: new Widget('hud', ctx.log), cluster: new Widget('panel', ctx.log) };
+    const hud = new Widget('hud', ctx.log);
+    const panel = new Panel(ctx.log, ctx.settings);
     let subscription = null;
     let state = null;
     let stopped = false;
     let paused = false;
 
+    let listener;
+
     function paint() {
-        Object.keys(widgets).forEach((key) => {
-            const enabled = !stopped && !paused && ctx.settings.get(key) === true;
-            widgets[key].show(enabled && state ? state.value : null);
-        });
+        const current = stopped || paused ? null : state;
+        hud.show(ctx.settings.get('hud') === true && current ? current.value : null);
+        panel.update(ctx.settings, ctx.settings.get('cluster') === true ? current : null);
+        if (listener) listener(state);
     }
 
     function invalidate(quality) {
@@ -37,10 +41,15 @@ function background(ctx) {
         const session = {};
         subscription = session;
         invalidate('unknown');
+        function failed(sub) {
+            if (sub.error) return 'error';
+            return sub.available ? null : 'disconnected';
+        }
         function receive(payload) {
             if (subscription !== session) return;
-            if (session.sub && !session.sub.available) {
-                if (state.value) invalidate('disconnected');
+            const issue = session.sub && failed(session.sub);
+            if (issue) {
+                if (state.value) invalidate(issue);
                 return;
             }
             const next = decode(payload && typeof payload === 'object' ? payload[member] : undefined);
@@ -59,7 +68,8 @@ function background(ctx) {
             }
             // Availability is local proxy state. A quiet on-change field is not a timeout.
             session.timer = setInterval(() => {
-                if (!sub.available && state.value) invalidate('disconnected');
+                const issue = failed(sub);
+                if (issue && state.value) invalidate(issue);
             }, 250);
         }).catch((err) => {
             if (session === subscription) {
@@ -79,8 +89,10 @@ function background(ctx) {
     function stop() {
         if (stopped) return;
         stopped = true;
+        listener = null;
         process.removeListener('exit', stop);
         release();
+        panel.dispose();
     }
 
     ctx.settings.onChange(sync);
@@ -88,14 +100,13 @@ function background(ctx) {
     if (ctx.onPanic) ctx.onPanic((on) => { paused = on; sync(); });
     process.once('exit', stop);
     sync();
-    return { stop };
+    return { stop, observe(fn) { listener = fn; fn(state); } };
 }
 
 mgu.run({
     background,
     start(ctx) {
-        // The kit wires SET_HUD and SET_CLUSTER and keeps their saved values.
-        // A foreground-only host can start without a background session.
-        if (!ctx.background) background(ctx);
+        const drive = ctx.background || background(ctx);
+        require('./menu')(ctx, drive);
     },
 });

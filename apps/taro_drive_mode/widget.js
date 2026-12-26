@@ -1,21 +1,8 @@
 'use strict';
 
-const { Canvas } = require('./kit/canvas');
 const { ClusterRender } = require('./cluster_render_client');
 
-// Small ID7 reference rectangles. No layer on an unrecognised viewport.
-const boxes = {
-    hud:   { size: '800x480',  x: 470, y: 135, w: 196, h: 38, font: 25 },
-    panel: { size: '1920x720', x: 829, y: 122, w: 262, h: 46, font: 32 },
-};
-
-function glyphs(box, value) {
-    const cv = new Canvas(box.w, box.h);
-    const opts = { font: 'bold', align: 'center', literal: true };
-    const size = Math.min(box.font, Math.floor((box.w - 8) * box.font / cv.textWidth(value, box.font, opts)));
-    cv.text(value, box.w / 2, Math.round(box.h / 2 + size * 0.34), size, '#f4f6f8', opts);
-    return Buffer.from(cv.d);
-}
+const { layout, placement, texture } = require('./layout');
 
 // Each output owns its socket and one ref. An idle or invalid widget owns neither.
 class Widget {
@@ -28,6 +15,7 @@ class Widget {
     }
 
     show(value) {
+        if (!layout[this.target].visible) value = null;
         if (value === this.value) return;
         this.value = value;
         if (!value) {
@@ -57,7 +45,8 @@ class Widget {
 
     draw() {
         const cr = this.client;
-        const b = boxes[this.target];
+        const b = placement(layout[this.target]);
+        if (!b) return this.drop();
         const target = String(cr.targets || '').split(',').find((entry) => entry.split(':')[0] === this.target);
         if (target !== this.target + ':' + b.size && !(cr.backend === 'bench' && target === this.target)) {
             this.log.warn('Unsupported viewport: ' + target);
@@ -65,11 +54,12 @@ class Widget {
         }
         if (!this.ref) {
             this.ref = cr.image({
-                target: this.target, klass: 'ambient', z: -1000, x: b.x, y: b.y, w: b.w, h: b.h,
+                target: this.target, klass: b.layer, z: b.z, opacity: b.opacity,
+                x: b.x, y: b.y, w: b.w, h: b.h, iw: b.atlas.width, ih: b.atlas.height,
                 exclusive: false, contend: false, yield: true, guide_hold: false,
             });
         }
-        if (this.ref && !cr.pixels(this.ref, null, glyphs(b, this.value))) this.drop();
+        if (this.ref && !cr.pixels(this.ref, null, texture(b, this.value))) this.drop();
     }
 
     drop() {

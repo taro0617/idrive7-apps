@@ -191,6 +191,18 @@ mgu.run({
 - `ctx.dataDir`/기존 설정 API를 사용한다. hardcoded HU uid, 다른 앱의 설정/스토리지, root filesystem 쓰기를 금지한다.
 - 설정 schema 및 저장값은 version update와 호환되고 손상된 값은 검사한다. app OFF/overlay 비활성 상태를 신호 값과 혼동하지 않는다.
 
+<a id="panel-icons"></a>
+### DKOMBI 주행 모드 아이콘
+
+[App Kit 빌더](../kit/tools/build.py)의 panelIcons 선언은 [Drive Mode](../apps/taro_drive_mode/app.json)에서 사용하는 51×49 무손실 이미지용이다. 개발 Mac에 libwebp의 dwebp가 필요하다. 앱에서 쓰는 WebP를 바꾸면 BASE 빌드를 먼저 실행한다.
+
+1. 원본은 앱의 assets/에 보존한다. panelIcons에는 확장자를 뺀 파일명을 등록한다. 앱의 assets/.packignore로 WebP와 로컬 메타데이터를 일반 데이터 팩에서 제외한다.
+2. build.py가 VP8L과 PAM의 크기·채널·비트 깊이를 검사하고 임시 디렉터리에 9,996바이트짜리 .rgba를 만든다. [pack_data.py](../kit/tools/pack_data.py)로 만든 panel_icons.pack만 앱의 기존 독립 팩 경로에 원자적으로 갱신한다. 변경이 없으면 교체하지 않아 에뮬레이터가 다시 빌드되지 않는다. .pack과 .rgba는 앱 단위 ignore에 둔다. 원본 5장과 manifest는 소스 관리 대상이다.
+3. 제품 빌드, 미리보기 및 독립 BENCH는 javascript/panel_icons.pack을 사용한다. 새 checkout에서는 BASE를 먼저 빌드한다. BENCH는 생성된 팩을 복사하므로 원본 교체 때 BASE를 재빌드한 후 BENCH를 다시 실행한다. SDK와 생성된 app.js를 다른 저장소에 복사하지 않는다.
+4. [Kit 팩](../kit/runtime/pack.js)의 기존 JSON 접근자는 바이너리를 반환하지 않는다. [panel.js](../apps/taro_drive_mode/panel.js)는 Kit MAGIC과 팩 인덱스를 사용해 .rgba 엔트리를 초기화 시 한 번씩 압축 해제한다. Node 8의 fs, Buffer, zlib으로 읽는다. 앱에 WebP 디코더가 필요 없다.
+5. 개발용 CID의 위치 행은 기본 Kit 설정 목록과 Native RHMI number/dropDownMenu를 공유한다. [컴포넌트 가이드](NATIVE_UI.md#cluster-position)를 참고한다. X/Y는 대상별로 저장한다. 같은 아이콘에는 pixels를 생략하고 좌표만 바꾸면 set으로 옮긴다. 연결이 끊어지면 ref를 버리고 새 타깃 크기 확인 후 현재 아이콘만 복구한다.
+6. 패키지 검사 시 업데이트용 아카이브와 소스 아카이브에서 해당 팩을 직접 찾는다. 알파 0 및 중간 알파를 포함한 모든 RGBA 바이트, 파일 크기, 레이어 메모리, 좌표 한계, 고정 모드 중복 및 무효값 해제, 설정 복구를 검증한다. BENCH의 가시성 검사와 실차 경고 우선권 확인은 별도 단계다.
+
 ## 7. 앱 생성 도구
 
 ### 7.1 실제 checkout에 generator가 있는 경우
