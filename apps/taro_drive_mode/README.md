@@ -77,10 +77,12 @@ MAIN의 왼쪽은 각 표시의 독립 토글, 오른쪽은 대상별 설정이�
 BASE 루트에서 로컬로 실행한다. installable 로컬 빌드는 보유 SDK가 있어야 한다.
 
 ```sh
+NODE_BIN="$(python3 kit/tools/node22.py)" || exit 1
+export NODE_BIN
 python3 kit/tools/build.py --preview-only taro_drive_mode
 python3 kit/tools/build.py taro_drive_mode
-node kit/tools/test_taro_drive_mode.js
-node kit/tools/emu.js taro_drive_mode --port 18077
+"$NODE_BIN" kit/tools/test_taro_drive_mode.js
+"$NODE_BIN" kit/tools/emu.js taro_drive_mode --port 18077
 ```
 
 ## 이미지 빌드
@@ -95,7 +97,7 @@ BASE의 웹 에뮬레이터에서 실제 체크 영역을 누른다. 기본 신�
 
 ```sh
 mkdir -p /tmp/taro-cid
-DRIVE_MODE_FRAMES=/tmp/taro-cid node kit/tools/test_taro_drive_mode.js
+DRIVE_MODE_FRAMES=/tmp/taro-cid "$NODE_BIN" kit/tools/test_taro_drive_mode.js
 ```
 
 최종 Native RHMI 전환은 [가이드](../../docs/NATIVE_UI.md)를 따라 app.json의 MAIN을 체크박스 두 개와 POSITION 진입 버튼이 있는 목록으로 바꾼다. menu.js의 reset 핸들러와 ui.open 경로를 Native 버튼에 연결한다. SET_HUD 및 SET_CLUSTER를 기존 설정 키에 연결하고 화면 테스트를 Native 이벤트 기준으로 교체한다. background의 신호 구독과 두 Widget은 그대로 쓴다.
@@ -109,10 +111,10 @@ DRIVE_MODE_FRAMES=/tmp/taro-cid node kit/tools/test_taro_drive_mode.js
 현재 로컬 BENCH에는 BASE 앱 링크와 BENCH_TARGET 선택 기능이 이미 있다. 이 환경에서 아래 명령을 각각 실행한다. 한 화면을 종료한 뒤 다음 화면을 시작한다. [독립 실행 지침](../../docs/APP_DEVELOPMENT.md)도 참조한다.
 
 ```sh
-cd ~/source/mgu/apps
-BENCH_NODE="$(which node)" BENCH_PORT=18078 BENCH_TARGET=hud node bench/server.js taro_drive_mode
+cd ~/source/mgu/idrive7-apps
+BENCH_PORT=18078 ./hud_run.sh
 # Ctrl+C
-BENCH_NODE="$(which node)" BENCH_PORT=18078 BENCH_TARGET=panel node bench/server.js taro_drive_mode
+BENCH_PORT=18078 ./cluster_run.sh
 ```
 
 브라우저에서 http://127.0.0.1:18078 을 열고 해당 설정을 켠다. 타깃 표시와 car view, 레이어 윤곽, 실제 픽셀을 대조한다. layout.js 저장 시 BENCH가 앱을 재시작한다. 재시작이 필요할 때 Restart app을 누른다. 아래 값은 개발용 모의 입력이다.

@@ -241,13 +241,15 @@ npm run new:app -- taro_shift_info "Shift Info"
 
 ```bash
 # 실제 앱 ID로 대체
+NODE_BIN="$(python3 kit/tools/node22.py)" || exit 1
+export NODE_BIN
 python3 kit/tools/build.py taro_example
 
 # BASE가 staging한 앱의 오프라인 화면 확인
-node kit/tools/preview.js dist/taro_example preview/taro_example wait=8 render
+"$NODE_BIN" kit/tools/preview.js dist/taro_example preview/taro_example wait=8 render
 
 # CID live emulator
-node kit/tools/emu.js taro_example
+"$NODE_BIN" kit/tools/emu.js taro_example
 ```
 
 위 명령은 BASE의 기존 build/preview/emu 진입점 패턴이다. BASE builder가 실제 BMW SDK를 요구하는 경우에는 승인된 로컬 SDK를 쓰거나 현재 구현이 지원하는 SDK-free preview/stub path를 사용한다. Stub으로 설치 가능한 BMW 번들을 만들지 않는다. emu가 내부에서 실제 build를 수행하는지 및 flags는 해당 revision에서 확인한다.
@@ -265,11 +267,14 @@ BASE의 앱 소스와 빌드는 한 곳에서 유지한다. BENCH와 App Kit를 
 원본 환경에서 검증한 실행 명령:
 
 ```bash
-cd ~/source/mgu/apps
-nvm use 22
-node bench/server.js                  # 원본 HUD Widgets, 8078
+cd ~/source/mgu/idrive7-apps
+NODE_BIN="$(python3 kit/tools/node22.py)" || exit 1
+export NODE_BIN BENCH_NODE="$NODE_BIN"
+export PATH="${NODE_BIN%/*}:$PATH"
+cd ../apps
+"$NODE_BIN" bench/server.js                  # 원본 HUD Widgets, 8078
 # Ctrl+C 후
-node bench/server.js cluster_themes   # 원본 Cluster Themes, 8078
+"$NODE_BIN" bench/server.js cluster_themes   # 원본 Cluster Themes, 8078
 ```
 
 TARO 앱의 BASE 빌드(실제 존재하는 앱만)를 먼저 검증한다.
@@ -300,7 +305,8 @@ else
 fi
 
 # 위에서 정상 링크 확인 후, 별도 builder/runtime으로 테스트
-BENCH_NODE="$(nvm which 22)" "$(nvm which 22)" bench/server.js "$APP_ID"
+NODE_BIN="$(python3 ../idrive7-apps/kit/tools/node22.py)" || exit 1
+PATH="${NODE_BIN%/*}:$PATH" BENCH_NODE="$NODE_BIN" "$NODE_BIN" bench/server.js "$APP_ID"
 ```
 
 - 위 명령은 BENCH checkout에서 한 번씩 확인하며 실행한다. 링크가 이미 있거나 원본 앱이 없으면 중단하여 경로를 해결한다. 링크 제거 시 실제 target 디렉터리를 삭제하지 않는다.

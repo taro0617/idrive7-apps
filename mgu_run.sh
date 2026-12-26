@@ -1,11 +1,9 @@
 #!/bin/bash
 set -e
-
 cd "$(dirname "$0")"
 
-export NVM_DIR="$HOME/.nvm"
-source "$NVM_DIR/nvm.sh"
+NODE_BIN="$(python3 kit/tools/node22.py)"
+export NODE_BIN
+export PATH="${NODE_BIN%/*}:$PATH"
 
-nvm use --silent 22
-
-exec "$(nvm which 22)" kit/tools/emu.js taro_drive_mode "$@" --port 8077
+exec "$NODE_BIN" kit/tools/emu.js taro_drive_mode "$@" --port 8077

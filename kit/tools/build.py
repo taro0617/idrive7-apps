@@ -13,9 +13,10 @@ The RHMI layout (application.xml + uiDescription.json) is GENERATED from the
 "screens" + "settings" in app.json, using only widget templates that BMW's own
 apps use on this firmware (see reference/rhmi-widget-cells.md).
 """
-import gzip, json, os, re, shutil, sys, tarfile, tempfile, uuid
+import gzip, json, os, re, shutil, subprocess, sys, tarfile, tempfile, uuid
 from xml.sax.saxutils import escape
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import node22  # noqa: E402
 import pack_data  # noqa: E402
 from localize import unicode_resources, localize_spec, load_locale, languages, credit, credit_name, normalize_language, discover_hmi_locales, text as localize_text
 
@@ -188,7 +189,6 @@ def setting_options(s):
 def pack_panel_icons(adir, icons):
     """Compile lossless WebP to straight RGBA8. Only apps opting in need libwebp."""
     import filecmp
-    import subprocess
     decoder = shutil.which('dwebp')
     if not decoder:
         raise SystemExit('Panel icons need dwebp from libwebp (Mac: brew install webp)')
@@ -542,13 +542,14 @@ def fit_to_unit(manifest, spec, catalog=None):
     return missing
 
 
-def make_icon(spec, out):
-    src = os.path.join(APPS, spec['id'], 'icon.png')
+def make_icon(spec, out, app_dir=None):
+    src = os.path.join(app_dir or os.path.join(APPS, spec['id']), 'icon.png')
     if os.path.exists(src):
         shutil.copy(src, out)
         return
     # rendered by the kit's own canvas (node) so no extra tooling is needed
-    os.system(f'node "{os.path.join(HERE, "make_icon.js")}" "{spec.get("iconGlyph", spec["title"][:2])}" "{out}"')
+    glyph = spec.get('iconGlyph', spec['title'][:2])
+    subprocess.run([node22.resolve(), os.path.join(HERE, 'make_icon.js'), glyph, out], check=True)
 
 
 WIDGET_COMPONENT_ID = 501
@@ -641,25 +642,33 @@ def check_catalog_glyphs(font_dir, catalogs):
             raise ValueError(f'{language} catalog needs glyphs missing from the packaged atlases: {glyphs}')
 
 
-def build(app_id, language='en', preview_only=False):
+def build(app_id, language='en', preview_only=False, *, store_stage=None):
+    node22.resolve()
+    # Store packages need the full application UI but get their SDK on the HU.
+    # The release caller supplies a new, isolated stage and handles publication.
+    private = not preview_only and store_stage is None
     language = normalize_language(language)
-    if not preview_only and not all(os.path.isfile(os.path.join(SDK, name)) for name in ('index.js', 'package.json')):
+    if private and not all(os.path.isfile(os.path.join(SDK, name)) for name in ('index.js', 'package.json')):
         raise SystemExit('BMW oap-sdk is missing. Extract it from your own head unit with kit/tools/extract_sdk.js, '
                          'or use --preview-only for an offline preview (no installable package).')
-    adir = os.path.join(APPS, app_id)
+    adir = os.path.join(APPS if store_stage is None else store_stage, app_id)
     spec = json.load(open(os.path.join(adir, 'app.json'), encoding='utf-8'))
     spec = localize_spec(spec, language)
     hmi_locales = discover_hmi_locales() if language == 'en' else {}
     spec.setdefault('id', app_id)
     ver = spec['version']
-    stage = os.path.join(DIST, app_id)
+    stage = os.path.join(DIST, app_id) if store_stage is None else os.path.join(store_stage, 'stage')
     # The source folder may use display casing; keep the installed identity stable.
     app_id = spec['id']
-    shutil.rmtree(stage, ignore_errors=True)
+    if store_stage is None:
+        shutil.rmtree(stage, ignore_errors=True)
+    else:
+        os.mkdir(stage)
     src = os.path.join(stage, 'source')
     os.makedirs(os.path.join(src, 'javascript', 'kit'))
     os.makedirs(os.path.join(src, 'config'))
-    os.makedirs(os.path.join(src, 'node_modules', 'oap-sdk'))
+    if store_stage is None:
+        os.makedirs(os.path.join(src, 'node_modules', 'oap-sdk'))
 
     if hmi_locales:
         spec.setdefault('signals', {})['de.bmw.infotainment.hmi.hmicontext.HMIContext'] = {
@@ -668,7 +677,7 @@ def build(app_id, language='en', preview_only=False):
             'currentDisplayLanguage': 'rs',
         }
     manifest = manifest_for(json.loads(json.dumps(spec)))
-    missing = fit_to_unit(manifest, spec)
+    missing = fit_to_unit(manifest, spec) if store_stage is None else {}
     for what, loses in missing.items():
         print('  this unit has no %s - built without it: %s' % (what, loses))
     xml, uidesc, strings, state_ids = build_ui(spec, language)
@@ -697,6 +706,8 @@ def build(app_id, language='en', preview_only=False):
     }
     # app.json "autostart": the platform starts the app by itself (the Store's deploy tool lists it so); its
     # impl.background runs then, without screens
+    if store_stage is not None and spec.get('mguHmi'):
+        pkg['mguHmi'] = spec['mguHmi']
     if spec.get('autostart'):
         pkg['mguAppStartType'] = 'autostart'
     json.dump(pkg, open(os.path.join(src, 'package.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
@@ -821,8 +832,9 @@ def build(app_id, language='en', preview_only=False):
     if preview_only:
         print('%s %s: offline preview in %s (NO SDK, NOT INSTALLABLE)' % (app_id, ver, stage))
         return
-    shutil.copy(os.path.join(SDK, 'index.js'), os.path.join(src, 'node_modules', 'oap-sdk', 'index.js'))
-    shutil.copy(os.path.join(SDK, 'package.json'), os.path.join(src, 'node_modules', 'oap-sdk', 'package.json'))
+    if private:
+        shutil.copy(os.path.join(SDK, 'index.js'), os.path.join(src, 'node_modules', 'oap-sdk', 'index.js'))
+        shutil.copy(os.path.join(SDK, 'package.json'), os.path.join(src, 'node_modules', 'oap-sdk', 'package.json'))
 
     # --- rhmiData: package format (inside source/) and installed format ---
     icon = spec['id'] + '_icon.png'
@@ -862,7 +874,10 @@ def build(app_id, language='en', preview_only=False):
         bundles.update(dict.fromkeys(resources['rhmiLocales'], translated))
     for lang, bundle in bundles.items():
         json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
-    make_icon(spec, os.path.join(pr, 'variantGroups', 'Common', 'images', icon))
+    make_icon(spec, os.path.join(pr, 'variantGroups', 'Common', 'images', icon), adir if store_stage is not None else None)
+
+    if store_stage is not None:
+        return src
 
     ir = os.path.join(stage, 'rhmiData')
     os.makedirs(os.path.join(ir, 'uiDescription'))
@@ -903,10 +918,25 @@ def build(app_id, language='en', preview_only=False):
             if os.path.exists(os.path.join(stage, n)):
                 tf.add(os.path.join(stage, n), arcname=n)
     npm = os.path.join(DIST, f'{app_id}@{ver}.tgz')
-    with gz_header_free(npm) as gz, tarfile.open(fileobj=gz, mode='w') as tf:
-        tf.add(src, arcname='package')
+    pack_npm(src, npm)
     print(f'{app_id} {ver}: {os.path.relpath(bundle, ROOT)} ({os.path.getsize(bundle) // 1024} KiB), '
           f'{len(uidesc["containers"])} screens, states {state_ids}')
+
+
+def pack_npm(src, npm, *, public=False):
+    with gz_header_free(npm) as gz, tarfile.open(fileobj=gz, mode='w') as tf:
+        tf.add(src, arcname='package', filter=public_info if public else None)
+
+
+def public_info(info):
+    # Portable npm package: omit workstation user names, permissions and clocks.
+    if not (info.isdir() or info.isfile()):
+        raise ValueError('Unexpected release entry: ' + info.name)
+    info.mtime = info.uid = info.gid = 0
+    info.uname = info.gname = ''
+    info.mode = 0o755 if info.isdir() else 0o644
+    info.pax_headers.clear()
+    return info
 
 
 def gz_header_free(path):
@@ -924,6 +954,10 @@ def main():
     parser.add_argument('--preview-only', action='store_true', help='stage an offline preview without BMW SDK or installable archives')
     parser.add_argument('apps', nargs='*')
     args = parser.parse_args()
+    try:
+        node22.resolve()
+    except (ValueError, OSError) as error:
+        parser.error(str(error))
     ids = args.apps or sorted(d for d in os.listdir(APPS) if os.path.exists(os.path.join(APPS, d, 'app.json')))
     for i in ids:
         build(i, args.language, preview_only=args.preview_only)

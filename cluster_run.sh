@@ -1,13 +1,14 @@
 #!/bin/bash
+set -e
+cd "$(dirname "$0")"
 
-export NVM_DIR="$HOME/.nvm"
-source "$NVM_DIR/nvm.sh"
+NODE_BIN="$(python3 kit/tools/node22.py)"
+export NODE_BIN
+export PATH="${NODE_BIN%/*}:$PATH"
 
-NODE_BIN="$(nvm which 22)" || exit 1
+cd ../apps
 
-cd "$HOME/source/mgu/apps" || exit 1
-
-BENCH_NODE="$NODE_BIN" \
-BENCH_PORT=8078 \
-BENCH_TARGET=panel \
-"$NODE_BIN" bench/server.js taro_drive_mode
+export BENCH_NODE="$NODE_BIN"
+export BENCH_PORT="${BENCH_PORT:-8078}"
+export BENCH_TARGET=panel
+exec "$NODE_BIN" bench/server.js taro_drive_mode

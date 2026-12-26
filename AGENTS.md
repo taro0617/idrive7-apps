@@ -52,7 +52,7 @@
 - BASE의 현재 개발 브랜치는 `feature/drive-mode`, CLUSTER/BENCH는 `main`을 기준으로 확인한다. 다른 feature branch 작업은 사용자 변경을 보존하며 진행한다.
 - `origin`은 사용자 소유 private repository, `upstream`은 공개 원본이다. upstream은 조회·fetch·참고용이며 명시 승인 없이 push하지 않는다. 다른 저장소를 병합하거나 upstream sync/reset/force-push하지 않는다.
 - 개발 머신: Mac Studio M2 Max / Apple Silicon / macOS. 로컬 Node.js v22.24.0 (nvm), Python 3.15.2가 사용자 환경에서 실행됨. 실제 HU Node 8.x(공개 사례 8.16.2)는 별도 확인한다.
-- Homebrew Node 26.13.1의 llhttp 9.4/9.5 라이브러리 불일치가 발생할 수 있다. nvm 경로와 `node -v`, `which node`, `nvm which 22`를 확인하고 Py/Node 환경을 임의로 교체하지 않는다.
+- 로컬·USB·preview·공개 배포 및 이미지 생성, CID, BENCH의 개발 기준은 **Node.js 22 LTS**다. 차량의 Node 8.x 호환성은 별도로 관리한다. Homebrew Node 26의 dyld/llhttp 충돌을 피하도록 §5의 공통 경로 검사를 사용한다.
 - 실차 후보: 2020 BMW X4 G02 Pre-LCI, xDrive, B46 계열, 8HP51, HU_MGU ID7 Lite, DKOMBI4 M View. HU 018 계열 및 정확한 I-step은 실차 기록으로 확인한다. F98 M 차량과 같은 기능·인터페이스가 있다고 가정하지 않는다.
 - `~/source/bmw-mgu/taro`에 있는 레거시 TARO 작업은 참고 대상이다. 현재 BASE에 `taro_drive_mode`가 실제 존재하는지 확인하며 레거시 파일을 임의로 이식하지 않는다.
 
@@ -60,11 +60,11 @@
 
 | 검증 | 결과 |
 |---|---|
-| BASE `node kit/tools/test_runtime.js` | runtime: all ok |
+| BASE `"$NODE_BIN" kit/tools/test_runtime.js` | runtime: all ok |
 | BASE `python3 kit/tools/build.py redline` | Redline 2.2.9, `dist/redline@2.2.9.mgu`, 2206 KiB |
-| BASE `node kit/tools/emu.js redline` | 8077, renderer 연결 및 CID 화면 출력 |
-| BENCH `node bench/server.js` | 8078, 원본 HUD Widgets 화면 출력 |
-| BENCH `node bench/server.js cluster_themes` | 8078, 원본 Cluster Themes 화면 출력 |
+| BASE `"$NODE_BIN" kit/tools/emu.js redline` | 8077, renderer 연결 및 CID 화면 출력 |
+| BENCH `"$NODE_BIN" bench/server.js` | 8078, 원본 HUD Widgets 화면 출력 |
+| BENCH `"$NODE_BIN" bench/server.js cluster_themes` | 8078, 원본 Cluster Themes 화면 출력 |
 | BASE Git 상태 | feature/drive-mode, clean; oap-sdk/ 및 dist/ ignore 확인 |
 | TARO 신규 앱의 BENCH 호환 및 실차 테스트 | NOT RUN; 앱별 검증 필요 |
 
@@ -129,13 +129,16 @@ idrive7-apps/apps/taro_<feature>/
 
 ```bash
 cd ~/source/mgu/idrive7-apps
-nvm use 22
-node -v
+# nvm을 사용하는 셸에서 특정 22.x를 고정할 때
+NODE_BIN="$(nvm which 22)" || exit 1
+export NODE_BIN
+python3 kit/tools/node22.py
+"$NODE_BIN" --version
 python3 --version
 git check-ignore oap-sdk/ dist/
 
 # 원본 baseline 및 앱 단위 빌드
-node kit/tools/test_runtime.js
+"$NODE_BIN" kit/tools/test_runtime.js
 python3 kit/tools/build.py redline
 python3 kit/tools/build.py taro_drive_mode  # 앱이 존재할 때
 
@@ -152,16 +155,54 @@ python3 kit/tools/build.py --preview-only taro_drive_mode
 - 실제 Store 배포는 현재 checkout의 `mgu-repo.json`, package catalog, requires 및 installable schema로 확인한다. source-discovery 규칙을 확인하고 wildcard에 개발용 항목/심볼릭 링크가 노출되지 않게 한다.
 - 실차 배포는 SDK-free package + HU donor 방식 등 현재 Store 계약을 우선한다. 로컬 preview·벤치용 산출물은 절대 차량에 설치하지 않는다.
 
+### Node 22 실행 경로
+
+- `kit/tools/node22.py`는 명시한 `NODE_BIN` → `$NVM_DIR/versions/node`(기본 `~/.nvm/versions/node`)의 최신 정식 v22.x → PATH 순으로 찾는다. 명시한 값은 실행 가능한 절대 경로여야 한다. 선택한 실행 파일의 `--version`이 v22.x.y인지 검사하고 경로와 버전을 stderr에 기록한다. 잘못된 경로, 다른 major, dyld 실패는 빌드를 중단한다. 자동 선택으로 돌아갈 때는 `unset NODE_BIN`을 사용한다.
+- nvm이 없는 셸과 CI에서는 `export NODE_BIN=/absolute/path/to/node`로 설치한 Node 22를 지정한다. 자동 검색 결과를 셸에서 쓰려면 `NODE_BIN="$(python3 kit/tools/node22.py)" || exit 1` 실행 후 `export NODE_BIN`을 사용한다. 시스템 링크와 전역 Node 설정은 변경하지 않는다.
+- BASE의 이미지 도구와 빌더는 검증된 절대 경로를 인수 배열로 넘긴다. WebP 인코더와 디코더는 기존 libwebp를 사용한다. CID·BENCH 실행 스크립트는 하위 도구의 PATH 앞에 같은 bin 디렉터리를 두고 BENCH는 서버와 앱의 BENCH_NODE를 일치시킨다. 새 셸에서는 설정을 다시 확인한다.
+- 루트에서 `./build.sh`는 로컬·USB, `./build_release.sh`는 공개 빌드다. `./mgu_run.sh`는 CID 8077, `./hud_run.sh`는 HUD 8079, `./cluster_run.sh`는 계기판 8078이다. BENCH 포트가 이미 사용 중이면 `BENCH_PORT=18079 ./hud_run.sh`처럼 해당 실행만 변경한다.
+
+### 5.1 taro_drive_mode 공개 패키지와 GitHub Releases
+
+저장소 루트에서 Python 3, Node 22, libwebp의 `cwebp`와 `dwebp`를 사용한다. 로컬·USB 빌드와 공개 빌드는 출력 파일명이 같을 수 있어 경로 전체를 확인한다.
+
+```bash
+# 로컬·USB 전용. 개인 SDK 포함
+python3 kit/tools/build.py taro_drive_mode
+
+# GitHub Releases 전용. SDK 없이 실행
+python3 kit/tools/build_release.py
+NODE_BIN="$(python3 kit/tools/node22.py)" || exit 1
+version=$("$NODE_BIN" -p "require('./apps/taro_drive_mode/app.json').version")
+asset="dist/release/taro_drive_mode@${version}.tgz"
+python3 kit/tools/build_release.py --verify "$asset"
+python3 kit/tools/test_release.py
+```
+
+- 공개 빌더는 임시 작업 공간에서 BASE의 RHMI, 이미지 변환, npm 포장을 재사용한다. 차량별 카탈로그와 SDK를 읽지 않는다. Store의 `tools/oap_link.js`가 차량에서 SDK를 만들도록 `javascript/kit/mgu.js`의 외부 `require('oap-sdk')`를 유지한다. [Store 배포 계약](https://github.com/robertnisipeanu/mgu-store/blob/8ce0caf70da1b34b8d794b99980497245caf7d90/docs/PUBLISHING.md#1-releases)
+- 공개 입력은 검토한 앱 모듈, 직접 제작한 타일, Kit와 라이선스, 생성한 RHMI 및 문자형 계기판 그래픽으로 제한한다. `kit/tools/release_icons.js`가 C/E/S/SI/S+를 임시 WebP로 그린다. 기존 51×49 RGBA8 변환과 pack 경로를 사용한다. 로컬 assets/, 캐시, BMW 순정 그래픽·폰트·원본 앱과 차량 추출 자료는 업로드 대상에서 제외한다.
+- 검증기는 완성된 tgz에서 node_modules, 번들 표식, 외부 SDK import, ID7 메타데이터, 전체 파일 경로 및 SHA-256을 검사한다. 검증 성공 시에만 dist/release/ 파일을 교체한다. 실패 시 이전 파일이 남을 수 있으므로 업로드를 중단한다.
+- 다음 버전의 app.json, 앱 코드, Kit 또는 리소스가 바뀌면 `python3 kit/tools/build_release.py --review`로 변경 파일과 해시를 확인한다. JS에 SDK가 삽입되지 않았는지 소스와 생성 경로를 대조하고 이미지·폰트·제3자 코드의 배포 권리와 고지를 검토한 뒤 승인한 항목만 `kit/tools/taro_drive_mode.release.json`에 수동 반영한다. 해시 목록 자동 갱신은 금지한다. 바이너리 해시가 달라지면 libwebp와 zlib 버전도 확인한다.
+
+**배포 절차**
+
+1. 새 버전과 대상 커밋을 확정한다. 회귀 테스트, 승인된 정차 실차 검증, 의존 서비스 호환성 및 공개 권리 검토를 마치고 별도 배포 승인을 받는다.
+2. 소스 자동 압축본까지 공개 가능한 GitHub 저장소를 선택한다. 별도 배포 저장소를 사용하면 프로젝트의 비공개 이력 노출을 피할 수 있다. Store가 Releases를 조회하는지 확인한다. 기존 catalog가 있으면 해당 저장소의 게시 규칙을 먼저 확인한다.
+3. GitHub Releases에서 앱별 새 태그(예시 `taro_drive_mode-v0.1.4`)로 Draft를 만들고 위에서 검증한 `$asset` 한 개만 첨부한다. dist/ 전체 선택, 와일드카드, 로컬 tgz, mgu, SDK, report 업로드를 금지한다.
+4. Draft에서 내려받은 파일을 동일한 이름으로 별도 폴더에 저장한다. `--verify <경로>`를 다시 실행하고 공개 빌드가 출력한 SHA-256과 대조한다. 버전·ID7·필요한 renderer·검증 범위를 릴리스 노트에 기재한다.
+5. 승인 범위 내에서 정식 Release로 게시한다. Store는 draft와 prerelease를 제외한다. MGU Store에서 해당 GitHub 저장소의 앱 ID, 버전, 대상과 표시 정보를 확인한다. 차량 설치와 업데이트는 §10을 따른다.
+
 ## 6. 화면별 독립 에뮬레이터 정책
 
 ### 6.1 MGU(CID) — BASE에서 실행
 
 ```bash
 cd ~/source/mgu/idrive7-apps
-nvm use 22
-node kit/tools/emu.js redline
+NODE_BIN="$(python3 kit/tools/node22.py)" || exit 1
+export NODE_BIN
+"$NODE_BIN" kit/tools/emu.js redline
 # 자신의 앱이 생성된 후:
-node kit/tools/emu.js taro_drive_mode
+"$NODE_BIN" kit/tools/emu.js taro_drive_mode
 # http://localhost:8077
 ```
 
@@ -172,19 +213,22 @@ node kit/tools/emu.js taro_drive_mode
 ### 6.2 HUD와 DKOMBI — BENCH에서 각각 실행
 
 ```bash
-cd ~/source/mgu/apps
-nvm use 22
+cd ~/source/mgu/idrive7-apps
+NODE_BIN="$(python3 kit/tools/node22.py)" || exit 1
+export NODE_BIN BENCH_NODE="$NODE_BIN"
+export PATH="${NODE_BIN%/*}:$PATH"
+cd ../apps
 
 # HUD: 원본 앱 기준
-node bench/server.js
+"$NODE_BIN" bench/server.js
 # 기본 http://localhost:8078
 
 # 위 서버를 종료한 뒤 계기판:
-node bench/server.js cluster_themes
+"$NODE_BIN" bench/server.js cluster_themes
 # 기본 http://localhost:8078
 ```
 
-Node PATH가 충돌하면 `"$(nvm which 22)" bench/server.js <app-id>`로 실행하고 child Node는 필요 시 `BENCH_NODE`로 지정한다. 로컬 테스트 환경이 실차 Node 8.16.2를 사용했다고 가정하지 않는다. 별도 테스트가 필요하면 BENCH의 공식 옵션과 지원 아키텍처를 확인한다.
+Drive Mode는 BASE 루트의 전용 실행 스크립트를 우선한다. 별도 차량용 Node 8 호환성 시험은 BENCH 원본의 지원 아키텍처와 옵션을 확인한다.
 
 ### 6.3 TARO 앱의 경로 연결 — 소스 복제 금지
 
@@ -259,7 +303,7 @@ CLUSTER는 실제 DKOMBI/HUD 출력에 사용하는 cluster-render 구현과 프
 - 사용자 제공 또는 권리가 확인된 무손실 WebP를 assets/에 보존한다. BASE build.py의 panelIcons 경로로 dwebp, pack_data를 사용한다. 51×49 straight RGBA8, R/G/B/A 순서, 무헤더 .rgba 한 장 9,996바이트다. 크기·색·알파를 유지한다. .packignore로 원본의 중복 배포를 방지한다. 생성 .rgba, panel_icons.pack, 빌드 폴더와 SDK 포함 패키지를 Git에서 제외한다. 원본과 빌드 선언을 관리한다. [리소스 계약](docs/APP_DEVELOPMENT.md#panel-icons)
 - UI에서 기존 Kit 숫자 목록과 Native dropDownMenu를 쓴다. 대상별 Reset to Default는 해당 숫자만 복구한다. 유효했던 설정과 ON/OFF를 유지하고 범위 밖·비정수 저장값은 그 항목의 기본값으로 복구한다. ID7 Native 선택 action.row는 Kit만 처리한다. 현재 화면의 변경은 즉시 반영하며 다른 타깃과 공유 구독을 다시 만들지 않는다.
 - 타깃별로 한 연결과 한 이미지 ref를 관리한다. 초기화 때 계기판 타일을 캐시한다. 같은 아이콘과 색상은 재전송하지 않는다. Sport 내부에서는 계기판만 갱신한다. 위치·두께만 변하면 같은 ref에 set을 보낸다. 좌표만 바꾸기 위해 픽셀을 만들거나 파일을 다시 읽지 않는다. OFF·오류·신호 가용성 소실·종료 시 자체 표시를 정리한다. FES 복귀는 새 입력을 기다리고, 렌더러 복귀는 크기 확인 후 유효 상태만 다시 보낸다. on-change 무통지 시간을 임의 timeout으로 추정하지 않는다.
-- BASE에서 python3 kit/tools/build.py taro_drive_mode 실행 후 node kit/tools/test_taro_drive_mode.js와 node kit/tools/emu.js taro_drive_mode를 사용한다. BENCH는 독립적으로 BENCH_TARGET=panel 또는 hud를 각각 지정해 node bench/server.js taro_drive_mode를 실행한다. [실행 안내](apps/taro_drive_mode/README.md)와 BENCH_TARGET 지원·앱 링크·Node 버전을 확인한다. /drive, /setting, /events, /px와 브라우저 출력을 함께 검사한다. 상태 전환·반복·좌표 양끝·재시작·복원·OFF·무효·재접속을 시험한다. 픽셀·레이어·제어 패킷 수를 구분하고 순정 가시성 미검증을 명시한다.
+- BASE에서 `./build.sh` 실행 후 `"$(python3 kit/tools/node22.py)" kit/tools/test_taro_drive_mode.js`와 `./mgu_run.sh`를 사용한다. BENCH는 `./cluster_run.sh`와 `./hud_run.sh`로 각각 실행한다. [실행 안내](apps/taro_drive_mode/README.md)와 BENCH_TARGET 지원·앱 링크·Node 버전을 확인한다. /drive, /setting, /events, /px와 브라우저 출력을 함께 검사한다. 상태 전환·반복·좌표 양끝·재시작·복원·OFF·무효·재접속을 시험한다. 픽셀·레이어·제어 패킷 수를 구분하고 순정 가시성 미검증을 명시한다.
 
 ## 9. 테스트 및 완료 기준
 
