@@ -77,6 +77,7 @@
 | BASE | https://github.com/cauliflowermossgrape/idrive7-apps | apps/, kit/runtime, build.py, emu.js, hu-stub.js, README 앱/신호 문서 |
 | CLUSTER | https://github.com/robertnisipeanu/idrive-apps | native/cluster-render, client, protocol, capability/target |
 | BENCH | https://github.com/bimmer-lab/apps | bench/server.js, run-app.js, page.html, shared, Cluster Themes와 HUD Widgets |
+| Sakura Cluster | https://github.com/romeoatoyandeveloper/sakura-cluster | `/Users/taro/source/bmw-mgu/local-ref/sakura-cluster/apps/drive_mode/` · 읽기 전용. FES 원시값·변형 구분, 일부 하이브리드 이름, 계기판 출력과 종료 처리 비교. [계약](docs/INTERFACES.md#sakura-drive-mode) · [개발 계획](docs/NATIVE_UI.md#drive-mode-plan) |
 | IX | https://github.com/suhailpatel/id7-apps | template, 앱 생성, preview, Store 빌드, Node 호환 사례 |
 | EVA | https://github.com/PenguinDukeYDAuto/idrive7-EVAHUD | BASE/BENCH/CLUSTER 사용 사례 |
 | STORE | https://github.com/robertnisipeanu/mgu-store | Store 설치/업데이트, donor SDK, requires, release 규칙 |

@@ -122,6 +122,70 @@ Redline과 Live Data에서 동일한 신호 선언을 확인했다. BENCH는 같
 - G02 서비스 ID, 버전, 실제 인스턴스, getter ID, notifier ID, 이벤트 그룹, wire type, 전체 응답 구조, 유효·무효 enum, 갱신 주기, 원본 샘플은 UNKNOWN이다. 로컬 OAP tar의 인터페이스 파일 목록에서 FES 정의를 찾지 못했다. G02 수신은 NOT RUN이다. 대상 카탈로그 검증은 BLOCKED다.
 - 최초 미수신·미등록 enum은 `unknown`, 연결 소실은 `disconnected`로 관리한다. 변경 알림만 있는 경우 동일 모드 유지 시간을 장애로 판정하지 않는다. 실제 만료 기준은 미정이다.
 
+<a id="sakura-drive-mode"></a>
+
+#### Sakura Cluster Drive Mode 0.1.1과 BASE 비교
+
+[참조 목록](../AGENTS.md)의 Sakura Cluster checkout `769fa09870f6951dafca00703d9f18a0f75d67ec` 기준이다. 앱 진입점은 [main.js](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/apps/drive_mode/main.js#L83), 실제 FES 처리부는 앱 밖의 [shared/hud.js](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/shared/hud.js#L870)다. 근거는 로컬 소스와 메모리에서 실행한 표시 함수다. Sakura의 [변경 기록](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/CHANGELOG.md#L8)은 745e에서 복합 문자열이 문제가 된 배경을 설명한다. 해당 기록에는 대상 G02의 원본 응답이 없다.
+
+**구독 경로.** 세 앱은 §3.1의 동일한 FES 인터페이스, 상태 필드, 응답 멤버를 읽는다. 인스턴스는 문자열 `'1'`이고 선언은 `rs`다. Sakura의 모드 필드에 별도 pollMs나 메서드 호출은 없다.
+
+| 앱 | manifest에서 콜백까지 | 추가 필드의 역할 |
+|---|---|---|
+| Sakura | [app.json](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/apps/drive_mode/app.json#L50) → HudApp의 extra → [Car](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/kit/runtime/car.js#L158) → signals.watch. HMI 콜백에서 멤버 하나를 꺼낸다 | Car의 torque 그룹은 statusActualValueTorque2, extra는 statusSwitchDriveDynamicSport2와 statusVehicleDynamicEngine도 감시한다. Sport2의 부스트와 Engine의 출력·토크 비율은 진단 및 계측용이다. modeCheck가 원본 후보를 수집한다 |
+| Redline | [main.js](../apps/redline/main.js#L201)에서 추가 핸들러를 병합해 Car로 전달한다. Hud.driveModeOf는 HUD 구성을 선택한다 | 같은 FES의 토크와 부스트는 별도 핸들러다. 모드 전환을 판정하는 값은 HMI 멤버다 |
+| Live Data | [signals.js의 mode](../apps/live_data/signals.js#L142) → fields → [sigWatch](../apps/live_data/main.js#L552) → sigFeed → pick/value. 인터페이스 단위로 묶어 수신한다 | FES의 파워·토크·부스트·최댓값도 독립 항목이다. POLL 표에 FES가 없다 |
+
+**별도 M 엔진 설정 신호.** Sakura와 Redline은 `de.bmw.infotainment.misc.MDrive`의 `controlDisplayMSystems.controlDisplayEngineMode`도 읽는다. [Sakura의 해석](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/shared/hud.js#L458)은 1/KOMFORT → comfort 계열, 2/SPORT → sport, 3/SPORT_PLUS → SPORT+다. **FES의 2는 SPORT+, MDrive의 2는 SPORT**다. 이 값들은 소스별로 디코딩한다.
+
+- [Sakura 선택 조건](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/shared/hud.js#L830)은 FES에서 comfort 이외의 분류가 한 번이라도 나오면 FES를 우선한다. 그 전까지 MDrive가 유효하면 comfort 계열 FES를 건너뛴다. 숫자 10도 이 분류에 든다. 세션 중 유지되는 추정 규칙이며 FES 고장 판정이나 G02 기능의 증거로 사용할 수 없다.
+- [Redline](../apps/redline/main.js#L185)은 M Setup과 FES의 **그룹 변경 시각**을 비교한다. [latestMode](../apps/redline/hud.js#L492)는 동률에서 M Setup을 고른다. SPORT → SPORT+는 같은 그룹이므로 FES 시각이 갱신되지 않는다. TARO는 FES만 사용하고 두 선택 규칙은 적용하지 않는다.
+
+**숫자·문자열별 표시 차이.** [Sakura의 분류와 변형](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/shared/hud.js#L469), [표시 토큰](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/shared/hud.js#L1914), [Redline 분류](../apps/redline/hud.js#L499), [Live Data 디코더](../apps/live_data/signals.js#L212)를 Node 22의 합성 입력으로 대조했다. Sakura의 CID와 계기판 모두 modeName을 사용한다. Redline 열은 HUD 테마 그룹이다. 아래 표는 입력 순서대로 읽는다. 마지막 행은 숫자 2 다음에 모드 멤버가 없는 객체가 온 경우다. 세부 표시는 MDrive가 개입하지 않은 조건이다.
+
+| 모의 입력 | Sakura modeName / eDrive | Redline | Live Data |
+|---|---|---|---|
+| `1` | SPORT | sport | Sport |
+| `2` | SPORT PLUS | sport | Sport plus |
+| `"2"` | SPORT PLUS | sport | Sport plus |
+| `3` | SPORT INDIVIDUAL | sport | Sport individual |
+| `4` | COMFORT | comfort | Comfort |
+| `7` | ECO PRO | eco | Eco pro |
+| `10` | COMFORT | comfort | Adaptive |
+| `"ADAPTIVE"` | ADAPTIVE | comfort | Adaptive |
+| `"SPORT_DYNAMIC"` | SPORT DYNAMIC | sport | Sport |
+| `"SPORT_EXPERT"` | SPORT EXPERT | sport | Sport plus |
+| `"SPORT_PLUS"` | SPORT PLUS | sport | Sport plus |
+| `"SPORT+"` | SPORT | sport | Sport+ |
+| `"ECO_PRO_EFFICIENT"` | ECO PRO EFFICIENT | eco | Eco pro |
+| `"PHEV_SPORT_STANDARD"` | SPORT | sport | Phev sport standard |
+| `"HYBRID_COMFORT"` | COMFORT / HYBRID | hybrid | Hybrid comfort |
+| `"ELECTRIC_ECO_PRO"` | ECO PRO / ELECTRIC | hybrid | Electric eco pro |
+| `"ELECTRIC"` | ELECTRIC | hybrid | Electric |
+| `15` | MODE 15 | sport | 15 |
+| `61` | MODE 61 | 미분류 | no data |
+| `"OTHER_MODE"` | OTHER MODE | 미분류 | Other mode |
+| `2` | SPORT PLUS | sport | Sport plus |
+| `undefined` | SPORT PLUS | 미분류 | no data |
+
+- Sakura는 숫자 문자열을 숫자로 읽고 1~3, 4~6, 7~9를 계열별로 나눈다. 2·5·8은 PLUS, 3·6·9는 INDIVIDUAL이다. 문자열의 PLUS/EXPERT, INDIVID는 변형 판정에 쓰인다. modeName은 영숫자·공백·밑줄로 된 이름을 먼저 분해하므로 분류와 실제 문구가 달라진다. 숫자 10과 문자열 ADAPTIVE도 별도로 시험한다.
+- 문자열을 대문자로 바꾼 뒤 공백과 밑줄로 나누고 PHEV, HEV, STANDARD를 제거한다. HYBRID·ELECTRIC·EDRIVE·BATTERY 등의 단어는 보조 문구로 분리한다. Drive Mode의 eDrive 표기는 수신 문자열의 분해 결과다. 문자열 단서만으로 G02의 엔진이나 배터리 상태를 만들지 않는다.
+- 이름을 모르는 숫자는 MODE와 값, 허용된 형태의 미등록 이름은 가공한 문구로 보일 수 있다. 유효한 SPORT+ 직후 멤버가 빠지면 이전 분류가 남는다. TARO는 등록된 값만 정상 상태로 표시한다. 진단 목적으로만 타입과 길이를 제한한 raw를 보존한다.
+
+**화면 정책.** live_data의 숫자 표와 명시적 문자열 별칭은 테스트 후보로 사용한다. 1 → SPORT, 2 → SPORT+, 4 → COMFORT, 7 → ECO PRO를 각각 독립 enum으로 둔다. 문자열 SPORT+의 기호를 제거하거나 SPORT_EXPERT를 임의로 축약하지 않는다. 타입 검사 후 명시적으로 대응한 값만 정규화한다. 소수, 부울, 배열, 빈 문자열, 누락된 멤버, 미등록 이름은 표시값 null이며 품질은 unknown이다. 실제 enum은 실차 대조가 끝난 항목만 확정한다.
+
+**이벤트 순서 시험.** Sakura의 실제 FES·MDrive 핸들러와 상태 갱신·토큰 함수를 메모리로 분리하고 로그·진단·렌더링을 대역으로 두었다. 4 → 1 → 2 → 2 → 7 → 2 → 멤버 누락 → 61 → 10 → SPORT_EXPERT의 표시 10개를 확인했다. 진단 이력이 8개로 제한되는 것도 확인했다. MDrive 선택은 FES sport 확인 이후 엔진 입력 무시, 새 상태에서 MDrive 2 뒤 FES 4 수신 시 sport 유지, FES 7 뒤 MDrive 3 수신 시 eco 유지의 세 조건을 확인했다. 카탈로그·실차·소켓은 이 시험의 범위 밖이다.
+
+**수신과 상태 수명.**
+
+| 상황 | Sakura Drive Mode | BASE Redline | BASE Live Data |
+|---|---|---|---|
+| 초기화와 갱신 | 최초 null, CID 미수신 안내. mode·variant·raw 세 값이 같으면 갱신 생략. 중복 삽입을 생략하는 raw 표현 최대 8개를 진단용으로 보존 | 유효 그룹이 달라질 때만 값과 시각을 갱신. 서로 다른 raw 표현 최대 16개 기록 | 인터페이스·필드별 마지막 객체와 시각 저장. [pick](../apps/live_data/signals.js#L200)으로 소스를 고른다 |
+| 무효·끊김 | raw와 표시 캐시를 바꾸고 이전 그룹 유지. 모드 만료 시각과 FES 단절 시 초기화는 확인되지 않았다 | 종료 중 레이아웃이 바뀌지 않도록 마지막 유효 그룹 유지. 전용 만료 검사 없음 | 미수신과 bad는 no data. 등록되지 않은 일부 숫자·문자열은 진단용으로 노출. pick은 수신 시각을 비교하며 모드 만료를 계산하지 않는다 |
+| 구독 종료 | HudApp.stop에서 차량 구독 전체의 shutdown은 확인되지 않았다 | Car 구독과 HUD 연결 수명이 다르다. HUD Off는 FES 구독 종료를 보장하지 않는다 | [추가 신호 해제](../apps/live_data/main.js#L541)는 화면·위젯 수요가 사라진 뒤 60초 유예한다. 해당 구독의 캐시를 지우고 뒤늦게 완료된 watch도 shutdown한다. 같은 인터페이스에 trip 필드가 있으면 묶어서 유지한다 |
+
+[BASE signals.watch](../kit/runtime/signals.js#L75)와 [Sakura signals.watch](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/kit/runtime/signals.js#L53)의 getter 제한은 3000 ms다. 지원 시 서비스 가용 알림을 받고 가용해지면 getter가 있는 필드를 조회한다. 조회 실패는 내부에서 무시될 수 있다. field별 subscribe 실패도 로그 경고만 남길 수 있어 구독 객체가 반환된 시점과 데이터가 처음 유효해진 시점을 따로 기록한다. BASE 구독 결과의 `available` 초기 false만으로 단절이나 미지원을 확정할 수 없다. 3초는 조회 제한, 60초는 Live Data의 구독 유지 시간이다. 두 값 모두 모드의 유효기간 근거에서 제외한다. [개발 계획](NATIVE_UI.md#drive-mode-plan)에 검증 순서를 둔다.
+
 ### 4. 인터페이스 문서화 템플릿
 
 신규 및 수정 signal마다 아래 정보를 실제 확인된 값으로 기록한다. 없는 값은 명시적으로 `unknown` 또는 `not_applicable`.

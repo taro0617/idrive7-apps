@@ -1,0 +1,51 @@
+{
+  "id": "taro_drive_mode",
+  "title": "Drive Mode",
+  "vendor": "taro",
+  "version": "0.1.0",
+  "loggingId": "TD01",
+  "description": "Read-only driving mode on the head-up display and instrument cluster.",
+  "autostart": true,
+  "mguHmi": [
+    "ID7"
+  ],
+  "signals": {
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "statusFESVehicleDynamicSwitchHMI": "rs"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "list",
+      "title": "Drive Mode",
+      "settings": true,
+      "items": [
+        [
+          "checkbox",
+          "SET_HUD",
+          "HUD 드라이브 모드"
+        ],
+        [
+          "checkbox",
+          "SET_CLUSTER",
+          "계기판 드라이브 모드"
+        ]
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "hud",
+      "label": "HUD 드라이브 모드",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "cluster",
+      "label": "계기판 드라이브 모드",
+      "type": "bool",
+      "default": false
+    }
+  ]
+}

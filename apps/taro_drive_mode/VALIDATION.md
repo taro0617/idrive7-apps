@@ -1,0 +1,18 @@
+# Drive Mode 0.1.0 검증 기록
+
+대상은 BASE feature/drive-mode 6b49cb3 위의 신규 소스다. 신규 앱으로 전환 전 화면은 N/A다. 사람의 코드 리뷰와 실제 차량 검증은 미완료다.
+
+| 확인 | 실행과 결과 |
+|---|---|
+| BASE 빌더 | `python3 kit/tools/build.py --preview-only taro_drive_mode`와 `python3 kit/tools/build.py taro_drive_mode` PASS. MAIN 1개, 체크박스 2개, 설정의 두 초기값 false, 자동 시작, 데이터 읽기 한 필드. 영문 기본 번들의 한글 두 줄 확인 |
+| 회귀 | `python3 kit/tools/build.py redline`, `node kit/tools/test_runtime.js`, `node kit/tools/test_signals_poll.js`, `node kit/tools/test_live_data.js`, `node kit/tools/test_redline_hud.js`, `node kit/tools/test_redline_hud_nav.js`, `node kit/tools/test_hud_claim.js` PASS |
+| [앱 전용 시험](../../kit/tools/test_taro_drive_mode.js) | `node kit/tools/test_taro_drive_mode.js` PASS. BASE 빌드의 JavaScript, HU stub, 제어 가능한 watch, 로컬 소켓으로 확인. 숫자·숫자 문자열·enum 이름 20종, 미지원·누락·비정상 값, 체크박스 action, 설정 저장·재시작, 중복 프레임 억제, 비가시 상태, 구독 한 개, 출력 독립성, 신호 공급자 단절·회복, 소켓 소실·재접속, 이전 세션 콜백 무시, shutdown 및 마지막 OFF 정리 |
+| CID | `node kit/tools/emu.js taro_drive_mode --port 18077` PASS 범위는 초기화, MAIN 스택, SET_HUD·SET_CLUSTER action 4회와 OFF/OFF → ON/OFF → ON/ON → OFF/ON → OFF/OFF, Back·Home 후 MAIN 재진입이다. Native 체크박스 자체의 순정 스킨·터치·노브·한글 출력은 미검증이다 |
+| HUD | BENCH bfecc14에서 `BENCH_PORT=18078 node bench/server.js taro_drive_mode`와 config.target=hud. 모드 4·1·2·3·7·9·10의 투명 픽셀 출력과 뷰포트 경고 없음, 코드 61에서 해제, 4에서 복귀, OFF 후 레이어 0개를 확인했다 |
+| 계기판 | HUD 서버 종료 후 같은 BENCH에서 config.target=panel로 실행했다. 같은 7개 입력의 이미지가 서로 다르고 네 변의 알파가 0이었다. 코드 0, 복귀 및 OFF를 확인했다. 최종 소스의 두 target 동시 등록, 4 → 2 전환, 한쪽 OFF 때 반대편 RGBA 유지와 모두 OFF 시 레이어 0개도 확인했다 |
+| 서비스 및 차량 | 두 레이어의 동시 등록은 로컬 fake renderer 결과다. 두 실제 화면 동시 표시, G02의 서비스/노티파이어·수신 타이밍, 순정 경고·팝업·내비게이션 우선권, 실제 가시 영역, HU 백그라운드·절전·복귀, 실차 Node 8은 NOT RUN이다. 정차 실차 작업·설치·공개 배포 없음 |
+| 패키지 | ID·업체·버전·loggingId 중복 여부, FES 권한, autostart, 아이콘, MPL 클라이언트 원본 일치와 LICENSE·NOTICE 포함을 대조했다. 로컬 기본 빌드의 두 아카이브는 SDK 포함으로 비공개다. Store 배포 후보와 분리하고 Git·외부 전달에서 제외한다 |
+
+BENCH는 별도 앱 폴더에 BASE 파일을 임시 링크하고 대상 선택용 manifest에만 config.target을 지정했다. 독립 빌더·Runtime·에뮬레이터 소스를 변경하지 않았다. CID 캡처는 에뮬레이터의 MAIN 상태와 보조 조작 패널이다. BENCH 캡처에는 가시 영역과 레이어 경계를 표시하는 테스트용 선이 포함된다. 최종 실차 검증 전에는 보조 화면의 실제 차폐 여부를 확정할 수 없다.
+
+검증 범위에 포함되지 않은 항목은 실차와 사용자 검토에서 확인한다. 앱의 HUD·panel 레이어가 mock 영역을 통과해도 서비스 자체의 media slot과 scene ID 제약은 그대로 적용된다.

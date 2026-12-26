@@ -211,3 +211,48 @@ ui.text('MODE', modeText)
 이 조각의 updateMode 인수는 디코더가 검증을 마친 표시 문자열이다. 수신 콜백에서는 직접 enum을 문자열로 캐스팅하지 않는다.
 
 [차량 신호 계약](INTERFACES.md#31-주행-모드-fes-읽기-근거)에 따라 읽기 전용 상태 한 개를 관리한다. MAIN의 제목에 Drive Mode를 두고 text 한 줄에 모드만 출력한다. 확인 전에는 —, 연결이 끊기면 연결 상태를 표시한다. 값이 바뀌거나 페이지가 다시 보일 때만 ui.text를 호출한다. 한글 길이와 한 줄 표시가 적합한지 확인한다. 속도계나 기어, M 프리셋을 추정하지 않는다. 추가 화면은 같은 상태로 cluster-render의 가용 대상과 레이어 수명을 각각 검증한다.
+
+<a id="drive-mode-plan"></a>
+
+### 7.1 TARO Drive Mode 개발 계획과 Sakura 비교
+
+기준은 BASE `6b49cb3`와 [Sakura Cluster](../AGENTS.md)의 로컬 checkout `769fa09`이다. [FES 수신 비교와 합성 입력 결과](INTERFACES.md#sakura-drive-mode)를 적용한다. 여기서 확인한 출력 위치와 크기는 각 저장소의 설계 좌표다. 대상 G02의 실제 가시 영역은 UNKNOWN이다.
+
+| 항목 | Sakura Drive Mode | BASE Redline | BASE Live Data |
+|---|---|---|---|
+| manifest와 진입점 | [drive_mode 0.1.1](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/apps/drive_mode/app.json#L124). MAIN canvas, BTN_SETTINGS, 선택 설정 두 개. shared 목록에 27개 JS를 지정한다. [mgu.run 시작부](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/apps/drive_mode/main.js#L83)가 HudApp을 먼저 생성하고 Page를 연결한다 | [Redline](../apps/redline/app.json#L150) MAIN canvas, 자체 HUD 설정과 렌더러 의존성. [시작 조건](../apps/redline/main.js#L135)가 자동 실행·HUD OFF·MAIN 비표시 조건에서 시작을 미룬다 | [Live Data](../apps/live_data/app.json#L191) MAIN canvas, 렌더러와 입력 서비스 의존성. [async start](../apps/live_data/main.js#L132)가 신호·페이지·위젯을 준비한다 |
+| CID | [Page](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/apps/drive_mode/main.js#L30)는 1600×520 Canvas를 ctx.loop로 초당 4회 갱신한다. MAIN_GFX에 모드·보조 문구·계기판 스위치·진단 원시값을 그린다. 탭과 상태 변경 시 kick한다 | MAIN에서 ctx.loop의 15 Hz 계측 화면을 그린다. 모드는 계측 데이터와 HUD 정책에 사용한다 | [MAIN](../apps/live_data/main.js#L1937) 4 Hz. 신호 목록에서 주행 모드를 일반 계측 행으로 표시한다 |
+| Cluster | [drivemode.json](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/apps/drive_mode/hud/layouts/drivemode.json)의 panel 1920×720. 모드 영역 x=260, y=196, w=1400, h=91. eDrive 영역 x=460, y=306, w=1000, 아래에 속도·기어. 검은 배경이 상단 660픽셀을 덮는다 | 이 앱의 주행 모드용 panel 출력은 확인되지 않았다 | 주행 모드용 panel 출력은 확인되지 않았다 |
+| HUD | shared/hud.js는 HUD도 지원하지만 [Drive Mode 설정](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/apps/drive_mode/app.json#L171)은 panel만 선택한다. hudLayout은 이 앱에서 계기판 설정 키다 | [cluster_render_client](../apps/redline/cluster_render_client.js)로 hud의 overlay 레이어에 경로·신호·계측을 배치한다. FES 그룹은 표시 항목과 숨김 정책을 선택한다 | 전용 cluster-render 출력은 확인되지 않았다. 홈 위젯은 CID의 별도 경로다 |
+
+Sakura의 BTN_SETTINGS는 Kit의 설정 진입점이다. CID에서 모드만 표시할 때는 §7의 native text를 값이 바뀔 때 갱신한다. 계기판 Off와 신호 구독 해제는 별도로 판단한다.
+
+#### 렌더러 연결과 종료
+
+1. Sakura는 hudLayout 기본값이 drivemode다. units는 us와 metric 중 선택한다. [shared/hud.js](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/shared/hud.js#L580)는 환경변수 HUD_CLUSTER_SOCKET → config.socketPath → 기본 경로 순으로 결정한다. manifest의 기본값은 `/dev/shm/cluster-render/render.sock`이다. 앱 ID로 ClusterRender 클라이언트를 생성하고 ready에서 레이어를 재구성한다. tick은 50 ms이며 수신 주기와 별개다. shareScreen과 FES 가용성은 별개다.
+2. [클라이언트](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/shared/cluster_render_client.js#L133)는 연결 소실 시 대기 프레임을 지우고 250·500·1000·2000 ms 간격으로 재시도한다. 마지막 간격을 반복한다. 렌더러 재접속으로 FES 값의 유효성이 갱신되지는 않는다.
+3. [Off와 재구성](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/shared/hud.js#L2002)은 연결이 준비되고 차량 상태 보호 조건이 허용하면 기존 레이어를 drop하고 off에서는 새 레이어를 만들지 않는다. 설정 Off 뒤에도 프로세스와 소켓이 남을 수 있다. shareScreen=false라서 Cluster Themes와의 양보 절차가 비활성이다. [CID 경고](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/apps/drive_mode/main.js#L41)는 cluster.json의 on과 7초 미만인 기록을 확인한다. 이 7초는 화면 충돌 안내용이다.
+4. 앱은 process exit에서 [HudApp.stop](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/shared/hud.js#L1097)을 호출한다. tick·상태·테마·진단 타이머 정리, 차량 상태 감시 종료, client.close와 atlas 해제를 수행한다. close는 재시도 타이머와 소켓을 정리한다. 페이지 루프와 Car 전체 구독을 직접 닫는 처리는 확인하지 못했다. Runtime의 MainApp shutdown은 200 ms 후 프로세스를 종료한다. exit 이벤트는 비동기 정리의 완료를 보장하지 않는다.
+5. Redline은 [HUD off](../apps/redline/hud.js#L1159)에서 레이어 정리, 리스너 제거, close를 수행한다. 연결 해제 시 다시 연결할 상태를 준비한다. Live Data는 동적 구독의 해제와 지연 완료 처리를 참고한다. FES 신호 끊김·CID 이탈·렌더러 단절을 서로 다른 사건으로 처리한다.
+
+Sakura의 앱 설정과 프로세스 종료는 구별한다. CID 화면을 닫아도 계기판을 위해 HudApp은 실행을 계속할 수 있다. [Redline의 HUD 설정](../apps/redline/app.json)은 기본 off다. 두 Runtime의 공통 종료 지점은 [Sakura](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/kit/runtime/mgu.js#L505)와 [BASE](../kit/runtime/mgu.js#L736)의 app.on('shutdown')이다. TARO는 화면 수요가 사라질 때 정리를 시작하고 중복 종료 요청을 한 번만 처리한다.
+
+종료 검증 시 CID의 onVisible과 앱의 shutdown을 각각 기록한다. 화면이 다시 열렸을 때 이전 구독 콜백이 새 표시를 덮지 않는지 확인한다. BENCH에서 가짜 렌더러를 사용한다면 재연결 전후 활성 레이어 수와 닫은 뒤 재연결 시도 횟수도 기록한다.
+
+#### 빌드 호환성
+
+[NOTICE](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/apps/drive_mode/NOTICE)는 MGU App Kit의 출처를 BASE의 공개 원본으로 명시한다. 앱 코드는 MIT, cluster_render_client.js는 MPL-2.0, Barlow 계열 글꼴은 OFL이다. 라이선스와 실제 복사 범위는 각 파일별로 검토한다. 이번 조사는 원본을 읽고 출력 동작만 대조했다.
+
+- [Sakura Store 구성](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/mgu-repo.json)과 [빌더](https://github.com/romeoatoyandeveloper/sakura-cluster/blob/769fa09870f6951dafca00703d9f18a0f75d67ec/kit/tools/build.py#L441)는 저장소의 kit와 shared를 사용한다. shared 목록의 JS를 main.js 옆으로 배치하고 kit/runtime을 kit로 복사하며 hud 디렉터리를 pack으로 묶는다. 앱 main.js의 `require('./hud')`는 배치된 hud.js를 가리킨다. hud/에는 레이아웃·글꼴 데이터가 있다. .mgu와 .tgz는 해당 checkout의 산출물이다.
+- [BASE 빌더](../kit/tools/build.py#L679)도 main.js를 app.js로 준비하고 앱 JS와 데이터 폴더, config를 취급한다. Sakura의 shared 복사 단계는 없다. 폴더만 옮기면 HudApp과 그 하위 의존성이 누락된다. 빌더, mgu.js, signals.js, car.js의 파일 해시도 다르다. manifest의 config, kit의 공통 함수, 공통 upstream만으로 호환을 판정하지 않는다. 같은 SHA로 고정된 Kit 버전은 UNKNOWN이다.
+- BASE checkout의 Runtime과 빌더를 사용하고 Sakura의 kit·shared·bench·폰트·레이아웃을 가져오지 않는다. 차량용 renderer 의존성은 필요할 때 Store의 실제 capability와 requires 계약을 별도로 대조한다.
+
+#### 최소 범위와 완료 조건
+
+대상 앱 ID는 `taro_drive_mode`다. 실제 선언은 BASE [개발 지침](APP_DEVELOPMENT.md)에 맞춘다. CID 주행 화면에서 진단 도구와 계기판 스위치는 생략한다. 진단 이력은 모드 멤버의 길이와 개수를 제한한다. 화면 전체 교체와 충돌 경고 파일 의존은 제외한다.
+
+1. **계약부터 확인한다.** 대상 HU 카탈로그에서 [신호 계약 §3.1](INTERFACES.md#sakura-drive-mode)의 getter와 notifier를 확인한다. FES 상태 필드 하나에 읽기와 알림만 선언한다. MDrive, 진단 조회, 속도, 기어, eDrive 추정과 차량 제어 권한은 첫 단계에서 제외한다.
+2. **표시명과 모드 계열을 분리한다.** 한 상태에 원본 타입과 값, 모드와 변형, 출처, 품질, 갱신 시각을 둔다. 숫자 4·1·2·7과 표에 근거가 있는 문자열을 모의 입력으로 검증한다. SPORT와 SPORT+가 같은 색상이라도 텍스트는 갱신한다. ADAPTIVE와 COMFORT, FES와 M 엔진 설정을 구분한다. 알려진 조합만 허용하고 미확인 복합 이름과 지원 근거가 없는 값은 unknown으로 처리한다.
+3. **기존 MAIN 한 줄부터 검증한다.** 앞의 list와 text 예시를 유지한다. 미수신·무효는 —, 확인한 연결 소실은 연결 상태로 표시한다. 중복 수신도 마지막 관측 시각은 갱신한다. 표시값·품질이 같으면 화면 쓰기는 생략한다. 갱신 주기가 확인되기 전까지 고정 6초 타이머는 보류한다.
+4. **수명과 경합을 시험한다.** 화면에 진입하면 한 번 구독한다. 최초 조회 대기 중 알림, 누락 멤버, 미등록 코드, 장시간 동일 모드, 가용성 소실·회복, getter 실패를 각각 재현한다. 제공자 가용성이 미확인인 초기 상태와 명시적 단절을 분리한다. 화면 이탈·종료 때 세션을 무효화하고 구독 결과가 늦게 도착해도 shutdown한다. 같은 세션의 조회·알림은 공통 콜백이라 출처·순번이 없는 역전은 구별할 수 없다. 이전 세션 이벤트는 폐기하고 동일 세션 역전은 추적 가능한 시각·순번 근거를 확보할 때까지 미해결로 기록한다.
+5. **BASE에서 통과한 뒤 화면을 확장한다.** fixture → BASE preview·빌드·권한 → CID 입력·Back/Home과 실제 Native 표시 순으로 기록한다. 요청된 경우에만 같은 상태로 독립 BENCH의 Cluster와 HUD를 차례로 확인한다. 대상의 크기·가시 영역·경고 우선권을 검증한 작은 투명 레이어만 사용한다. OFF·오류·연결 소실 시 자체 레이어를 해제하고 재접속 시에는 유효한 상태와 표시 권한을 다시 검사한다. 레이어와 재접속 타이머, 소켓, 구독이 남지 않는지 확인한다.
