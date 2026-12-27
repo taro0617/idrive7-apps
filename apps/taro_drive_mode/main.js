@@ -6,41 +6,144 @@ const { Hud } = require('./hud');
 const { normalize, coordinate, offsets, modeOffsets } = require('./layout');
 const { Panel } = require('./panel');
 const { diagnostics, attach, raw } = require('./gearbox');
-const { definitions, snapshot, leverGate } = require('./vehicle');
+const { definitions, snapshot, leverGate, confirmedPosition } = require('./vehicle');
 
 function background(ctx) {
     const settings = ctx.settings;
+    // Kit loads persisted Settings before background(), including autostart
+    // without a CID. Never reset existing switches or read a second copy.
     normalize(settings);
-    const hud = new Hud(ctx.log, settings);
-    const panel = new Panel(ctx.log, settings);
+    const init = (message) => ctx.log.info('[DriveInit] ' + Date.now() + ' ' + message);
+    const { ShiftLights } = require('./detail');
+    const lights = new ShiftLights(settings);
+    const hud = new Hud(ctx.log, settings, lights);
+    const panel = new Panel(ctx.log, settings, lights);
     const diag = diagnostics(Date.now);
     const model = diag.model;
     const active = new Map();
     const specs = definitions();
     let state = null, listener, stopped = false, paused = false, checkVisible = false;
+    const nativeSignals = ctx.signals.hasNative && ctx.signals.hasNative();
+    const liveSession = () => !stopped && !paused && !sleeping && !ignitionOff;
+    const exhaustLive = () => liveSession() && !starting && (!nativeSignals || ignitionKnownOn);
     const enabled = (name) => settings.get(name) === true;
-    const detail = () => enabled('cluster') && enabled('clusterDetail');
+    const detail = () => enabled('cluster') && (enabled('clusterDetail') || enabled('clusterShiftPreview'));
+
+    let sleeping = false, ignitionOff = false, starting = false;
+    let ignitionKnownOn = false;
+    const monitors = [];
+    const { Exhaust, linkFor } = require('./exhaust');
+    // A persisted switch is never authority to take control after restarts.
+    if (settings.get('exhaustFlap')) settings.set('exhaustFlap', false, 'app');
+    let flapLink = null;
+    try { flapLink = linkFor(ctx, exhaustLive); }
+    catch (_) { flapLink = null; }
+    const exhaust = new Exhaust(flapLink, () => {
+        if (stopped) return;
+        if (settings.get('exhaustFlap') !== exhaust.requested) settings.set('exhaustFlap', exhaust.requested, 'app');
+        if (exhaust.changeUI) exhaust.changeUI();
+        cluster();
+    });
+    // Preview is separate from the confirmed control status and expires
+    // even if the diagnostic screen stops refreshing.
+    let preview = 0, expiry = null, readStatus = 'NOT READ', readSession = 0, reading = false;
+    let testing = false;
+    function testVisible(open) {
+        testing = open;
+        if (!open) clearTests();
+        cluster();
+    }
+    function parkedForTest() {
+        const fields = model.VI.fields;
+        const actual = fields[0].live && fields[0].sample;
+        const backup = fields[1].live && fields[1].sample;
+        return testing && checkVisible && liveSession() && !starting &&
+            (!nativeSignals || ignitionKnownOn) && actual && confirmedPosition(actual, backup) === 'P';
+    }
+    function endPreview() {
+        clearTimeout(expiry);
+        preview = 0;
+    }
+    function clearTests() {
+        endPreview();
+        readSession++;
+        readStatus = 'NOT READ';
+    }
+    function previewIcon(alpha) {
+        endPreview();
+        if ((alpha === 1 || alpha === 0.5) && enabled('cluster') && parkedForTest() && !exhaust.pending && !exhaust.requested) {
+            preview = alpha;
+            expiry = setTimeout(() => { endPreview(); cluster(); }, 10000);
+        }
+        cluster();
+    }
+    async function readFlap() {
+        if (reading || !parkedForTest() || exhaust.requested || exhaust.pending) return;
+        endPreview();
+        cluster();
+        const session = ++readSession;
+        const ready = () => session === readSession && !!parkedForTest();
+        reading = true;
+        readStatus = 'READING';
+        try {
+            const result = flapLink && flapLink.probe ? await flapLink.probe(ready) : 'NO NATIVE LINK';
+            if (ready()) readStatus = result;
+        } catch (_) {
+            if (ready()) readStatus = 'NO RESPONSE';
+        } finally {
+            reading = false;
+        }
+    }
+    function outputReady(widget) {
+        return liveSession() && (!starting || widget.hasImage());
+    }
+    function hudLight() {
+        return outputReady(hud) && enabled('hud') ? lights.output('hud') : null;
+    }
+
+    function sampleSpeed(rpm) {
+        if (!lights.sample(rpm, lights.mode)) return;
+        panel.refreshLight();
+        hud.setFrame(hudLight());
+    }
 
     function paint() {
-        const current = stopped || paused ? null : state;
-        hud.update(enabled('hud') ? current : null);
+        const current = liveSession() ? state : null;
+        const on = outputReady(hud) && enabled('hud');
+        const color = on && current && current.quality === 'valid' ? hud.visual(current.name) : null;
+        const frame = hudLight();
+        if (nativeSignals && on && !current && frame === null && !hud.value) hud.prepare();
+        else hud.render(color, frame);
         if (active.has('FES') && checkVisible) diag.fes(current && current.value);
-        if (listener) listener(state);
+        if (listener) listener(current);
     }
 
     function cluster() {
         const view = snapshot(model, state);
-        panel.render(!stopped && !paused && enabled('cluster'), state, view);
+        if ((preview || reading || readStatus !== 'NOT READ') && !parkedForTest()) clearTests();
+        if (preview && (!enabled('cluster') || exhaust.requested || exhaust.pending)) endPreview();
+        view.flapPreview = preview;
+        view.flap = exhaust.confirmed;
+        const on = outputReady(panel) && enabled('cluster');
+        panel.render(on, state, view);
+        hud.setFrame(hudLight());
+        if (nativeSignals && on && !state && (detail() || enabled('clusterIcon'))) panel.prepare();
         if (!checkVisible) return;
         const rows = [];
         rows.push(['Guidance / BMW, CarPlay, AA', view.guidance + '   ' +
             [view.native, view.carplay, view.android].map((v) => v === undefined ? '?' : String(v)).join('   /   ')]);
         rows.push(['Gear   /   Program + DL', view.gear + '   /   ' + (view.shift || '--')]);
+        rows.push(['VI position / actual / selection', (view.position || '--') + ' / ' +
+            [0, 1].map((i) => {
+                const f = model.VI.fields[i];
+                return f.live && f.sample ? raw(i ? f.sample.statusGearSelectionDrive : f.sample.statusActualStageDrive) : '--';
+            }).join(' / ')]);
         rows.push(['Lever gate / display', (view.selector === undefined ? 'No field' : view.selector || '?') + ' / ' +
             (view.mode === 'Paddle' ? 'Paddle' : view.mode)]);
         rows.push([view.engineLabel + ' / STEERING / SUSPENSION',
             [view.engine, view.steering, view.suspension].join('   /   ')]);
         specs.forEach((def) => {
+            if (def.id === 'RPM') return;
             const svc = model[def.id];
             const status = svc.fields.map((r) => r.status + ' / ' + (r.sync || '-')).join('    ');
             rows.push([def.id + '    ' + svc.availability, status]);
@@ -54,11 +157,15 @@ function background(ctx) {
         next.updatedAt = Date.now();
         const changed = !state || next.name !== state.name || next.quality !== state.quality;
         state = next;
-        if (changed) { paint(); cluster(); }
+        if (changed) {
+            init('FES state=' + (next.name || next.quality));
+            paint();
+            cluster();
+        }
     }
 
     // PT/MD retain their CHECK counters even while running for the cluster.
-    // No gear or route callback touches HUD, drives a signal or calls a setter.
+    // Gear updates can change the HUD strip, never the FES color bar.
     // CHECK-only comparison trace. Read existing notifications, including
     // selector candidates that the display decoder intentionally ignores.
     const observed = new Map();
@@ -83,8 +190,13 @@ function background(ctx) {
     }
 
     const sink = {
-        model,
+        model, log: init,
         data(id, index, payload) {
+            if (id === 'RPM') {
+                // Same raw counter and invalid sentinel as Kit Car's CDS rpm decoder.
+                const n = payload && payload.actualValueRPMEngineCrankshaft;
+                return sampleSpeed(Number.isInteger(n) && n >= 0 && n < 65535 ? n * 0.25 : null);
+            }
             if (id === 'FES') return fes(payload);
             trace(id, index, payload);
             const f = model[id].fields[index];
@@ -107,6 +219,10 @@ function background(ctx) {
             cluster();
         },
         availability(id, value) {
+            if (id === 'RPM') {
+                if (value !== 'Online') sampleSpeed(null);
+                return;
+            }
             const svc = model[id];
             if (checkVisible && (id === 'VI' || id === 'MD' || id === 'PT') && value !== svc.availability) {
                 ctx.log.info('[GearTrace] ' + Date.now() + ' ' + id + ' ' + value);
@@ -117,7 +233,8 @@ function background(ctx) {
                 svc.availability = value;
                 if (value !== 'Online') svc.fields.forEach((f) => { f.live = false; f.sample = null; });
             }
-            if (id === 'FES' && value !== 'Online') fes(null, 'disconnected');
+            if (id === 'FES' && value === 'Closed') state = null;
+            else if (id === 'FES' && value !== 'Online') fes(null, 'disconnected');
             cluster();
         },
     };
@@ -145,24 +262,30 @@ function background(ctx) {
     }
 
     function sync() {
-        const live = !stopped && !paused;
+        const live = liveSession();
         const checking = live && checkVisible;
         const expanded = live && detail();
+        const hudRpm = live && enabled('hud') && enabled('hudShiftEnabled') && !enabled('hudShiftPreview');
+        const mapRpm = expanded && enabled('clusterShiftEnabled') && !enabled('clusterShiftPreview');
+        const needRpm = (mapRpm || hudRpm) &&
+            (enabled('clusterShiftAuto') || enabled('clusterShiftManual') || enabled('clusterShiftP'));
         if (!checking) diag.resume();
         for (const def of specs) {
             const id = def.id;
-            const wanted = checking || (id === 'FES' ? live && (enabled('hud') || enabled('cluster')) :
-                id === 'PT' ? false : expanded);
+            let wanted = checking || expanded;
+            if (id === 'RPM') wanted = needRpm;
+            else if (id === 'MD' || id === 'VI') wanted = wanted || hudRpm;
+            else if (id === 'PT') wanted = checking;
+            else if (id === 'FES') wanted = checking || (live && (enabled('hud') || enabled('cluster')));
             if (!wanted && active.has(id)) {
                 const end = active.get(id);
                 active.delete(id);
                 end();
             }
             if (!wanted || active.has(id)) continue;
-            const injected = id === 'FES' && (!ctx.signals.hasNative || !ctx.signals.hasNative());
+            const injected = id === 'FES' && !nativeSignals;
             active.set(id, injected ? previewFes() : attach(ctx.signals, sink, def, def.instance));
         }
-        if (checking) diag.fes(state && state.value);
         paint();
         cluster();
     }
@@ -170,6 +293,11 @@ function background(ctx) {
     function stop() {
         if (stopped) return;
         stopped = true;
+        clearTests();
+        exhaust.reset();
+        for (const watch of monitors) {
+            watch.then((sub) => sub && sub.shutdown()).catch((e) => ctx.log.warn(String(e)));
+        }
         listener = null;
         process.removeListener('exit', stop);
         sync();
@@ -179,6 +307,19 @@ function background(ctx) {
 
     ctx.settings.onChange((key) => {
         if (!key || ['hud', 'cluster', 'clusterDetail', 'clusterIcon', 'clusterAuto'].includes(key)) return sync();
+        if (key.indexOf('clusterShift') === 0 || key.indexOf('hudShift') === 0) {
+            if (/Shift(X|Y|Scale)$/.test(key)) {
+                if (key.indexOf('hud') === 0) {
+                    hud.placeLight();
+                    if (hud.frame !== null) hud.present();
+                } else panel.adjustLight();
+                return;
+            }
+            lights.sample(lights.rpm, lights.mode);
+            if (key === 'clusterShiftInterval' && hud.frame === 'flash') hud.present();
+            return sync();
+        }
+        if (key === 'clusterBackgroundEnabled') return panel.reposition();
         const moveGear = offsets.indexOf(key) >= 0;
         const moveMode = modeOffsets.indexOf(key) >= 0;
         if (!moveGear && !moveMode && !['clusterX', 'clusterY', 'hudX', 'hudY', 'hudThickness'].includes(key)) return;
@@ -188,16 +329,58 @@ function background(ctx) {
         else if (key.indexOf('hud') === 0) hud.place();
     });
     if (ctx.app) ctx.app.on('shutdown', stop);
-    if (ctx.onPanic) ctx.onPanic((on) => { paused = on; sync(); });
     process.once('exit', stop);
     specs.forEach((s) => {
         if (!model[s.id]) model[s.id] = { availability: 'Unknown', fields: s.fields.map(() => ({ status: 'Waiting' })) };
     });
-    sync();
+    function restart(reason) {
+        if (!liveSession() || starting) { clearTests(); exhaust.reset(); }
+        init(reason + ' cluster=' + enabled('cluster') + ' detail=' + detail() + ' hud=' + enabled('hud'));
+        sync();
+    }
+    if (ctx.onPanic) ctx.onPanic((on) => {
+        if (stopped || paused === on) return;
+        paused = on;
+        restart(on ? 'paused' : 'resumed');
+    });
+    // Keep only the Kit lifecycle watches during sleep; they must be
+    // able to re-arm the outputs even when the CID was never opened.
+    if (nativeSignals) {
+        const { watchPower, watchCondition } = require('./kit/condition');
+        monitors.push(watchPower(ctx.signals, ctx.log, (on, rawState, sleep) => {
+            if (stopped || (!on && !sleep) || sleeping === sleep) return;
+            sleeping = !!sleep;
+            if (sleeping) { starting = false; ignitionKnownOn = false; }
+            restart(sleeping ? 'sleep' : 'wake');
+        }, { distinguishSleep: true }));
+        // As in Redline: don't map a fresh layer across the cluster's
+        // switch-off window. No condition sample is not evidence of OFF.
+        monitors.push(watchCondition(ctx.signals, ctx.log, (n) => {
+            if (stopped) return;
+            if (n === undefined) {
+                ignitionKnownOn = false;
+                clearTests();
+                exhaust.reset();
+                cluster();
+                return;
+            }
+            ignitionKnownOn = n === 7 || n === 10;
+            if (!ignitionKnownOn && (preview || reading || readStatus !== 'NOT READ')) { clearTests(); cluster(); }
+            if (!ignitionKnownOn && exhaust.requested) exhaust.reset();
+            const off = n <= 5 || n === 12;
+            const hold = n === 8;
+            if (ignitionOff === off && starting === hold) return;
+            ignitionOff = off;
+            starting = hold;
+            restart('vehicle=' + n);
+        }, { strict: true }));
+    }
+    restart('startup');
     return {
         stop, check: diag,
         checking(visible) {
             checkVisible = visible;
+            if (!visible) { testing = false; clearTests(); }
             observed.clear();
             if (visible) ctx.log.info('[GearTrace] ' + Date.now() + ' CHECK start (latest samples follow)');
             sync();
@@ -211,6 +394,23 @@ function background(ctx) {
                     model[id].fields.forEach((f, i) => { if (f.live) trace(id, i, f.sample); });
                 }
             }
+        },
+        exhaust,
+        flapTest() {
+            return {
+                status: exhaust.message, requested: exhaust.requested,
+                ready: !!parkedForTest(), preview, readStatus, cluster: enabled('cluster'),
+                mode: !panel.value ? 'No MAP' : panel.value === 'detail' ? 'Detail' : 'Compact',
+            };
+        },
+        previewIcon, readFlap, testVisible,
+        toggleExhaust() {
+            // Hand-back never needs a gear, screen or prior check-page visit.
+            if (exhaust.requested) return exhaust.request(false);
+            if (reading) return exhaust.publish('UNKNOWN', 'READ IN PROGRESS');
+            if (flapLink && !exhaustLive()) return exhaust.publish('UNKNOWN', 'IGNITION UNKNOWN');
+            endPreview();
+            exhaust.request(true);
         },
         observe(fn) { listener = fn; fn(state); },
     };

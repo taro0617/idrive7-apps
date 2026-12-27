@@ -1,7 +1,11 @@
 /panel_icons.pack
+/assets/*.webp
 /assets/*.rgba
 /assets/.DS_Store
 /gear.pack
 # Owner-provided local artwork; never include it in a Store checkout.
 /assets/cluster/main/*.png
 /assets/cluster/drive_mode/*.png
+/assets/cluster/shift_light/*.png
+/assets/hud/shift_light/*.png
+/assets/cluster/shfit_light/*.png

@@ -25,21 +25,29 @@ function loadIcons() {
     return cache;
 }
 
-const { Detail } = require('./detail');
+const { Detail, ShiftLights } = require('./detail');
 
 class Panel extends Widget {
-    constructor(log, settings) {
+    constructor(log, settings, lights) {
         super('map', log, settings);
-        this.detail = new Detail(settings, log);
+        this.lights = lights || new ShiftLights(settings);
+        this.detail = new Detail(settings, log, this.lights);
+    }
+
+    pauseLight() {
+        this.detail.stopLight(this.client);
     }
 
     render(on, state, view) {
-        const requested = on && this.settings.get('clusterDetail') === true;
+        const preview = on && this.settings.get('clusterShiftPreview') === true;
+        const requested = on && (preview || this.settings.get('clusterDetail') === true);
         const idle = view.guidance === 'Idle';
-        const allowed = requested && idle;
+        // Ignore an empty startup snapshot, even if guidance synchronizes first.
+        const allowed = requested && idle && (preview || view.gear !== '--' || view.engine !== '--' || view.mode !== 'Unknown');
         const compact = on && this.settings.get('clusterIcon') !== false &&
             (!requested || this.settings.get('clusterAuto') !== false || view.guidance === 'Unknown');
         this.view = view;
+        this.lights.sample(this.lights.rpm, view.mode);
         const family = state && state.quality === 'valid' && icons[state.name];
         const engine = !family ? null : state.name === 'ECO_PRO_INDIVIDUAL' ? 'efficient_individual' :
             family === 'eco' ? 'efficient' : family === 'sport_plus' ? 'sportplus' : family;
@@ -47,13 +55,33 @@ class Panel extends Widget {
         if (value !== this.value && this.value) this.drop();
         this.engine = engine;
         if (value !== this.value) this.update(value && { quality: 'valid', name: value });
-        else if (value && this.client && this.client.ready) this.draw();
+        else if (value && this.client && this.client.ready && !this.blocked) this.draw();
+        else if (!value && !on) this.close();
+    }
+
+    setRpm(rpm) {
+        if (this.lights.sample(rpm, this.lights.mode)) this.refreshLight();
+    }
+
+    adjustLight() {
+        this.lights.sample(this.lights.rpm, this.lights.mode);
+        this.detail.lightLayout = null;
+        this.refreshLight();
+    }
+
+    refreshLight() {
+        if (this.value === 'detail' && this.client && this.client.ready && !this.blocked) {
+            this.detail.updateLight(this.client);
+        }
     }
 
     reposition() {
         this.detail.previous = null;
-        if (this.value && this.client && this.client.ready) this.draw();
+        this.detail.lightLayout = null;
+        this.present();
     }
+
+    hasImage() { return this.detail.active.size > 0; }
 
     owns(ref) { return super.owns(ref) || this.detail.owns(ref); }
 

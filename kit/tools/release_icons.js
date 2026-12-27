@@ -36,6 +36,7 @@ for (const ch of '0123456789-') glyph(ch, 86, 64, ch);
 for (let n = 1; n <= 8; n++) glyph('auto' + n, 42, 44, String(n));
 [9, 16, 21].forEach((h, i) => glyph('dl' + (i + 1), 48, h));
 glyph('bar', 510, 10);
+glyph('exhaust', 84, 72, 'EX');
 
 // Only Kit text and rectangles in the donor-free stage.
 for (const item of [['engine', 'E'], ['steering', 'ST'], ['suspension', 'SU']]) {

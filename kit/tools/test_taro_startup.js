@@ -1,0 +1,379 @@
+'use strict';
+
+// The real Kit settings loader, app entry point and decoders, with controlled
+// provider edges and renderer hellos. No SDK binding or vehicle is required.
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const EventEmitter = require('events');
+const { headUnit } = require('./hu-stub');
+const stage = path.resolve(__dirname, '../../dist/taro_drive_mode');
+const js = path.join(stage, 'source/javascript');
+const { definitions } = require(path.join(js, 'vehicle'));
+const { field, member } = require(path.join(js, 'mode'));
+const { program, logic } = require(path.join(js, 'gearbox'));
+const { IFACE } = require(path.join(js, 'kit/condition'));
+const spec = require('../../apps/taro_drive_mode/app.json');
+const services = definitions();
+const settle = () => new Promise((ok) => setImmediate(ok));
+const delay = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'taro-start-'));
+const frames = [], logs = [], peers = [], watches = [], clients = [];
+const log = { info(s) { if (String(s).includes('DriveInit')) logs.push(s); }, warn: console.warn, error: console.error };
+const mode = (n) => ({ [member]: n });
+
+class Renderer extends EventEmitter {
+    constructor() {
+        super();
+        this.ready = false;
+        this.targets = 'map:1088x480,hud:800x480';
+        this.layers = new Map();
+        this.sequence = 0;
+    }
+    connect() { clients.push(this); }
+    hello() { this.ready = true; this.emit('ready'); }
+    disconnect() { this.ready = false; this.emit('disconnected'); }
+    close() { this.ready = false; this.closed = true; }
+    image(box) {
+        assert(this.ready && !this.closed);
+        this.layers.set(++this.sequence, box);
+        return this.sequence;
+    }
+    pixels(key, rect, rgba) {
+        assert(this.layers.has(key) && rgba.length);
+        frames.push(this.layers.get(key).target);
+        return true;
+    }
+    set(key, props) { Object.assign(this.layers.get(key), props); }
+    drop(key) { this.layers.delete(key); }
+}
+require(path.join(js, 'cluster_render_client')).ClusterRender = Renderer;
+
+function createApp() {
+    const hu = headUnit(stage, { live: true, closed: true, dataDir: dir, log });
+    hu.ctx.app = new EventEmitter();
+    const service = (iface) => services.find((s) => s.iface === iface);
+    Object.assign(hu.ctx.signals, {
+        hasNative: () => true,
+        watch: async (iface, instance, handlers) => {
+            const sub = { iface, instance, handlers, shutdown() { this.closed = true; } };
+            watches.push(sub);
+            return sub;
+        },
+        loadConfig(iface) {
+            const def = service(iface);
+            const fields = {};
+            for (const key of def.fields) {
+                fields[key] = { event: { id: 32769 } };
+                if (spec.signals[iface][key].includes('r')) fields[key].getter = { id: 1 };
+            }
+            return { fields };
+        },
+        async proxy(iface) {
+            const unit = service(iface);
+            const peer = {
+                id: unit.id, handlers: {}, reads: [], count: 0, ready: true,
+                isAvailable() { return this.ready; },
+                getValue(name, timeout) {
+                    assert(this.handlers[name], 'read before registration');
+                    assert(spec.signals[iface][name].includes('r'), name + ' notifier only');
+                    assert.strictEqual(timeout, 3000);
+                    this.reads.push(name);
+                    if (this.id === 'FES') return new Promise((resolve) => { this.reply = resolve; });
+                    if (this.id === 'NAV') return Promise.resolve('INACTIVE');
+                    if (this.id === 'MD') return Promise.resolve({ controlDisplayEngineMode: 'SPORT' });
+                    return Promise.resolve(false);
+                },
+                shutdown() { this.closed = true; },
+            };
+            peers.push(peer);
+            return peer;
+        },
+        async on(p, name, handler) {
+            assert(!p.handlers[name], 'duplicate ' + name);
+            p.count++;
+            p.handlers[name] = handler;
+            if (p.id === 'VI' && current('VI')[0] === p && peers.filter((q) => q.id === 'VI').length >= 3) {
+                const token = p.count;
+                if (!p.tokens) p.tokens = new Map();
+                p.tokens.set(token, name);
+                p.unsubscribe = async (n) => {
+                    assert(p.tokens.has(n));
+                    delete p.handlers[p.tokens.get(n)];
+                    p.tokens.delete(n);
+                };
+                return token;
+            }
+            // Native first delivery can run inline, before the subscription resolves.
+            if (p.id === 'VI' && name === 'statusGearboxDrive' && peers.filter((q) => q.id === 'VI').length === 1) {
+                handler({ statusActualStageDrive: 'P' });
+            }
+        },
+        async onAvailable(p, fn) { p.available = fn; fn(true); fn(true); },
+    });
+    delete require.cache[path.join(js, 'app.js')];
+    hu.start();
+    return hu;
+}
+const current = (id) => peers.filter((q) => q.id === id && !q.closed);
+const count = (output) => frames.filter((t) => t === output).length;
+
+async function test() {
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({
+        cluster: true, clusterIcon: true, clusterDetail: false, hud: true, hudX: 67, hudThickness: 4,
+    }));
+    // Substitute a JS-only control link before loading the staged app.
+    const flap = require(path.join(js, 'exhaust'));
+    let background;
+    const menu = require(path.join(js, 'menu'));
+    require.cache[require.resolve(path.join(js, 'menu'))].exports = (ctx, driver) => {
+        background = driver;
+        menu(ctx, driver);
+    };
+    const sent = [];
+    flap.linkFor = (ctx, guard) => ({
+        onLoss() {},
+        async compatible() { return guard(); },
+        async open() { sent.push('OPEN'); return true; },
+        async oem() { sent.push('OEM'); return true; },
+    });
+    const hu = createApp();
+    await delay(75);
+    const ctrl = watches.find((f) => f.handlers.powerStateDetailed);
+    const car = watches.find((f) => f.iface === IFACE);
+    assert(ctrl && car);
+    const power = (v) => ctrl.handlers.powerStateDetailed({ powerStateDetailed: v });
+    const condition = (v) => car.handlers.VehicleCondition({ statusConditionVehicle: v });
+    const only = (id) => { assert.strictEqual(current(id).length, 1); return current(id)[0]; };
+    const fes = only('FES');
+    assert.strictEqual(fes.count, 1);
+    assert.deepStrictEqual(fes.reads, [field]);
+    assert.strictEqual(clients.length, 2);
+    const [hud, map] = clients;
+    hud.hello();
+    assert.strictEqual(frames.length, 0, 'no fake frame while awaiting data');
+    fes.reply(mode(1));
+    await settle();
+    assert.deepStrictEqual(frames, ['hud']);
+    assert.strictEqual(hud.layers.get(1).x, 187);
+    assert.strictEqual(hud.layers.get(1).h, 4);
+    map.hello();
+    assert.strictEqual(count('map'), 5);
+    map.hello();
+    hud.hello();
+    fes.handlers[field](mode(1));
+    assert.strictEqual(frames.length, 6);
+    console.log('PASS closed UI, stored settings, HUD ready first, MAP data first, no state change required');
+
+    const before = frames.length;
+    for (const socket of clients) {
+        socket.disconnect();
+        socket.hello();
+    }
+    assert.strictEqual(frames.length - before, 6);
+    const resumed = frames.length;
+    hud.emit('target', 'hud', 'unavailable');
+    assert.strictEqual(hud.layers.size, 0);
+    hud.emit('target', 'hud', 'idle');
+    hud.emit('target', 'hud', 'shown');
+    assert.strictEqual(frames.length, resumed + 1);
+    assert.strictEqual(fes.count, 1);
+    console.log('PASS socket and target recovery from cache, no duplicate reads or frames');
+
+    hu.settings.set('clusterDetail', true);
+    await delay(70);
+    const vi = only('VI'), md = only('MD');
+    assert.deepStrictEqual(vi.reads, []);
+    assert.deepStrictEqual(md.reads, ['controlDisplayMSystems']);
+    const has = (width, height) => Array.from(map.layers.values()).some((l) =>
+        l.visible !== false && l.iw === width && l.ih === height);
+    assert(has(98, 78), 'real initial P notification not retained');
+    assert(!has(48, 21));
+    const rpm = only('RPM');
+    const hudLight = () => Array.from(hud.layers.values()).find((l) => l.visible !== false && l.iw === 402 && l.ih === 35);
+    const oldLine = hud.layers.get(1);
+    assert(!hu.settings.get('clusterShiftP'));
+    assert(!hu.settings.get('clusterShiftAuto'));
+    assert(hu.settings.get('clusterShiftManual'));
+    const speed = (raw) => rpm.handlers.statusEngineSpeed2({ actualValueRPMEngineCrankshaft: raw });
+    speed(9999);
+    assert(!has(454, 56));
+    speed(10000);
+    assert(!has(454, 56), 'P disabled by default');
+    assert(!hudLight());
+    hu.settings.set('hudShiftPreview', true);
+    assert(hudLight(), 'HUD preview ignores P gate and RPM');
+    assert(!has(454, 56));
+    hu.settings.set('hudShiftPreview', false);
+    assert(!hudLight());
+    hu.settings.set('clusterShiftPreview', true);
+    assert(has(454, 56) && !hudLight());
+    hu.settings.set('clusterShiftPreview', false);
+    await delay(30);
+    hu.settings.set('clusterShiftP', true);
+    only('RPM').handlers.statusEngineSpeed2({ actualValueRPMEngineCrankshaft: 10000 });
+    assert(has(454, 56) && hudLight(), 'confirmed P with explicit opt-in');
+    assert.deepStrictEqual([hudLight().x, hudLight().y, hudLight().w, hudLight().h], [278, 100, 402, 35]);
+    assert.strictEqual(hud.layers.get(1), oldLine);
+    hu.settings.set('clusterShiftP', false);
+    vi.available(false);
+    assert(!has(454, 56), 'no inferred P after position loss');
+    assert(!has(98, 78));
+    vi.available(true);
+    vi.handlers.statusGearboxDrive({ statusActualStageDrive: 'D', statusActualGearDrive: 'G3' });
+    md.handlers.dataDisplayGearbox({ [program]: 'DUNKELSCHALTUNG', [logic]: '_2' });
+    assert(has(98, 78) && has(48, 21));
+    speed(10000);
+    assert(!has(454, 56) && !hudLight(), 'Auto D must remain dark');
+    hu.settings.set('clusterShiftAuto', true);
+    assert(has(454, 56) && hudLight());
+    hu.settings.set('clusterShiftAuto', false);
+    assert(!has(454, 56) && !hudLight());
+    md.handlers.dataDisplayGearbox({ [program]: 'M_MINUS_PROGRAMM', [logic]: '_2' });
+    assert(has(454, 56), 'cached 2500 RPM must illuminate at manual entry');
+    assert(hudLight());
+    const afterStart = frames.length;
+    speed(10500);
+    assert.strictEqual(frames.length, afterStart);
+    speed(65535);
+    assert(!has(454, 56));
+    speed(20000);
+    assert(has(454, 56));
+    rpm.available(false);
+    assert(!has(454, 56));
+    rpm.available(true);
+    assert(!has(454, 56));
+    speed(20800);
+    assert(has(454, 56));
+    map.emit('target', 'map', 'parked');
+    assert(!has(454, 56));
+    map.emit('target', 'map', 'shown');
+    assert(has(454, 56));
+    assert(hudLight());
+    hu.settings.set('hudShiftEnabled', false);
+    assert(!hudLight() && has(454, 56));
+    hu.settings.set('clusterShiftEnabled', false);
+    await delay(30);
+    assert(!has(454, 56));
+    hu.settings.set('clusterShiftEnabled', true);
+    hu.settings.set('hudShiftEnabled', true);
+    await delay(40);
+    assert(!has(454, 56), 'an old RPM must not reappear');
+    only('RPM').handlers.statusEngineSpeed2({ actualValueRPMEngineCrankshaft: 20800 });
+    assert(has(454, 56));
+    md.available(false);
+    assert(!has(454, 56));
+    assert(!hudLight());
+    console.log('PASS P/Auto opt-in, per-target previews and shared RPM on HUD and MAP');
+    console.log('PASS CDS quarter-RPM, invalid raw, auto to manual, RPM/DL service loss');
+    assert(!has(48, 21) && !has(98, 78));
+    md.available(true);
+    assert(!has(48, 21));
+    assert.strictEqual(vi.count, 2);
+    console.log('PASS synchronous notifier before subscribe resolves, event-only fields, no cached P/D or DL');
+
+    fes.available(false);
+    fes.available(true);
+    await settle();
+    const old = fes.reply;
+    assert.deepStrictEqual(sent, []);
+    condition(10);
+    // A direct tap must not require any diagnostic page, P or a stored grant.
+    vi.handlers.statusGearboxDrive({ statusActualStageDrive: 'D', statusActualGearDrive: 'G2' });
+    background.toggleExhaust();
+    await settle();
+    assert.strictEqual(background.exhaust.confirmed, 'OPEN');
+    assert.deepStrictEqual(sent, ['OPEN']);
+    background.toggleExhaust();
+    await settle();
+    assert.strictEqual(background.exhaust.confirmed, 'OEM');
+    assert.deepStrictEqual(sent.splice(0), ['OPEN', 'OEM']);
+    console.log('PASS OEM hand-back in D without selector movement');
+    background.toggleExhaust();
+    await settle();
+    console.log('PASS direct ON, D OPEN and OEM, repeated toggle without a test session');
+    assert.strictEqual(hu.settings.get('exhaustFlap'), true);
+    assert.strictEqual(background.exhaust.confirmed, 'OPEN');
+    power(0);
+    power(0);
+    await settle();
+    assert.deepStrictEqual(sent, ['OPEN', 'OEM']);
+    assert.strictEqual(hu.settings.get('exhaustFlap'), false);
+    assert.strictEqual(background.exhaust.confirmed, 'UNKNOWN');
+    assert(clients.every((r) => r.closed && !r.layers.size));
+    assert(peers.every((p) => p.closed));
+    power(99);
+    power(100);
+    await delay(65);
+    const restored = only('FES');
+    assert.deepStrictEqual(sent, ['OPEN', 'OEM']);
+    assert.strictEqual(background.exhaust.confirmed, 'UNKNOWN');
+    assert.notStrictEqual(restored, fes);
+    assert.strictEqual(restored.count, 1);
+    assert.strictEqual(watches.length, 2);
+    const fresh = clients.filter((r) => !r.closed);
+    assert.strictEqual(fresh.length, 2);
+    fresh.forEach((r) => r.hello());
+    const checkpoint = frames.length;
+    old(mode(1));
+    fes.handlers[field](mode(1));
+    await settle();
+    assert.strictEqual(frames.length, checkpoint);
+    assert(!Array.from(fresh[1].layers.values()).some((l) => l.iw === 98));
+    restored.reply(mode(7));
+    await settle();
+    assert.strictEqual(count('hud') > 1, true);
+    assert.strictEqual(fresh[0].layers.size, 1);
+    assert(fresh[1].layers.size > 0);
+    assert.strictEqual(frames.slice(checkpoint).filter((t) => t === 'hud').length, 1);
+    console.log('PASS sleep -> wake, stale getter and callback discarded; new getter without driving input');
+
+    condition(12);
+    condition(5);
+    await settle();
+    assert(!current('FES').length);
+    condition(8);
+    await delay(50);
+    const awake = only('FES');
+    awake.reply(mode(1));
+    await settle();
+    assert.strictEqual(clients.filter((c) => !c.closed).length, 0);
+    condition(10);
+    condition(10);
+    await delay(50);
+    const outputs = clients.filter((c) => !c.closed);
+    assert.strictEqual(outputs.length, 2);
+    outputs.forEach((r) => r.hello());
+    assert.strictEqual(awake.reads.length, 1);
+    assert.strictEqual(awake.count, 1);
+    assert.strictEqual(outputs[0].layers.size, 1);
+    assert(outputs[1].layers.size > 0);
+    // A silent notifier can be refreshed once, only with an exact token.
+    const silent = only('VI');
+    const key = 'statusGearboxDrive';
+    const replaced = silent.handlers[key];
+    await delay(2650);
+    assert.strictEqual(silent.count, 4);
+    assert.strictEqual(silent.reads.length, 0);
+    assert.notStrictEqual(silent.handlers[key], replaced);
+    const total = frames.length;
+    replaced({ statusActualStageDrive: 'P' });
+    assert.strictEqual(frames.length, total);
+    silent.handlers[key]({ statusActualStageDrive: 'R' });
+    assert(frames.length > total);
+    console.log('PASS bounded silent notifier recovery, old token discarded, no synthetic position');
+    assert.deepStrictEqual([hu.settings.get('cluster'), hu.settings.get('hud'), hu.settings.get('hudX')], [true, true, 67]);
+    console.log('PASS ignition end -> starting -> ready, no new overlay during switch-on, settings intact');
+    hu.ctx.app.emit('shutdown');
+    await settle();
+    assert(watches.every((w) => w.closed));
+    assert(peers.every((p) => p.closed));
+    assert(logs.some((s) => s.includes('first=getter')));
+    assert(logs.some((s) => s.includes('first=notification')));
+    assert(logs.some((s) => s.includes('first frame queued')));
+    if (process.env.DRIVE_MODE_FRAMES) {
+        fs.writeFileSync(path.join(process.env.DRIVE_MODE_FRAMES, 'startup.log'), logs.join('\n') + '\n');
+    }
+}
+test().then(() => process.exit(0), (e) => { console.error(e.stack); process.exit(1); });

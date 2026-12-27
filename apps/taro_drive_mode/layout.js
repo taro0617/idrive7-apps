@@ -20,7 +20,8 @@ const gearTuning = ['clusterAutoDigitX', 'clusterAutoDigitY', 'clusterAutoDigitH
 const modeTuning = ['clusterIconTextGap', 'clusterCompactTextX', 'clusterCompactTextY',
     'clusterCompactBlockX', 'clusterCompactBlockY', 'clusterBlockOverlap', 'clusterBlockWidth'];
 const offsets = Object.keys(gapDefaults).concat(gearTuning);
-const modeOffsets = modeTuning.slice();
+const modeOffsets = modeTuning.concat(['clusterBackgroundX', 'clusterBackgroundY', 'clusterBackgroundWidth',
+    'clusterBackgroundHeight', 'clusterBackgroundOpacity', 'clusterExhaustX', 'clusterExhaustY', 'clusterExhaustWidth']);
 for (const part of ['ModeGroup', 'Engine', 'Steering', 'Suspension', 'CompactMode']) {
     modeOffsets.push('cluster' + part + 'X', 'cluster' + part + 'Y');
 }

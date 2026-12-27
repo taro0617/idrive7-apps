@@ -2,6 +2,298 @@
 
 > AGENTS.md §7의 상세 신호 및 데이터 계약. BASE는 `~/source/mgu/idrive7-apps`, BENCH는 별도 `~/source/mgu/apps`. 실제 차량 검증 후 갱신한다.
 
+## G02 ID7 실차 카탈로그
+
+**CATALOG_CONFIRMED** · G02 iDrive 7 MGU 원본 `/etc/oap/someip/someip-interfaces.json`. 로컬 원본은 `~/source/bmw-mgu/local-ref/oap/someip-interfaces.json`, 인덱스는 같은 디렉터리의 `someip-index.json`이다. 원본 4,697,522 bytes, 최상위 version `0.1.0`, SHA256 `5d46658a133917c8ce3cbc5a486ead5a00fa12f65f6b56904169d56897f2c548`. 서비스 버전은 별도로 확인한다. 이 파일로 HU 소프트웨어 버전이나 실제 서비스 가용성을 확정할 수 없다.
+
+### 로컬 조회
+
+BASE 루트에서 실행한다. 표준 Python 3만 사용한다. 통신과 차량 호출은 없다.
+
+```bash
+ipdoc() { python3 kit/tools/taro_someip.py "$@"; }
+ipdoc build
+ipdoc check
+ipdoc list
+ipdoc find --service 46349
+ipdoc find gearbox --kind field --access notify-only
+ipdoc find --interface .FES --kind field --access write
+ipdoc find --interface carplay --kind event --limit 0
+ipdoc find configureScreen --kind method --exact
+ipdoc type ActualValueModeDrivingExperience
+ipdoc show de.bmw.infotainment.drivingexcitement.FES statusFESVehicleDynamicSwitchHMI
+ipdoc show de.bmw.infotainment.drivingexcitementtypes.DrivingExcitementTypes.StatusFESVehicleDynamicSwitchHMIWrapper --depth 1
+ipdoc show de.bmw.infotainment.drivingexcitementtypes.DrivingExcitementTypes.ActualValueModeDrivingExperience2
+ipdoc refs de.bmw.infotainment.drivingexcitementtypes.DrivingExcitementTypes.ActualValueModeDrivingExperience2
+ipdoc show de.bmw.infotainment.a4a.carplay.CarPlayManager configureScreen
+python3 kit/tools/check_signals.py "$HOME/source/bmw-mgu/local-ref/oap/someip-interfaces.json"
+```
+
+첫 실행과 원본 교체 후에 build를 실행한다. build는 원본의 각 JSON 정의를 바이트 구간으로 다시 읽어 대조한 뒤 인덱스를 원자적으로 교체한다. check는 전체 SHA256과 구간 일치를 검사한다. 평상시에는 파일 크기·수정 시각·장치·inode를 비교하고 달라지면 조회를 중단한다. 시간과 크기까지 보존한 덮어쓰기에는 check가 필요하다. --source PATH는 별도 로컬 원본을 지정한다. 인덱스는 해당 파일 옆에 생성된다.
+
+find는 대소문자를 무시하고 이름과 직접 타입 참조를 검색한다. --interface로 서비스 범위를 한정하고 --exact로 이름을 일치시킨다. --service는 십진 또는 0x 표기를 받는다. --access는 read, write, notify, readonly(Setter 없음), notify-only를 구분한다. list는 전체, 다른 조회는 기본 12행이다. --limit 0은 전체 결과를 출력하므로 로컬 파이프로 좁힌다. show는 정규 이름으로 원본을 읽고 --instances는 긴 인스턴스 목록도 표시한다. type은 타입 이름, refs는 직접 역참조, show TYPE --depth 1은 한 단계 참조까지 출력한다. 원시 타입처럼 정의가 없으면 definition=null로 둔다. 상속된 필드는 extends의 서비스에서 따로 조회한다.
+
+kit/tools/sigdoc.py는 reference 경로의 필드·상속 구조와 enum 앞 8개를 요약한다. check_signals.py는 기존 앱의 r/s 및 메서드·이벤트 선언을 비교한다. setter 유무와 권한, HU의 실제 제공 여부는 별도 확인한다.
+
+일반 조회는 2,061,684바이트의 인덱스를 읽는다. 타입은 이름·종류·직접 참조·바이트 위치만 저장하며 enum의 items, struct의 members, 전체 인스턴스 표는 로컬 원본에 남는다. query 결과는 한 줄에 JSON 객체 하나다.
+
+show INTERFACE MEMBER --depth 1은 필드 타입 또는 요청·응답의 직접 타입을 함께 출력한다. 실차 카탈로그가 없는 환경에서는 python3 kit/tools/test_taro_someip.py로 합성 데이터만 검증할 수 있다.
+
+### 파일 구조와 접근 계약
+
+- interfaces는 정규 이름으로 667개, serviceId는 서로 다른 657개다. ID 하나로 서비스를 고르지 않는다. version.major/minor, extends(39), manages(16)를 함께 확인한다. instanceIDs는 인터페이스 651개의 이름→ID 매핑 14,748개다. 항목이 없는 서비스에 instance 1을 가정하지 않는다.
+- fields 2,261개. r=getter.id, w=setter.id, s=notifier.id 및 eventgroups. rs 1,191, r 56, s 387, rws 347, rw 275, ws 5. Getter는 초기 조회, Notifier는 구독이다. 지원 시 구독 후 조회하고 최근 알림을 우선한다. s만 있으면 초기 알림을 보장할 수 없다.
+- methods 2,083개. methodId, inputs→outputs, reliable, fireAndForget을 확인한다. 출력이 비어도 일방향으로 단정하지 않는다. events 652개는 eventId, eventgroups, outputs, selective와 선택적인 reliable을 확인한다. 필드 알림과 별도다. 모든 번호와 그룹은 show로 확인한다.
+- datatypes 7,221개. struct 2,670, enum 3,355, typedef 660, array 359, map 63, union 114. members와 extends, dataRef, keyDataRef/valueDataRef를 따라간다. enumWidth, bitWidth, dimension, arrayMinLength/MaxLength, stringLength, 인코딩, 길이 필드 및 defaultValue는 정의가 있을 때만 적용한다. defaultValue는 현재 차량값이 아니다. 일괄 물리 범위 또는 무효 코드 규칙은 없다.
+
+### 우선 조사 신호
+
+아래는 **CATALOG_CONFIRMED** 항목을 서비스별로 발췌한 표다. 표에 따로 실차 수신 근거가 없는 기능은 **UNVERIFIED**다. 형식은 타입의 짧은 이름이다. 정확한 네임스페이스와 ID, 인스턴스는 show에서 확인한다.
+
+#### `de.bmw.infotainment.KombiIF` · 46363 v1.0
+
+| Field | 접근 | 타입 |
+|---|---|---|
+| `configurationHUD` | rs | ConfigurationHUDWrapper |
+| `configurationHUD2` | rs | ConfigurationHUD2Wrapper |
+| `statusHUDSelection` | rs | StatusHUDSelection2Wrapper |
+
+#### `de.bmw.infotainment.a4a.carplay.CarPlayManager` · 64353 v0.5
+
+| Field | 접근 | 타입 |
+|---|---|---|
+| `entryButtonSetup` | rs | UInt64 |
+| `projectedGuidanceActive` | rs | Bool |
+| `projectedGuidanceMetadataAvailable` | rs | Bool |
+| `projectedSpeechActive` | rs | Bool |
+| `projectedTelephonyActive` | rs | Bool |
+
+- method `configureScreen` (5) · widthPixels:UInt16, heightPixels:UInt16 → ConfigureScreenUiError:ConfigureScreenUiError
+- method `displayOnOffStateChanged` (9) · newState:Bool → ∅
+- method `requestNativeScreen` (7) · screenType:NativeScreenType → ∅
+- method `requestProjectedScreen` (6) · url:Utf8D → RequestProjectedScreenError:RequestProjectedScreenError
+- method `setLimitedUi` (8) · limitedUi:Bool → ∅
+- event `onScreenChange` (32773) · screenOwner:ScreenOwner
+- event `requestDisplayOn` (32774) · ∅
+
+#### `de.bmw.infotainment.am.carplay.CarPlay` · 63365 v2.0
+
+- method `changeModesRejected` (6) · ∅ → ∅
+- method `duckAudio` (1) · volume:Double, durationMs:Int32 → ∅
+- method `modesChanged` (5) · appStates:CarPlayAppStateInfoArray, resources:CarPlayResourcesInfoArray → ∅
+- method `setupStream` (2) · setupStream:CarPlayStreamData → ∅
+- method `teardownStream` (3) · setupStreams:CarPlayStreamData → ∅
+- method `unduckAudio` (4) · durationMs:Int32 → ∅
+- event `changeModes` (32769) · reasonStr:Utf8D, appStates:CarPlayAppStateRequestArray, resources:CarPlayResourcesRequestArray
+
+#### `de.bmw.infotainment.carplayproperties.CarPlayProperties` · 63557 v1.0
+
+| Field | 접근 | 타입 |
+|---|---|---|
+| `carPlayProperties` | rs | CarPlayPropertyMap |
+
+
+#### `de.bmw.infotainment.controlelements.MyCarButton` · 46406 v1.0
+
+| Field | 접근 | 타입 |
+|---|---|---|
+| `operationModeButtons` | s | OperationModeButtonsWrapper |
+
+#### `de.bmw.infotainment.displaydata.DisplayDataServer2` · 45222 v2.0
+
+| Field | 접근 | 타입 |
+|---|---|---|
+| `functionalLibraryData` | rs | FunctionalLibraryData |
+
+#### `de.bmw.infotainment.displaydataserver.DisplayDataServer` · 45164 v2.0
+
+| Field | 접근 | 타입 |
+|---|---|---|
+| `functionalLibraryData` | rs | FunctionalLibraryData |
+
+#### `de.bmw.infotainment.drivingexcitement.FES` · 46349 v1.3
+
+| Field | 접근 | 타입 |
+|---|---|---|
+| `displaySportPowertrain` | s | DisplaySportPowertrainWrapper |
+| `efficientModeConfiguration` | rw | EfficientModeConfigurationWrapper |
+| `fesDisplay` | rw | ControlFESDisplayWrapper |
+| `fesDriveDynamics` | rw | ControlFESDriveDynamicsWrapper |
+| `fesDriveStrategy` | rw | ControlFESDriveStrategyWrapper |
+| `fesInterior` | rw | ControlFESInteriorWrapper |
+| `fesVehicleDynamicSwitchHMI` | rw | ControlFESVehicleDynamicSwitchHMIWrapper |
+| `operationPaddleSwitch` | s | OperationPaddleSwitchWrapper |
+| `statusActualValueTorque2` | rs | ActualValueTorque2Wrapper |
+| `statusDSCSwitchHMI` | rs | DSCSwitchHMIWrapper |
+| `statusEDriveEVSystemState` | rs | EDriveEVSystemStateWrapper |
+| `statusElectricVehicleDriveSystemState` | rs | ElectricVehicleDriveSystemStateWrapper |
+| `statusFESDisplay` | rs | StatusFESDisplayWrapper |
+| `statusFESDriveDynamics` | rs | StatusFESDriveDynamicsWrapper |
+| `statusFESDriveStrategy` | rs | StatusFESDriveStrategyWrapper |
+| `statusFESInterior` | rs | StatusFESInteriorWrapper |
+| `statusFESVehicleDynamicSwitchHMI` | rs | StatusFESVehicleDynamicSwitchHMIWrapper |
+| `statusSwitchDriveDynamicSport2` | rs | DisplaySwitchDriveDynamicSport2Wrapper |
+| `statusVehicleDynamicEngine` | rs | VehicleDynamicEngineWrapper |
+| `statusVehicleDynamicEngineMaxValue` | rs | VehicleDynamicEngineMaxValueWrapper |
+| `statusVehicleDynamicEngineScaling` | rs | VehicleDynamicEngineScalingWrapper |
+
+#### `de.bmw.infotainment.misc.MDrive` · 46367 v1.3
+
+| Field | 접근 | 타입 |
+|---|---|---|
+| `controlDisplayMSystems` | rs | ControlDisplayMSystemsWrapper |
+| `controlDisplayMSystemsMDrive` | rs | ControlDisplayMSystemsMDriveWrapper |
+| `controlSetting1MDrive` | rs | ControlSetting1MDriveWrapper |
+| `controlSetting2MDrive` | rs | ControlSetting2MDriveWrapper |
+| `controlShiftligts` | s | ControlShiftligtsWrapper |
+| `dataDisplayGearbox` | s | DataDisplayGearboxWrapper |
+| `mDriveThree` | rw | ControlMDriveThreeWrapper |
+| `mDriveTwo` | rw | ControlMDriveTwoWrapper |
+| `mSystem` | rw | ControlMSystemWrapper |
+| `operationMConfigurationMDrive` | rw | OperationMConfigurationMDriveWrapper |
+| `operationMSystemsMDrive` | rw | OperationMSystemsMDriveWrapper |
+| `operationModeButtons` | s | OperationModeButtonsWrapper |
+| `statusActivationMIKO` | rs | StatusActivationMIKOWrapper |
+| `statusMConfigurationMDrive` | rs | StatusMConfigurationMDriveWrapper |
+| `statusMDriveThree` | rs | StatusMDriveThreeWrapper |
+| `statusMDriveTwo` | rs | StatusMDriveTwoWrapper |
+| `statusMSystem` | rs | StatusMSystemWrapper |
+
+#### `de.bmw.infotainment.navigation.guiding.Guidance` · 64282 v7.8
+
+| Field | 접근 | 타입 |
+|---|---|---|
+| `guidanceState` | rs | GuidanceState |
+
+#### `de.bmw.infotainment.systemfunctions.diagnostics.job.Connectivity.DiagConnectivityCarPlay` · 65191 v0.1
+
+- method `StatusCarplayActivation` (1) · handleIn:HandleType → AppErrorType:AppErrorType, handleOut:HandleType, STAT_CARPLAY_ACTIVATION:진단 enum
+- method `SteuernCarplayActivation` (2) · handleIn:HandleType, CARPLAY_ACTIVATION:진단 enum → AppErrorType:AppErrorType, handleOut:HandleType
+
+#### `de.bmw.infotainment.vehicle.CDS` · 46355 v1.0
+
+| Field | 접근 | 타입 |
+|---|---|---|
+| `statusEngineSpeed2` | rs | StatusEngineSpeed2Wrapper |
+| `statusGearIndicator` | rs | StatusGearIndicatorWrapper |
+
+#### `de.bmw.infrastructure.VehicleInformation` · 5430 v1.0
+
+| Field | 접근 | 타입 |
+|---|---|---|
+| `DataPowerTrain2` | s | DataPowerTrain2Wrapper |
+| `DataPowerTrain2CRC` | s | DataPowerTrain2CRCWrapper |
+| `statusGearboxDrive` | s | StatusGearboxDriveWrapper |
+
+#### `de.bmw.powertrain.Powertrain` · 38192 v1.0
+
+| Field | 접근 | 타입 |
+|---|---|---|
+| `dataDisplayGearboxSecure` | s | DataDisplayGearboxSecureWrapper |
+
+#### `de.bmw.powertrain.enginesound.EngineSoundConfiguration` · 38145 v1.0
+
+| Field | 접근 | 타입 |
+|---|---|---|
+| `operationIndividualizationEngineSound` | rw | OperationIndividualizationEngineSoundWrapper |
+
+### 우선 조회 ID와 초기 수신
+
+| 서비스.필드 | Getter ID | Notifier ID | Event Group |
+|---|---:|---:|---|
+| KombiIF.statusHUDSelection | 26 | 32794 | 1 |
+| CarPlayManager.projectedGuidanceActive | 2 | 32770 | 2 |
+| FES.statusFESVehicleDynamicSwitchHMI | 37 | 32805 | 1 |
+| MDrive.controlDisplayMSystems | 7 | 32775 | 1 |
+| MDrive.controlShiftligts | 없음 | 32784 | 1 |
+| MDrive.dataDisplayGearbox | 없음 | 32785 | 1 |
+| Guidance.guidanceState | 2 | 32770 | 2 |
+| AndroidAutoProjectedManager.projectedGuidanceActive | 2 | 32770 | 2 |
+| CDS.statusEngineSpeed2 | 25 | 32793 | 1 |
+| VehicleCondition.VehicleCondition | 없음 | 32769 | 1 |
+| VehicleCondition.vehicleConditionNoCrc | 없음 | 32770 | 2 |
+| VehicleInformation.DataPowerTrain2 | 없음 | 32772 | 4, 5 |
+| VehicleInformation.statusGearboxDrive | 없음 | 32776 | 8 |
+| Powertrain.dataDisplayGearboxSecure | 없음 | 32775 | 3 |
+
+VI·PT·MD 기어 필드에서는 수신 직후 값의 유효성을 검사한다. 통지 ID를 일반 eventId 또는 조회 ID로 사용하지 않는다. 전원 상태와 기어 위치를 연결해 추정하지 않는다.
+
+예를 들어 FES의 서비스 46349 v1.3, instance 1에서 주행 모드 Getter는 37, Notifier는 32805(group 1)이다. Guidance는 Main_Instance=128을 사용한다. CarPlayManager는 별도 서비스이므로 같은 ID 32770도 서로 구별한다.
+
+### 적용 판단 및 선별 매핑
+
+- `FES.statusFESDriveDynamics.statusSportClusterGroupVerticalDynamicsDrivingExperience` (SportClusterGroupVerticalDynamicsDrivingExperience, 발췌) · NORMAL=1, STRAFF=2, RACE=3, RESERVIERT_NICHT_VERFUEGBAR=13, RESERVIERT_FEHLER=14, SIGNAL_UNGUELTIG=15
+- `FES.statusFESDriveDynamics.statusSportClusterGroupHandlingDrivingExperience` (SportClusterGroupHandlingDrivingExperience, 발췌) · NORMAL=1, DIREKT=2, RACE=3, RESERVIERT_NICHT_VERFUEGBAR=13, RESERVIERT_FEHLER=14, SIGNAL_UNGUELTIG=15
+- `FES.statusFESDriveStrategy.statusSportClusterGroupEngineDrivingExperience` (SportClusterDrivingExperience, 발췌) · NORMAL__B=1, SPORT__S=2, RACE__SE=3, SIGNAL_UNGUELTIG=15
+- `FES.statusFESVehicleDynamicSwitchHMI.actualValueModeDrivingExperience` (ActualValueModeDrivingExperience2, 발췌) · INITIALISIERUNG=0, SPORT_DYNAMIC=1, SPORT_EXPERT=2, SPORT_INDIVIDUAL=3, COMFORT=4, COMFORT_PLUS=5, COMFORT_INDIVIDUAL=6, ECO_PRO_EFFICIENT=7, ECO_PRO_PLUS=8, ECO_PRO_INDIVIDUAL=9, ADAPTIVE=10, OFFROAD_SMOOTH=12, OFFROAD_GRIP=13, OFFROAD_ROUGH=14, PHEV_SPORT_STANDARD=15, SIGNAL_UNBEFUELLT=63
+- `VehicleInformation.DataPowerTrain2.statusGearSelectionDrive` (StatusGearSelectionDrive, 발췌) · INITIALISIERUNG=0, N=1, R=2, P=3, NP=4, _1=5, _2=6, _3=7, _4=8, _5=9, _6=10, _8=12, _9=13, SIGNAL_UNGUELTIG=15
+- `VehicleInformation.statusGearboxDrive.statusActualStageDrive` (StatusStageDrive, 발췌) · INITIALISIERUNG=0, P=1, R=2, N=3, D=4, FUNKTIONSSCHNITTSTELLE_IST_NICHT_VERFUEGBAR=5, FUNKTION_MELDET_FEHLER=6, SIGNAL_UNBEFUELLT=7
+- `VehicleInformation.statusGearboxDrive.statusActualGearDrive` (StatusActualGearDrive, 발췌) · INITIALISIERUNG=0, R=1, N_OR_P=2, G1=3, G2=4, G3=5, G4=6, G5=7, G6=8, G7=9, G8=10, G10=12, FUNKTIONSSCHNITTSTELLE_IST_NICHT_VERFUEGBAR=13, FUNKTION_MELDET_FEHLER=14, SIGNAL_UNBEFUELLT=15
+- `MDrive.controlShiftligts.controlDisplayShiftlightsSegment` (ControlMDrive2ShiftlightsSegment, 발췌) · ALLE_SEGMENTE_AUS=0, _1_SEGMENT__AN=1, _2_SEGMENTE_AN=2, _3_SEGMENTE_AN=3, _4_SEGMENTE_AN=4, _5_SEGMENTE_AN=5, _6_SEGMENTE_AN=6, _7_SEGMENTE_AN=7, _8_SEGMENTE_AN=8, SIGNAL_UNGUELTIG=15
+- `MDrive.controlShiftligts.controlDisplayShiftlightsFlashing` (ControlMDrive2ShiftlightsFlashing, 발췌) · FREI=0, SHIFTLIGHTS_BLINKEN=1, SHIFTLIGHTS_NICHT_BLINKEN=2, SIGNAL_UNGUELTIG=3
+- `MDrive.dataDisplayGearbox.displayProgramGearbox` (DisplayProgramGearbox, 발췌) · DUNKELSCHALTUNG=0, S_MINUS_PROGRAMM=1, M_MINUS_PROGRAMM=2, L_MINUS_PROGRAMM=3, C_MINUS_PROGRAMM=4, B_PROGRAMM=5, SIGNAL_UNGUELTIG=7
+- `MDrive.dataDisplayGearbox.displayDriveLogicGearbox` (DisplayDriveLogicGearbox, 발췌) · DUNKELSCHALTUNG=0, _1=1, _2=2, _3=3, DUENENMODUS=10, SIGNAL_UNGUELTIG=15
+- `MDrive.operationModeButtons.operationModeButton1` (OperationModeButton, 발췌) · KEINE_AKTION=0, TASTER_BERUEHRT=1, TASTER_GEDRUECKT=2, TASTER_LANGDRUCK=3, SIGNAL_UNBEFUELLT=15
+- `MDrive.statusMDriveTwo.statusMDrive2StageGearbox` (MDriveStageGearbox, 발췌) · KEINE_AENDERUNG=0, STUFE_1=1, STUFE_2=2, STUFE_3=3, STUFE_4=4, STUFE_5=5, STUFE_6=6, SIGNAL_UNGUELTIG=15
+- `MDrive.statusMDriveTwo.statusMDrive2ModeGearbox` (MDriveModeGearbox, 발췌) · KEINE_AENDERUNG=0, AUTOMATIC=1, SEQUENTIELL=2, SIGNAL_UNGUELTIG=7
+
+#### FES와 개별 설정
+
+개별 모드 설정은 statusFESVehicleDynamicSwitchHMI의 `statusSetupStartUpModusDrivingExperience`, `displayAvailibilityModeDrivingExperience`와 구분한다. statusFESDriveDynamics의 `statusECOClusterGroupVerticalDynamicsDrivingExperience`, `statusECOClusterGroupHandlingDrivingExperience`가 ECO 개별 설정 비교 대상이다.
+
+Sport 엔진 그룹은 NORMAL__B=1, SPORT__S=2, RACE__SE=3이다. Handling 2는 DIREKT, VerticalDynamics 2는 STRAFF다. statusFESInterior에는 ECO 조명·공조·시트와 Sport 등받이 설정이 있다. efficientModeConfiguration은 조명·시야 설정이므로 변속 설정으로 쓰지 않는다.
+
+현재 모드는 actualValueModeDrivingExperience다. SPORT_DYNAMIC=1 / SPORT_EXPERT=2의 화면 명칭은 아래 앱 근거와 대조한다. SPORT_INDIVIDUAL=3, ECO_PRO_INDIVIDUAL=9와 저장된 개별 항목을 분리한다. statusFESDriveStrategy는 Sport 엔진과 변속 보조, ECO 타력주행·MSA를 다룬다. statusFESDriveDynamics는 수직 동역학과 핸들링의 Sport/ECO 설정 후보다. 전자는 엔진의 실제 순간 출력, 후자는 물리 댐퍼 위치를 보장하지 않는다. 독립 변속기 프로그램이나 EPS 실제값은 이 두 구조만으로 확정할 수 없다. statusFESDisplay와 statusFESInterior도 구분한다. 대응 fesDriveStrategy, fesDriveDynamics 등은 rw로 정의돼 있다. 차량의 저장 지속성·개별 장비 적용·쓰기 권한은 미검증이다.
+
+#### 변속과 M 설정
+
+현재 표시와 설정 후보를 다음 순서로 분리한다.
+
+- 현재 표시인 controlDisplayMSystems에서 `controlDisplayEPASMode`, `controlDisplayElectronicDamperControlMode`, `controlDisplayEngineMode`를 각각 읽는다.
+- statusMConfigurationMDrive의 `statusMConfigurationGRBMDrive`, `statusMConfigurationENGMDrive`, `statusMConfigurationEPSMDrive`, `statusMConfigurationVDCMDrive`는 설정 후보이다. operationMConfigurationMDrive는 rw다. 상태 수신만 우선한다.
+- statusMDriveTwo는 `statusMDrive2StageGearbox`, `statusMDrive2Engine`, `statusMDrive2ElectronicDamperControl`, `statusMDrive2EPAS`, `statusMDrive2ModeGearbox`를 포함한다. 현재 DL은 dataDisplayGearbox에서만 확인한다.
+- VehicleInformation.DataPowerTrain2CRC는 별도 필드다. DisplayDataServer.functionalLibraryData.currentGear와 DisplayDataServer2.functionalLibraryData.gear는 UInt16이며 G02 위치 계약은 확인되지 않았다. CDS.statusGearIndicator.displayGearShiftIndicatorDrive는 변속 권고 신호다.
+
+MDrive.controlDisplayMSystems에서 controlDisplayEngineMode, controlDisplayEPASMode, controlDisplayElectronicDamperControlMode는 동일한 ControlDisplayMode를 참조한다. KOMFORT=1, SPORT=2, SPORT_PLUS=3이다. FREI=0, DUNKELSCHALTUNG=4, SIGNAL_UNGUELTIG=7은 정상 모드에서 제외한다. G02의 개별 EPAS·댐퍼 수신은 미확인이다.
+
+실제 위치는 statusActualStageDrive이고 목표 위치 및 실제 단수와 분리한다. 보조 선택 신호 NP는 모호하며 전진 단수만으로 D를 만들지 않는다. qualifierStatusActualStageDrive의 UInt8 판정 기준은 미확인이다. DataPowerTrain2CRC와 Powertrain의 보안 표시 구조는 별개다. 기능 라이브러리의 단수 및 CDS의 변속 권고로 위치를 대체하지 않는다. 패들 조작은 순간 입력이다. D 게이트 일시 수동과 기어봉 지속 수동을 가르는 독립 근거가 필요하다.
+
+MDrive.operationModeButtons의 operationModeButton1/2와 MyCarButton의 동명 필드를 구별한다. 2는 누름, 3은 길게 누름이다. 버튼과 실제 M1/M2 활성화의 일치는 UNVERIFIED다. statusMDriveTwo 및 statusMDriveThree, statusMConfigurationMDrive, controlSetting1MDrive와 controlSetting2MDrive는 구성·프리셋 후보이다. 프리셋 변속 단계와 현재 DL은 분리한다. 저장·복원은 별도 검증한다. 일반 G02는 FES와 VehicleInformation을 우선 조회하며, M 서비스 제공 여부는 별도로 기록한다.
+
+#### 배기와 사운드
+
+MDrive.statusMDriveThree.statusMDrive3Sound의 LEISE_AUS=1, LEISE_AN=2는 음향 관련 후보이며 플랩 위치는 UNKNOWN이다.
+
+Exhaust, Auspuff, Abgas, Muffler, Silencer 및 Flap 관련 서비스·필드·메서드·타입·멤버 이름에서 배기 밸브 실제 각도나 OEM/OPEN을 확정할 계약은 찾지 못했다. statusFESDriveStrategy.statusAdjustEngineSoundVehicle은 사운드 설정이다. MOTORSOUND_FES_ABHAENGIG=0, MOTORSOUND_SPORTLICH=1, SILENT=5, MAXIMAL=10을 개폐로 변환하지 않는다. EngineSoundConfiguration의 조작도 물리 위치 피드백으로 쓰지 않는다. **UNVERIFIED**.
+
+#### HUD, Cluster와 안내
+
+CDS의 actualValueRPMEngineCrankshaft는 UInt16이다. 물리 배율은 기존 Redline 디코더와 raw를 대조한다. MDrive.controlShiftligts는 원문 철자 그대로 검색한다. 세그먼트 0~8과 점멸을 구별하고 RPM으로 상태를 대신 만들지 않는다. HUD의 statusHUDSelection은 높이·회전·밝기·Sport 표시 등 설정이다. 주행 경고 가림 및 합성 레이어 사용권은 별도 확인한다. Guidance.guidanceState는 INACTIVE=0, CALCULATING_ROUTE=1, ACTIVE=2다. 스마트폰 projectedGuidanceActive도 독립 수신한다. 하나라도 미확인이면 차량 안내를 우선한다.
+
+#### CarPlay 전 범위
+
+실제 확인 순서는 de.bmw.infotainment.a4a.carplay.CarPlayManager의 CarPlayManagerInst1(128)에서 projectedGuidanceActive의 구독과 초기 조회, 이후 projectedGuidanceMetadataAvailable, projectedSpeechActive, projectedTelephonyActive의 독립 비교다. projectedGuidanceActive는 Baidu와 Android Auto에도 있으므로 서비스 이름을 생략하지 않는다. 메타데이터 제공 가능 플래그만으로 실제 안내 내용을 얻었다고 판정하지 않는다.
+
+위 네 서비스에서 CarPlay 이름으로 확인한 필드 6개, 메서드 13개, 이벤트 3개를 모두 표기했다. 서비스 선언은 화면 제어 권한이나 오디오 접근 권한을 보장하지 않는다.
+
+- CarPlayManager의 화면 소유권 ScreenOwner는 PROJECTED=0, NATIVE=1이다. 화면 점유와 안내·메타데이터·음성·통화 여부는 독립적이다. onScreenChange는 변경 이벤트다. 화면 소유권의 초기 상태를 projectedGuidanceActive로 대체하지 않는다. NativeScreenType의 MAIN=0과 알림 유형, 요청 오류 NO_ERROR=0 / INVALID_ARGUMENT=1을 구분한다.
+- am.carplay.CarPlay는 오디오 감쇠, 스트림 및 자원 전환을 기술한다. CarPlayStreamData는 audioFormat, audioLatencyMs, audioLoopback, audioType, input, type을 포함한다. SID_MAIN_AUDIO=100, SID_ALT_AUDIO=101, SID_MAIN_HIGH_AUDIO=102, SID_SCREEN=110. CarPlayAudioFormats는 24/48 계열 16비트 mono/stereo 네 가지다.
+- 앱 상태 ID는 AS_SPEECH=1, AS_PHONE_CALL=2, AS_TURN_BY_TURN=3이다. CarPlaySpeechMode는 SM_NONE=-1, SM_SPEAKING=1, SM_RECOGNISING=2다. 자원 ID는 RS_MAIN_DISPLAY=1, RS_MAIN_AUDIO=2다. TAKE/UNTAKE/BORROW/UNBORROW 순으로 1~4, 우선순위는 미설정 0, 선택적 100, 사용자 시작 500이다. changeModes 이벤트의 요청과 modesChanged의 상태를 구별한다.
+- CarPlayProperties는 Utf8D→Utf8D 맵이다. 키 목록과 값의 의미는 실차 미확인이다. 활성화 진단 서비스는 일반 상태 구독과 분리한다. 화면 전환, 세션, 스트림, 활성화 호출은 수행하지 않았다. CarPlay 정의만으로 순정 지도 좌표나 전체 경로 데이터 제공을 단정하지 않는다.
+
+### 검증 장부
+
+| 상태 | 근거와 적용 범위 |
+|---|---|
+| CATALOG_CONFIRMED | 이 절의 원본 해시, 서비스·접근 플래그와 타입. 설치 SDK 및 앱 허용 범위를 별도 대조한다. |
+| REFERENCE_CONFIRMED | [Redline 선언](../apps/redline/app.json)과 [Drive Mode 선언](../apps/taro_drive_mode/app.json)의 FES·VI·CarPlay, [기어 디코더](../kit/runtime/car.js), 아래 Sakura 사례. 모의 주입은 실차 근거에서 제외한다. |
+| VEHICLE_CONFIRMED | [G02 사용자의 수신 기록](../apps/taro_drive_mode/DETAIL.md) 범위에서 MDrive DL _1/_2/_3 수신을 확인했다. 자동과 수동 양쪽에서 관측했다. |
+| UNVERIFIED | 동일 G02에서 PT 첫 표본, 패들 지속 여부, 개별 설정과 프리셋, 배기 플랩, 시프트 라이트, CarPlay별 최초 통지·실제 지원 및 모든 쓰기 동작. |
+
+기존 분류의 catalog_verified와 upstream_referenced는 각각 CATALOG_CONFIRMED와 REFERENCE_CONFIRMED로 기록한다. fixture_verified는 로컬 시험 근거다. car_observed 및 car_validated는 직접 확인한 범위를 명시한 경우만 VEHICLE_CONFIRMED로 올린다.
+
+신규 관측은 일시, 차량·HU 버전, 원본 해시, instance, 앱 버전, 조회 또는 알림, 비식별 raw와 당시 조작, 결과 및 미확인 범위를 추가한다. 제어는 권한·지원·별도 승인 확인 전까지 구현하지 않는다. 아래 초기 목록의 후보와 과거 백업 분석은 이 카탈로그 및 실차 관측과 구별한다.
+
 ## SOME/IP 인터페이스와 데이터 계약
 
 ### 1. 데이터의 신뢰 순서
@@ -71,7 +363,7 @@
 |---|---|---|---|---|
 | BASE 선언과 BENCH 모의 입력 | `de.bmw.infotainment.drivingexcitement.FES` | `statusFESVehicleDynamicSwitchHMI` | `actualValueModeDrivingExperience` | BASE `'1'` / `rs` |
 
-Redline과 Live Data에서 동일한 신호 선언을 확인했다. BENCH는 같은 필드와 멤버를 모의 주입한다. 대상 G02 카탈로그와 원본 수신값을 대조하기 전까지 검증 단계는 **upstream_referenced**이다. 신호 사용 근거는 로컬 소스다. [권한 선언](../apps/live_data/app.json), [BENCH 원본 HUD 앱](../../apps/apps/idrive_hud_widgets/app.json)도 대조했다.
+Redline과 Live Data에서 동일한 신호 선언을 확인했다. BENCH는 같은 필드와 멤버를 모의 주입한다. 현행 G02 카탈로그 정의와 앱의 명칭을 대조했다. 화면 레이블과 실제 수신 범위는 상단 검증 장부를 따른다. 신호 사용 근거는 로컬 소스다. [권한 선언](../apps/live_data/app.json), [BENCH 원본 HUD 앱](../../apps/apps/idrive_hud_widgets/app.json)도 대조했다.
 
 - BASE `7790b96` [Redline 권한](../apps/redline/app.json#L27), [수신부](../apps/redline/main.js#L201), [Car](../kit/runtime/car.js#L243), [Live Data](../apps/live_data/signals.js#L142). [빌더](../kit/tools/build.py#L379)는 기본 인스턴스 문자열 1을 지정하며 r은 getter, s는 notifier다. [watch](../kit/runtime/signals.js#L75)는 가용 시 getter가 있으면 조회하고 알림도 같은 핸들러로 전달한다. 이 필드의 쓰기 요청은 없다. [카탈로그 대조](../kit/tools/build.py#L476)에서 지원하지 않는 플래그가 제거될 수 있으므로 생성 manifest도 확인한다.
 - BENCH `bfecc14`의 [입력 버튼](../../apps/bench/page.html)과 [주입부](../../apps/bench/run-app.js#L89)는 4 Comfort, 1 Sport, 2 Sport+, 7 Eco Pro를 숫자로 매초 주입한다. 미전송 선택은 주입 중단이다. Live Data의 문자열 fixture와 함께 콜백 객체 형태를 재현하는 근거다. 예시 `{"actualValueModeDrivingExperience":"SPORT_DYNAMIC"}`은 모의 입력이다. 숫자 예시는 `{"actualValueModeDrivingExperience":4}`이다. 이 예시는 코드가 접근하는 멤버만 보여 준다.
@@ -119,7 +411,7 @@ Redline과 Live Data에서 동일한 신호 선언을 확인했다. BENCH는 같
 
 - Live Data는 문자열 SPORT_DYNAMIC, SPORT_EXPERT, ECO_PRO_EFFICIENT도 직접 매핑한다. 0, 61, 62, 63은 해당 앱에서 null 처리한다. G02의 무효 코드 확정은 보류한다.
 - [Redline driveModeOf](../apps/redline/hud.js#L499)는 1~3·15·16·23·28을 sport, 4~6·10을 comfort, 7~9를 eco, 17~22를 hybrid로 묶는다. 문자열은 대문자 변환 후 SPORT/BOOST, HYBRID/ELECTRIC/BATTERY, ADAPTIV, ECO, COMFORT/TRAFFIC 순으로 검색한다. HUD 레이아웃 선택용 분류라서 세부 모드 표시에는 원시 구분을 보존한다.
-- G02 서비스 ID, 버전, 실제 인스턴스, getter ID, notifier ID, 이벤트 그룹, wire type, 전체 응답 구조, 유효·무효 enum, 갱신 주기, 원본 샘플은 UNKNOWN이다. 로컬 OAP tar의 인터페이스 파일 목록에서 FES 정의를 찾지 못했다. G02에서 기존 모드에 따른 HUD와 MAP 아이콘 출력은 사용자가 확인했다. 초기 조회 응답 및 전체 원본 enum 검증은 남아 있다. 대상 카탈로그 검증은 BLOCKED다.
+- CATALOG_CONFIRMED · FES serviceId 46349, v1.3, instance 이름 1 → 1, Getter 37, Notifier 32805, 그룹 1, reliable=false. Wrapper 내부 ActualValueModeDrivingExperience2의 enumWidth는 1이다. VEHICLE_CONFIRMED · 사용자 보고 범위에서 G02 주행 모드 변경과 HUD·MAP 표시가 일치했다. UNVERIFIED · 모든 enum의 raw, 첫 응답 시각과 갱신 주기.
 - 최초 미수신·미등록 enum은 `unknown`, 연결 소실은 `disconnected`로 관리한다. 변경 알림만 있는 경우 동일 모드 유지 시간을 장애로 판정하지 않는다. 실제 만료 기준은 미정이다.
 
 <a id="sakura-drive-mode"></a>
@@ -267,5 +559,5 @@ Independent CID emu OR Cluster/HUD bench fixture
 
 ### Gear Program / Selector 검증 범위
 
-- OAP 12204의 앱별 VehicleInformation 정의에서 DataPowerTrain2.statusGearSelectionDrive는 P/R/N/NP와 단수다. 차량 전체 카탈로그와 권한 범위는 미확인이다. 기어 표시 프로그램과 물리적 게이트를 구분한다.
+- OAP 12204의 앱별 VehicleInformation 정의에서 DataPowerTrain2.statusGearSelectionDrive는 P/R/N/NP와 단수다. 현재 전체 카탈로그에서도 필드를 확인했다. 앱별 권한은 별도 검증한다. 기어 표시 프로그램과 물리적 게이트를 구분한다.
 - 외부 로컬 참고 checkout idrive7-apps 3ae40fb, apps/car_vitals/main.js의 modeOf와 kit/runtime/car.js의 stage·gear 해석을 읽기 전용으로 비교했다. program.js의 2초 S/M 완화는 패들 판정 근거로 쓰지 않는다. 참조 차량의 44쌍에는 패들 구간이 없다. [검증 근거](../report/2026-12-27_21-56-47/README.md) · [판정 및 GearTrace](../apps/taro_drive_mode/DETAIL.md#gear-source). 대상 HU 레버 enum은 UNKNOWN, 모의 입력은 fixture_verified다.

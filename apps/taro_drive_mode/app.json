@@ -2,16 +2,35 @@
   "id": "taro_drive_mode",
   "title": "Drive Mode",
   "vendor": "taro",
-  "version": "0.1.23",
+  "version": "0.1.36",
   "loggingId": "TD01",
-  "description": "Read-only driving mode on the head-up display and instrument cluster.",
+  "description": "Driving mode overlays and an optional, vehicle-gated exhaust flap request.",
   "autostart": true,
   "mguHmi": [
     "ID7"
   ],
   "signals": {
+    "de.bmw.infotainment.vehicle.CDS": {
+      "statusEngineSpeed2": "rs",
+      "_optional": "Read-only engine RPM shared by MAP and HUD"
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s",
+      "_optional": "Read-only ignition and shutdown edges for overlay startup"
+    },
     "de.bmw.infotainment.drivingexcitement.FES": {
       "statusFESVehicleDynamicSwitchHMI": "rs"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_optional": "Exhaust Flap only, subject to vehicle approval",
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
     },
     "de.bmw.powertrain.Powertrain": {
       "dataDisplayGearboxSecure": "s",
@@ -109,10 +128,157 @@
       "default": false
     },
     {
+      "key": "exhaustFlap",
+      "label": "Exhaust Flap",
+      "type": "bool",
+      "hidden": true,
+      "default": false
+    },
+    {
       "key": "clusterDetail",
       "type": "bool",
       "label": "MAP Detail Widget",
       "default": false
+    },
+    {
+      "key": "clusterShiftEnabled",
+      "group": "Shift Light",
+      "label": "MAP Shift Light",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "clusterShiftPreview",
+      "group": "Shift Light",
+      "label": "MAP Shift Light Position Preview",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "clusterShiftAuto",
+      "group": "Shift Light",
+      "label": "Auto Mode Enabled",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "clusterShiftManual",
+      "group": "Shift Light",
+      "label": "Manual Mode Enabled",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "clusterShiftP",
+      "group": "Shift Light",
+      "label": "P Mode Enabled",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "clusterShiftStart",
+      "group": "Shift Light",
+      "label": "Start RPM",
+      "type": "number",
+      "default": 2500,
+      "steps": [1500, 2000, 2500, 3000, 3500, 4000, 4500]
+    },
+    {
+      "key": "clusterShiftRed",
+      "group": "Shift Light",
+      "label": "Red RPM",
+      "type": "number",
+      "default": 5000,
+      "steps": [4000, 4500, 4800, 5000, 5200, 5500, 6000, 6500, 7000]
+    },
+    {
+      "key": "clusterShiftFlash",
+      "group": "Shift Light",
+      "label": "Flash RPM",
+      "type": "number",
+      "default": 5200,
+      "steps": [4500, 5000, 5200, 5500, 5800, 6000, 6500, 7000, 7500]
+    },
+    {
+      "key": "clusterShiftInterval",
+      "group": "Shift Light",
+      "label": "Flash Interval",
+      "type": "number",
+      "default": 100,
+      "steps": [100, 150, 200, 250, 300, 400, 500],
+      "unit": "ms"
+    },
+    {
+      "key": "clusterShiftX",
+      "group": "Shift Light",
+      "label": "Shift Light Position X",
+      "type": "number",
+      "default": 544,
+      "steps": [504, 524, 534, 539, 544, 549, 554, 564, 584]
+    },
+    {
+      "key": "clusterShiftY",
+      "group": "Shift Light",
+      "label": "Shift Light Position Y",
+      "type": "number",
+      "default": 128,
+      "steps": [108, 118, 123, 126, 128, 130, 133, 138, 148]
+    },
+    {
+      "key": "clusterShiftScale",
+      "group": "Shift Light",
+      "label": "Shift Light Scale",
+      "type": "number",
+      "default": 65,
+      "steps": [40, 50, 55, 60, 65, 70, 75, 80, 90, 100],
+      "unit": "%"
+    },
+    {
+      "key": "clusterBackgroundEnabled",
+      "group": "Background",
+      "label": "Background Enabled",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "clusterBackgroundX",
+      "group": "Background",
+      "label": "Background Position X",
+      "type": "number",
+      "steps": [-200, -190, -180, -170, -160, -150, -140, -130, -120, -110, -100, -90, -80, -70, -60, -50, -40, -30, -20, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200],
+      "default": 60
+    },
+    {
+      "key": "clusterBackgroundY",
+      "group": "Background",
+      "label": "Background Position Y",
+      "type": "number",
+      "steps": [-100, -95, -90, -85, -80, -75, -70, -65, -60, -55, -50, -45, -40, -35, -30, -25, -20, -15, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100],
+      "default": 10
+    },
+    {
+      "key": "clusterBackgroundWidth",
+      "group": "Background",
+      "label": "Background Width",
+      "type": "number",
+      "steps": [544, 578, 612, 646, 680, 714, 748, 782, 816, 850, 884, 918, 952, 986, 1020, 1054, 1068, 1069, 1070, 1071, 1072, 1073, 1074, 1075, 1076, 1077, 1078, 1079, 1080, 1081, 1082, 1083, 1084, 1085, 1086, 1087, 1088, 1122, 1156, 1190, 1224, 1258, 1292, 1326, 1360, 1394, 1428, 1462, 1496, 1530, 1564, 1598, 1632],
+      "default": 1020
+    },
+    {
+      "key": "clusterBackgroundHeight",
+      "group": "Background",
+      "label": "Background Height",
+      "type": "number",
+      "steps": [240, 255, 270, 285, 300, 315, 330, 345, 360, 375, 390, 405, 420, 435, 450, 460, 461, 462, 463, 464, 465, 466, 467, 468, 469, 470, 471, 472, 473, 474, 475, 476, 477, 478, 479, 480, 495, 510, 525, 540, 555, 570, 585, 600, 615, 630, 645, 660, 675, 690, 705, 720],
+      "default": 460
+    },
+    {
+      "key": "clusterBackgroundOpacity",
+      "group": "Background",
+      "label": "Background Opacity",
+      "type": "number",
+      "steps": [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100],
+      "default": 35
     },
     {
       "key": "clusterAuto",
@@ -463,6 +629,68 @@
       "type": "number",
       "stepRange": [-50, 50],
       "default": 0
+    },
+    {
+      "key": "clusterExhaustX",
+      "group": "Exhaust Icon",
+      "label": "Exhaust Icon Position X",
+      "type": "number",
+      "stepRange": [600, 769],
+      "default": 690
+    },
+    {
+      "key": "clusterExhaustY",
+      "group": "Exhaust Icon",
+      "label": "Exhaust Icon Position Y",
+      "type": "number",
+      "stepRange": [360, 442],
+      "default": 395
+    },
+    {
+      "key": "clusterExhaustWidth",
+      "group": "Exhaust Icon",
+      "label": "Exhaust Icon Width",
+      "type": "number",
+      "stepRange": [21, 84],
+      "default": 84
+    },
+    {
+      "key": "hudShiftEnabled",
+      "group": "Shift Light",
+      "label": "HUD Shift Light",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "hudShiftPreview",
+      "group": "Shift Light",
+      "label": "HUD Shift Light Position Preview",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "hudShiftX",
+      "group": "Shift Light",
+      "label": "HUD Shift Light Position X",
+      "type": "number",
+      "default": 370,
+      "steps": [81, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 201, 210, 220, 230, 240, 250, 255, 260, 270, 275, 280, 285, 290, 300, 315, 320, 345, 350, 359, 360, 370, 380, 390, 400, 410, 420, 430, 440, 450, 460, 470, 480]
+    },
+    {
+      "key": "hudShiftY",
+      "group": "Shift Light",
+      "label": "HUD Shift Light Position Y",
+      "type": "number",
+      "default": 7,
+      "steps": [7, 10, 18, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 111, 112, 113, 114, 115, 118, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 240, 250, 260, 263]
+    },
+    {
+      "key": "hudShiftScale",
+      "group": "Shift Light",
+      "label": "HUD Shift Light Scale (%)",
+      "type": "number",
+      "default": 100,
+      "steps": [40, 50, 55, 60, 65, 70, 75, 80, 90, 100]
     },
     {
       "key": "hudX",

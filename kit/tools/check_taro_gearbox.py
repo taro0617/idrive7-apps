@@ -48,7 +48,7 @@ def check_optional():
     import tempfile
     with tempfile.TemporaryDirectory() as work:
         file = Path(work) / 'catalog.json'
-        fes = next(iter(SPEC['signals']))
+        fes = next(name for name in SPEC['signals'] if name.endswith('.FES'))
         field = next(iter(SPEC['signals'][fes]))
         md, ctrl = FIELDS[MD]
         db = {'interfaces': {

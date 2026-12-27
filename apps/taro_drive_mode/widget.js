@@ -3,7 +3,8 @@
 const { coordinate, layout } = require('./layout');
 const { ClusterRender } = require('./cluster_render_client');
 
-// Each output owns its socket and its own refs. An idle or invalid widget owns neither.
+// A configured output may finish the hello before any signal arrives.
+// No visible layer is claimed until both the target and content are ready.
 class Widget {
     constructor(target, log, settings) {
         this.target = target;
@@ -24,18 +25,46 @@ class Widget {
     // use the same pixels, and a settings change may only move the quad.
     update(state) {
         const value = state && state.quality === 'valid' ? this.visual(state.name) : null;
-        if (value === this.value) return;
+        this.setVisual(value);
+    }
+
+    setVisual(value) {
+        if (value === this.value) {
+            if (!value && this.client) this.close();
+            return;
+        }
         this.value = value;
         if (!value) {
             this.close();
             return;
         }
-        if (this.client) {
-            if (this.client.ready) this.draw();
-            return;
-        }
+        if (!this.client) this.prepare();
+        else if (this.client.ready && !this.blocked) this.present();
+    }
+
+    present() {
+        if (!this.value || !this.client || !this.client.ready || this.blocked) return;
+        const first = !this.hasImage();
+        this.draw();
+        if (first && this.hasImage()) this.trace('first frame queued');
+    }
+
+    hasImage() { return !!this.ref; }
+
+    trace(message) {
+        if (this.log && this.log.info) this.log.info('[DriveInit] ' + Date.now() + ' ' + this.target + ' ' + message);
+    }
+
+    prepare() {
+        if (this.client) return;
+        this.blocked = false;
+        this.trace('connect');
         const cr = this.client = new ClusterRender('taro_drive_mode', process.env.HUD_CLUSTER_SOCKET);
-        cr.on('ready', () => this.draw());
+        cr.on('ready', () => {
+            this.blocked = false;
+            this.trace('ready ' + (this.value ? 'state cached' : 'awaiting data'));
+            if (!this.hasImage()) this.present();
+        });
         cr.on('layer', (ref, status) => {
             if (!this.owns(ref)) return;
             if (this.target !== 'hud') this.log.info(this.target + ' overlay: ' + status);
@@ -45,10 +74,21 @@ class Widget {
             if (name !== this.target) return;
             // The target event describes our surface, not the visibility of the car's BC widget.
             if (name !== 'hud') this.log.info(name + ' target: ' + status + ' ' + (reason || ''));
-            if (disabled || status === 'unavailable') this.drop();
+            if (disabled || status === 'unavailable' || status === 'parked' || status === 'waiting') {
+                this.blocked = true;
+                if (this.pauseLight) this.pauseLight();
+                // Parked and waiting refs must be retained to receive the release.
+                if (disabled || status === 'unavailable') this.drop();
+            } else if (this.blocked) {
+                this.blocked = false;
+                this.present();
+            }
         });
         // Forget replay data before the next hello, which can advertise different sizes.
-        cr.on('disconnected', () => this.drop());
+        cr.on('disconnected', () => {
+            this.trace('disconnected');
+            this.drop();
+        });
         cr.on('refused', (op, ref, reason) => {
             this.log.warn(this.target + ': ' + op + ' refused: ' + reason);
             if (this.owns(ref)) this.drop();

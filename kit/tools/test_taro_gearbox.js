@@ -177,6 +177,19 @@ async function test() {
         const expected = extras.reduce((all, s) => all.concat(s.fields), [secure, gear, ctrl]);
         assert.deepStrictEqual(bench.subscriptions.slice().sort(), expected.sort());
         await shot('waiting');
+        await hit('FlapTest');
+        await shot('flap-no-park');
+        await hit('FlapFull');
+        await hit('FlapRead');
+        bench.inject({ VI: { statusGearboxDrive: { statusActualStageDrive: 'P' } } });
+        await shot('flap-park');
+        await hit('FlapFull');
+        await shot('flap-preview');
+        await hit('FlapHalf');
+        await hit('FlapHide');
+        await hit('FlapRead');
+        await shot('flap-read');
+        await hit('FlapExit');
         bench.inject({
             VI: { statusGearboxDrive: { statusActualStageDrive: 'D', statusActualGearDrive: 'G4' } },
             MD: { [gear]: mdrive('M_MINUS_PROGRAMM', '_2') },

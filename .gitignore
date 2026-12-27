@@ -49,3 +49,16 @@ egs-snapshot*.json
 
 .idea
 /report
+
+# Local MGU research only, even if copied into a subdirectory
+local-ref/
+someip-interfaces*.json
+someip-index*.json
+*.mgu.bin
+*.srec
+*.s19
+*.hex
+*.firmware
+/oem-assets/
+/firmware/
+**/oem-images/

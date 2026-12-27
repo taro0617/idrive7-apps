@@ -67,12 +67,32 @@ def compile_sprites(app, store=False):
             for i in range(1, 4):
                 save('dl' + str(i), *read(root / ('gear_drive_logic_%d.png' % i)))
             save('bar', *read(root / 'bar.png'))
+            save('exhaust', *read(root / 'exhaust.png'))
+            background = read(root / 'cluster_background.png')
+            if background[:2] != (1088, 480):
+                raise ValueError('Expected a 1088x480 MAP background')
+            save('background', *background)
+            for stage in list(range(9)) + ['red']:
+                key = 'shift_light_' + str(stage)
+                sprite = read(root.parent / 'shift_light' / (key + '.png'))
+                if sprite[:2] != (454, 56):
+                    raise ValueError('Expected 454x56: ' + key)
+                save(key, *sprite)
+                hud = 'shift_light_hud_' + str(stage)
+                strip = read(root.parent.parent / 'hud' / 'shift_light' / (hud + '.png'))
+                if strip[:2] != (402, 35):
+                    raise ValueError('Expected 402x35: ' + hud)
+                save(hud, *strip)
 
             modes = root.parent / 'drive_mode'
             for key in mode_names():
                 save('mode_' + key, *read(modes / (key + '.png')))
 
-        expected = set('PRND0123456789-') | {'bar'} | {'auto%d' % i for i in range(1, 9)} | {'dl1', 'dl2', 'dl3'}
+        expected = set('PRND0123456789-') | {'bar', 'exhaust'} | {'auto%d' % i for i in range(1, 9)} | {'dl1', 'dl2', 'dl3'}
+        if not store:
+            expected.add('background')
+            expected.update('shift_light_hud_' + str(i) for i in list(range(9)) + ['red'])
+            expected.update('shift_light_' + str(i) for i in list(range(9)) + ['red'])
         expected.update('mode_' + key for key in mode_names())
         if set(sizes) != expected:
             raise ValueError('Missing or extra MAP sprites')

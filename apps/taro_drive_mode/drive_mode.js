@@ -11,8 +11,6 @@ const normal = {
     engineSpacing: 117, steeringSpacing: 123, barGap: 13, // Former 17px interval, measured relative to the bar, not the legacy panel icon.
     iconGap: 16,
 };
-const compactIconHeight = 46;
-const compactLabelHeight = 18; // Shared horizontal ink height at alpha >= 128.
 
 function addModes(next, images, settings, engine, compact) {
     if (!engine) return;
@@ -28,19 +26,6 @@ function addModes(next, images, settings, engine, compact) {
             const key = 'mode_' + asset;
             next.set(prefix + slot + ':' + key, { asset: key, x, y, w, h, opacity });
         }
-        function icon(name, height) {
-            const src = images['mode_' + name];
-            const w = Math.round(src.iw * height / src.ih);
-            const ink = src.ink;
-            return {
-                w, h: height,
-                mid: Math.round((ink.left + ink.right) * w / (2 * src.iw)),
-                right: Math.round(ink.right * w / src.iw),
-                bottom: Math.round(ink.bottom * height / src.ih),
-                centerY: Math.round((ink.top + ink.bottom) * height / (2 * src.ih)),
-            };
-        }
-
         const label = mode + (compact ? '_horizontal' : '');
         const text = images['mode_' + label];
         const ink = text.ink;
@@ -62,7 +47,9 @@ function addModes(next, images, settings, engine, compact) {
 
         const x = layout.map.x + delta(part, 'X');
         const y = layout.map.y + delta(part, 'Y');
-        const pic = icon('engine', compactIconHeight);
+        const pic = images.mode_engine;
+        const iconCenterY = Math.round((pic.ink.top + pic.ink.bottom) / 2);
+        const labelHeight = ink.bottom - ink.top;
         const source = images.mode_block;
         const width = setting('BlockWidth', source.iw);
         const scale = width / source.iw;
@@ -70,14 +57,14 @@ function addModes(next, images, settings, engine, compact) {
         // A pitch of 80 leaves one alpha=1 fringe pixel in common. Use
         // 81 at native width to separate even that pixel on these sources.
         const pitch = source.iw - setting('BlockOverlap', 5);
-        const first = x + pic.right + 2 + delta('CompactBlock', 'X');
-        const start = x + pic.right + 8 + setting('CompactTextX', 2);
+        const first = x + pic.ink.right + 2 + delta('CompactBlock', 'X');
+        const start = x + pic.ink.right + 8 + setting('CompactTextX', 2);
         const labelTop = y + 10 + setting('CompactTextY', -4);
-        const blockTop = y + 10 + compactLabelHeight + 3 + delta('CompactBlock', 'Y');
+        const blockTop = y + 10 + labelHeight + 3 + delta('CompactBlock', 'Y');
         const topEdge = Math.min(labelTop, blockTop + Math.round(source.ink.top * scale));
-        const lowerEdge = Math.max(labelTop + compactLabelHeight, blockTop + Math.round(source.ink.bottom * scale));
+        const lowerEdge = Math.max(labelTop + labelHeight, blockTop + Math.round(source.ink.bottom * scale));
         const center = Math.floor((topEdge + lowerEdge - 1) / 2);
-        place('icon', 'engine', x, center - pic.centerY, pic.w, pic.h, 1);
+        place('icon', 'engine', x, center - iconCenterY, pic.iw, pic.ih, 1);
         place('label', label, start - ink.left, labelTop - ink.top, text.iw, text.ih, 1);
         const style = modes[mode];
         for (let i = 0; i < 3; i++) {

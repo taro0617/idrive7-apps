@@ -58,7 +58,7 @@ function enums() {
         assert.deepStrictEqual(Object.keys(spec).filter((k) => !k.startsWith('_')), def.fields);
         assert.deepStrictEqual(def.fields.map((k) => spec[k]), def.id === 'PT' ? ['s'] : ['s', 'rs']);
     }
-    console.log('enum, raw, malformed, read-only manifest OK');
+    console.log('enum, raw, malformed, read-only FES and gearbox bindings OK');
 }
 
 const connections = new Set();
@@ -114,13 +114,13 @@ const server = net.createServer((sock) => {
                 assert(m.w * m.h < 15000);
                 creates.push(m);
                 if (m.target === 'map') {
-                    assert(m.x >= 309 && m.x + m.w <= 623 && m.y >= 405 && m.y + m.h <= 460);
+                    assert(m.x >= 309 && m.x + m.w <= 631 && m.y >= 403 && m.y + m.h <= 460);
                 } else {
                     assert.deepStrictEqual([m.w, m.iw, m.ih], [128, 1, 1]);
                     assert(m.x >= 150 && m.x <= 200 && m.y >= 300 && m.y <= 350 && m.h >= 2 && m.h <= 5);
                 }
                 const klass = m.target === 'hud' ? 'ambient' : 'overlay';
-                assert.deepStrictEqual([m.class, m.z, m.opacity], [klass, -1000, m.iw === 86 && m.opacity === 0.5 ? 0.5 : 1]);
+                assert.deepStrictEqual([m.class, m.z, m.opacity], [klass, m.target === 'map' ? -999 : -1000, m.iw === 86 && m.opacity === 0.5 ? 0.5 : 1]);
                 assert.strictEqual(m.exclusive, 0);
                 assert.strictEqual(m.contend, 0);
                 assert(!('own' in m) && !m.preload && !m.prewarm && !m.canvas);
@@ -338,7 +338,7 @@ async function run() {
         if (!hu.ui.isVisible('MAIN')) await hu.ui.open('MAIN');
         for (let n = 0; n < 40 && !(hu.display.pageTargets || []).length; n++) await delay(25);
         const targets = hu.display.pageTargets;
-        assert.deepStrictEqual(targets.map((t) => t.key), ['hud', 'hudSettings', 'cluster', 'clusterSettings', 'check']);
+        assert.deepStrictEqual(targets.map((t) => t.key), ['hud', 'hudSettings', 'cluster', 'clusterSettings', 'exhaustFlap', 'check']);
         const key = id.toLowerCase();
         const before = hu.settings.get(key);
         await targets.find((t) => t.key === key).run();
@@ -376,6 +376,46 @@ async function run() {
         hu.ui.comp('RESET_' + group).emit('action', {});
         await delay(100);
     }
+    await capture('exhaust-off');
+    const toggle = () => hu.display.pageTargets.find((t) => t.key === 'exhaustFlap').run();
+    await toggle();
+    await delay(75);
+    assert.strictEqual(hu.settings.get('exhaustFlap'), false);
+    assert.strictEqual(watches.length, 0);
+    await capture('exhaust-unverified');
+    // Separate HU fixture for the positive CID states. No native code.
+    const modulePath = path.join(js, 'menu');
+    const menu = require(modulePath);
+    let session;
+    require.cache[require.resolve(modulePath)].exports = (ctx, drive) => {
+        session = drive;
+        menu(ctx, drive);
+    };
+    const preview = start(path.join(tmp, 'exhaust-preview'));
+    await delay(100);
+    require.cache[require.resolve(modulePath)].exports = menu;
+    const savedHU = hu;
+    hu = preview;
+    session.exhaust.link = {
+        async compatible() { return true; },
+        async open() { return true; },
+        async oem() { return true; },
+    };
+    // Simulate only the controller's response path in this off-car HU.
+    session.toggleExhaust = () => session.exhaust.request(!session.exhaust.requested);
+    await toggle();
+    await delay(60);
+    assert.strictEqual(session.exhaust.confirmed, 'OPEN');
+    assert.strictEqual(hu.settings.get('exhaustFlap'), true);
+    await capture('exhaust-open-mock');
+    await toggle();
+    await delay(60);
+    assert.strictEqual(session.exhaust.confirmed, 'OEM');
+    assert.strictEqual(hu.settings.get('exhaustFlap'), false);
+    await capture('exhaust-oem-mock');
+    hu.ctx.app.emit('shutdown');
+    await hu.ui.close('MAIN');
+    hu = savedHU;
     await press('HUD');
     const sub = watches[0];
     const emit = (v) => sub.send({ [member]: v });
@@ -401,7 +441,7 @@ async function run() {
     select('hudThickness', 5);
     await delay(90);
     const first = layers.get('map');
-    assert.deepStrictEqual([creates[0].x, creates[0].y], [309, 409]);
+    assert.deepStrictEqual([creates[0].x, creates[0].y], [309, 403]);
     assert.strictEqual(panelFrames[0].length, 62 * 57 * 4);
     for (const v of [4, 'COMFORT', 5, 6, 'COMFORT_INDIVIDUAL', 19]) emit(v);
     await delay(120);
@@ -482,7 +522,7 @@ async function run() {
     await delay(100);
     assert.strictEqual(panelFrames.length, n + 5);
     assert(panelFrames.slice(-5).some((f) => f.length === 220 * 36 * 4));
-    assert.deepStrictEqual([creates[creates.length - 5].x, creates[creates.length - 5].y], [309, 409]);
+    assert.deepStrictEqual([creates[creates.length - 5].x, creates[creates.length - 5].y], [309, 403]);
     // Toggle the native setting with both outputs active and the same drive mode.
     const originalHud = layers.get('hud');
     const tile = panelFrames[panelFrames.length - 1];
@@ -522,7 +562,7 @@ async function run() {
     await expect('hud');
     toggleMap();
     await expect('hud,map');
-    assert.deepStrictEqual([creates[creates.length - 5].x, creates[creates.length - 5].y], [309, 409]);
+    assert.deepStrictEqual([creates[creates.length - 5].x, creates[creates.length - 5].y], [309, 403]);
     assert.strictEqual(layers.get('hud'), originalHud);
     assert.strictEqual(watches.length, 1);
     select('clusterX', 750);
@@ -601,6 +641,45 @@ async function run() {
         }
     }
     shot('cluster');
+    for (const target of ['hud', 'cluster']) {
+        await hu.display.pageTargets.find((t) => t.key === target + 'Settings').run();
+        sheet.focus = sheet.rows().findIndex((r) => r.label === 'Shift Light');
+        assert(sheet.focus >= 0, target);
+        sheet.choose();
+        const labels = sheet.rows().map((r) => r.label);
+        for (const label of ['Auto Mode Enabled', 'Manual Mode Enabled', 'P Mode Enabled',
+            'Start RPM', 'Red RPM', 'Flash RPM', 'Flash Interval']) {
+            assert.strictEqual(labels.filter((v) => v === label).length, 1, label);
+        }
+        const screen = target === 'hud' ? 'HUD' : 'MAP';
+        assert(labels.includes(screen + ' Shift Light'));
+        assert(labels.includes(screen + ' Shift Light Position Preview'));
+        assert(!labels.includes((screen === 'MAP' ? 'HUD' : 'MAP') + ' Shift Light Position Preview'));
+        sheet.focus = labels.indexOf('P Mode Enabled');
+        assert.strictEqual(hu.settings.get('clusterShiftP'), false);
+        sheet.choose();
+        assert.strictEqual(hu.settings.get('clusterShiftP'), true);
+        sheet.choose();
+        assert.strictEqual(hu.settings.get('clusterShiftP'), false);
+        sheet.focus = 0;
+        shot(target + '-light');
+    }
+    console.log('PASS MAP/HUD shared Shift Light menu, independent preview, P switch default off');
+    await hu.display.pageTargets.find((t) => t.key === 'clusterSettings').run();
+    sheet.focus = sheet.rows().findIndex((r) => r.label === 'Exhaust Icon');
+    assert(sheet.focus >= 0);
+    sheet.choose();
+    shot('exhaust');
+    for (const [key, val] of [['clusterExhaustX', 660], ['clusterExhaustY', 392], ['clusterExhaustWidth', 49]]) {
+        const row = sheet.rows().findIndex((r) => r.label === settings.item(key).label);
+        assert(row >= 0);
+        sheet.focus = row;
+        sheet.choose();
+        sheet.sub = settings.item(key).steps.indexOf(val);
+        sheet.choose();
+        assert.strictEqual(hu.settings.get(key), val);
+    }
+    await hu.display.pageTargets.find((t) => t.key === 'clusterSettings').run();
     sheet.focus = sheet.rows().findIndex((r) => r.label === 'Drive Mode Position');
     assert(sheet.focus >= 0);
     sheet.choose();

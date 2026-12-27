@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, '../..');
 const js = path.join(root, 'dist/taro_drive_mode/source/javascript');
 const { Panel } = require(path.join(js, 'panel'));
 const { decode, member } = require(path.join(js, 'mode'));
-const { step, gearInfo, leverGate, route, snapshot, setup, sources, definitions } = require(path.join(js, 'vehicle'));
+const { step, gearInfo, leverGate, confirmedPosition, route, snapshot, setup, sources, definitions } = require(path.join(js, 'vehicle'));
 const { Detail, blocks } = require(path.join(js, 'detail'));
 const { diagnostics, attach, program, logic, services } = require(path.join(js, 'gearbox'));
 const { layout } = require(path.join(js, 'layout'));
@@ -24,7 +24,7 @@ const out = process.env.DRIVE_MODE_FRAMES;
 
 function decoding() {
     const all = definitions();
-    eq(all.length, 7);
+    eq(all.length, 8);
     for (const svc of all) {
         const binding = app.signals[svc.iface];
         assert(binding, svc.iface);
@@ -42,6 +42,27 @@ function decoding() {
     for (const selected of ['P', 'R', 'N', 'NP']) {
         eq(gearInfo(vi('D', 'G4'), { statusGearSelectionDrive: selected }, programState(manual, '_3')).shift, '');
     }
+    // The catalog assigns D=4 to the actual stage, NP=4 to the selection.
+    const selected = (v) => ({ statusGearSelectionDrive: v });
+    for (const [n, key] of [[1, 'P'], [2, 'R'], [3, 'N'], [4, 'D']]) {
+        eq(confirmedPosition(vi(n, null), null), key);
+        eq(confirmedPosition(vi(key, null), null), key);
+    }
+    for (const [v, key] of [[1, 'N'], [2, 'R'], [3, 'P'], ['P', 'P'], ['R', 'R'], ['N', 'N']]) {
+        eq(confirmedPosition(null, selected(v)), key);
+    }
+    for (const x of [null, undefined, 0, 5, 6, 7, '1', '4', 'NP', 'G1', 'SIGNAL_UNBEFUELLT', ['D'], {}]) {
+        eq(confirmedPosition(vi(x, 'G1'), null), undefined);
+    }
+    for (const x of ['_1', '_7', 5, 12, 4, 'NP', 0, 15, 'D']) {
+        eq(confirmedPosition(null, selected(x)), undefined);
+        eq(gearInfo(null, selected(x), programState(blank, '_1')).mode, 'Unknown');
+    }
+    eq(confirmedPosition(vi('P', null), selected('R')), undefined);
+    eq(confirmedPosition(vi('D', 'G1'), selected('P')), undefined);
+    eq(confirmedPosition(vi('D', 'G1'), selected('_1')), 'D');
+    eq(confirmedPosition(vi('N', null), selected('NP')), 'N');
+    console.log('PASS explicit PRND only, no guessed position on missing, ambiguous or conflicting samples');
     const mockGate = { e: [{ n: 'testLever', t: 'Enum', e: { D: 40, MS: 41 } }] };
     eq(leverGate({ testLever: 40 }, mockGate), 'D');
     eq(leverGate({ testLever: 'MS' }, mockGate), 'MS');
@@ -80,7 +101,7 @@ function decoding() {
     eq(gearInfo(vi('D', 'G2'), null, programState(manual, invalid)).shift, 'M');
     eq(gearInfo(null, null, programState(blank, '_2')).shift, '');
     eq(gearInfo(vi('D', 'G2'), null, programState(invalid, '_2')).shift, '');
-    eq(gearInfo(null, { statusGearSelectionDrive: '_4' }, programState(manual, '_2')).gear, '4');
+    eq(gearInfo(null, { statusGearSelectionDrive: '_4' }, programState(manual, '_2')).mode, 'Unknown');
     eq(gearInfo(vi('D', 'G2'), null, programState('S_MINUS_PROGRAMM', '_2')).shift, 'S');
     eq(gearInfo(vi('D', 'G3'), null, null).gear, '3');
     eq(gearInfo(null, null, null).gear, '--');
@@ -207,7 +228,7 @@ function render() {
     const cr = { ready: true, targets: 'map:1088x480', image(m) {
         eq(m.target, 'map');
         assert(!m.exclusive && !m.contend && m.yield && !m.guide_hold);
-        const safe = widget.value === 'compact' ? { x: 258, y: 360, width: 420, height: 120 } : layout.map.safe;
+        const safe = m.iw === 1088 ? { x: 0, y: 0, width: 1088, height: 480 } : widget.value === 'compact' && ![56, 84].includes(m.iw) ? { x: 258, y: 360, width: 420, height: 120 } : [56, 84].includes(m.iw) && m.y >= 360 ? { x: 286, y: 360, width: 504, height: 120 } : layout.map.safe;
         assert(m.x >= safe.x && m.y >= safe.y && m.x + m.w <= safe.x + safe.width && m.y + m.h <= safe.y + safe.height);
         assert(refs.size < 30);
         refs.set(++seq, m);
@@ -233,7 +254,11 @@ function render() {
     const draw = (changes) => widget.render(true, fes, Object.assign({}, view, changes));
     draw({});
     const total = calls.length, first = bytes;
-    eq(total, Object.keys(blocks).length + 5 + 6);
+    eq(total, Object.keys(blocks).length + 5 + 6 + 1);
+    const bg = widget.detail.layers.get('background').ref;
+    const bgBox = refs.get(bg);
+    assert.deepStrictEqual([bgBox.x, bgBox.y, bgBox.w, bgBox.h, bgBox.opacity], [60, 10, 1020, 450, 0.35]);
+    assert(Array.from(refs.values()).every((m) => m === bgBox || m.z > bgBox.z));
     for (let i = 0; i < 1000; i++) draw({});
     eq(calls.length, total);
     eq(edits.length, 0);
@@ -276,12 +301,32 @@ function render() {
     prefs.clusterGearNumberY = app.settings.find((s) => s.key === 'clusterGearNumberY').default;
     draw({});
     console.log('PASS Auto/Paddle/Manual, warmed paddle-only transitions = 1 opacity edit, 0 uploads');
+    const uploads = calls.length;
+    const applyBackground = (values) => {
+        Object.assign(prefs, values);
+        widget.reposition();
+    };
+    applyBackground({ clusterBackgroundEnabled: false });
+    eq(bgBox.visible, false);
+    for (const [x, y, w, h] of [[-200, -100, 544, 240], [200, 100, 1632, 720], [8, 3, 952, 420]]) {
+        const values = { clusterBackgroundX: x, clusterBackgroundY: y, clusterBackgroundWidth: w,
+            clusterBackgroundHeight: h, clusterBackgroundOpacity: 75 };
+        for (const key of Object.keys(values)) assert(app.settings.find((s) => s.key === key).steps.includes(values[key]));
+        applyBackground(Object.assign({ clusterBackgroundEnabled: true }, values));
+        assert.deepStrictEqual([bgBox.visible, bgBox.x, bgBox.y, bgBox.w, bgBox.h, bgBox.opacity], [true, x, y, w, h, 0.75]);
+    }
+    applyBackground({ clusterBackgroundOpacity: 0 });
+    eq(bgBox.visible, false);
+    applyBackground(Object.fromEntries(app.settings.filter((s) => s.group === 'Background').map((s) => [s.key, s.default])));
+    eq(bgBox.visible, true);
+    assert.deepStrictEqual([bgBox.x, bgBox.y, bgBox.w, bgBox.h, bgBox.opacity], [60, 10, 1020, 450, 0.35]);
+    eq(calls.length, uploads);
     const before = seq;
     // Drop all detail refs before entering compact mode.
     const image = cr.image;
     cr.image = (m) => {
-        if (!refs.size) assert.deepStrictEqual([m.x, m.y], [309, 409]);
-        assert(m.y >= 405 && m.y + m.h <= 460);
+        if (!refs.size) assert.deepStrictEqual([m.x, m.y], [309, 403]);
+        assert(m.y >= 403 && m.y + m.h <= 460);
         refs.set(++seq, m);
         return seq;
     };
@@ -507,7 +552,12 @@ function render() {
             return;
         }
         const icon = rect(part + ':icon:mode_engine');
-        eq(icon.h, 46);
+        const engine = widget.detail.sprites.mode_engine;
+        eq(icon.w, engine.iw);
+        eq(icon.h, engine.ih);
+        eq(icon.y + Math.round((engine.ink.top + engine.ink.bottom) / 2), 432);
+        eq(rect(key).x + widget.detail.sprites['mode_' + mode].ink.left - icon.x - engine.ink.right, 10);
+        assert([icon.x, icon.y, rect(key).x, rect(key).y].every(Number.isInteger));
         eq(rect(key).w, widget.detail.sprites['mode_' + mode].iw);
         eq(rect(key).h, widget.detail.sprites['mode_' + mode].ih);
         eq(rect(key).y + widget.detail.sprites['mode_' + mode].ink.top, 417);
@@ -565,8 +615,224 @@ function render() {
         eq(active().length, 0);
         if (compact) eq(refs.size, 0);
     }
+    widget.client = cr;
+    const flap = (state, guidance) => widget.render(true, decode(1), Object.assign({}, view, {
+        guidance: guidance || 'Active', flap: state,
+    }));
+    eq(prefs.clusterExhaustWidth, 84);
+    eq(prefs.clusterExhaustY, 395);
+    prefs.clusterExhaustX = 690;
+    prefs.clusterExhaustY = 395;
+    prefs.clusterExhaustWidth = 84;
+    flap('UNKNOWN');
+    assert(!widget.detail.active.has('exhaust'));
+    const beforeExhaust = calls.length;
+    flap('OPEN');
+    assert(widget.detail.active.has('exhaust'), JSON.stringify([widget.value, widget.detail.flap, !!widget.detail.sprites.exhaust, Array.from(widget.detail.active).map((k) => [k, rect(k).x, rect(k).w])]));
+    const tail = rect('exhaust');
+    assert.deepStrictEqual([tail.x, tail.y, tail.w, tail.h, tail.opacity], [690, 395, 84, 72, 1]);
+    eq(calls.length, beforeExhaust + 1);
+    const editCount = edits.length;
+    flap('OPEN');
+    eq(edits.length, editCount);
+    flap('OEM');
+    eq(edits.length, editCount + 1);
+    eq(tail.opacity, 0.5);
+    prefs.clusterExhaustX = 633;
+    prefs.clusterExhaustY = 398;
+    prefs.clusterExhaustWidth = 63;
+    widget.reposition();
+    assert.deepStrictEqual([tail.x, tail.y, tail.w, tail.h], [633, 398, 63, 54]);
+    eq(calls.length, beforeExhaust + 1);
+    flap('UNKNOWN');
+    eq(tail.visible, false);
+    flap('CLOSE');
+    assert(!widget.detail.active.has('exhaust'));
+    flap('OPEN', 'Idle');
+    assert(widget.detail.active.has('exhaust'));
+    const full = rect('exhaust');
+    const prior = calls.length;
+    flap('OEM', 'Idle');
+    eq(full.opacity, 0.5);
+    eq(calls.length, prior);
+    flap('UNKNOWN', 'Idle');
+    assert(!widget.detail.active.has('exhaust'));
+    draw({ flapPreview: 1 });
+    assert(widget.detail.active.has('flapTest') && widget.detail.active.has('exhaust'));
+    draw({ flapPreview: 0.5 });
+    eq(rect('exhaust').opacity, 0.5);
+    draw({ flapPreview: 0 });
+    assert(!widget.detail.active.has('exhaust') && !widget.detail.active.has('flapTest'));
+    console.log('PASS flap hidden by default, OPEN/OEM one upload, settings only edit geometry, both layouts and test tag');
     console.log('PASS 6 modes x 2 layouts, fixed previews, alpha, offsets, invalid FES');
-    widget.dispose();
+    // The light is independent of gear and mode sprites, including during flashing.
+    widget.drop();
+    draw({ mode: 'M' });
+    const light = widget.detail;
+    const { Hud } = require(path.join(js, 'hud'));
+    const hud = new Hud({ info() {}, warn() {} }, widget.settings, widget.lights);
+    const hudRefs = new Map();
+    let uploadedHud = 0;
+    hud.client = {
+        ready: true, targets: 'hud:800x480',
+        image(box) {
+            eq(box.target, 'hud');
+            eq(box.opacity, 1);
+            assert(box.y + box.h <= 235 && box.y >= 100 && box.x >= 120 && box.x + box.w <= 680);
+            hudRefs.set(++seq, box);
+            return seq;
+        },
+        pixels(ref, rect, payload) {
+            assert(hudRefs.has(ref));
+            eq(payload.length, 402 * 35 * 4);
+            uploadedHud++;
+            return true;
+        },
+        set(ref, props) { Object.assign(hudRefs.get(ref), props); },
+        drop(ref) { hudRefs.delete(ref); },
+        close() {}, removeAllListeners() {},
+    };
+    const redrawHud = () => hud.setFrame(widget.lights.output('hud'));
+    const checkLight = (rpm, expected) => {
+        widget.setRpm(rpm);
+        eq(light.light, expected === null ? null : 'shift_light_' + expected);
+    };
+    const uploaded = calls.length;
+    checkLight(2499, null);
+    for (let i = 0; i < 9; i++) {
+        const first = 2500 + Math.ceil(i * 2500 / 9);
+        checkLight(first, i);
+        const count = edits.length;
+        checkLight(2500 + Math.ceil((i + 1) * 2500 / 9) - 1, i);
+        eq(edits.length, count);
+    }
+    checkLight(5000, 'red');
+    checkLight(5199, 'red');
+    eq(calls.length, uploaded + 10);
+    checkLight(2500, 0);
+    checkLight(4999, 8);
+    checkLight(2600, 0);
+    const clock = global.setInterval, cancel = global.clearInterval;
+    let tick, period;
+    try {
+        global.setInterval = (fn, ms) => { assert(!tick); tick = fn; period = ms; return fn; };
+        global.clearInterval = (fn) => { eq(fn, tick); tick = null; };
+        checkLight(5200, 'red');
+        eq(period, 100);
+        redrawHud();
+        eq(widget.lights.clients.size, 2);
+        eq(hud.strip.light, 'shift_light_hud_red');
+        tick();
+        eq(hud.strip.light, 'shift_light_hud_0');
+        checkLight(6000, 0);
+        tick();
+        eq(light.light, 'shift_light_red');
+        eq(hud.strip.light, 'shift_light_hud_red');
+        prefs.hudShiftPreview = true;
+        redrawHud();
+        eq(hud.strip.light, 'shift_light_hud_0');
+        tick();
+        tick();
+        eq(hud.strip.light, 'shift_light_hud_0');
+        eq(light.light, 'shift_light_red');
+        prefs.hudShiftPreview = false;
+        redrawHud();
+        eq(hud.strip.light, 'shift_light_hud_red');
+        const axis = (name) => app.settings.find((s) => s.key === 'hudShift' + name);
+        assert.deepStrictEqual([axis('X').default, axis('Y').default], [370, 7]);
+        const xs = axis('X').steps, ys = axis('Y').steps;
+        assert.deepStrictEqual([xs[0], xs[xs.length - 1], ys[0], ys[ys.length - 1]], [81, 480, 7, 263]);
+        for (const factor of axis('Scale').steps) {
+            prefs.hudShiftScale = factor;
+            for (const x of xs) for (const y of ys) {
+                prefs.hudShiftX = x;
+                prefs.hudShiftY = y;
+                hud.placeLight();
+                const rect = hud.strip.lightLayout;
+                assert(rect.x >= 120 && rect.x + rect.w <= 680);
+                assert(rect.y >= 100 && rect.y + rect.h <= 380);
+                assert(rect.x >= 350 || rect.y + rect.h <= 235);
+            }
+        }
+        hud.present();
+        const stripBox = hudRefs.get(hud.strip.layers.get(hud.strip.light).ref);
+        assert.deepStrictEqual([stripBox.x, stripBox.y, stripBox.w, stripBox.h], [278, 200, 402, 35]);
+        prefs.hudShiftScale = 40;
+        hud.placeLight();
+        hud.present();
+        assert.deepStrictEqual([stripBox.x, stripBox.y, stripBox.w, stripBox.h], [519, 356, 161, 14]);
+        for (const field of ['X', 'Y', 'Scale']) prefs['hudShift' + field] = axis(field).default;
+        hud.placeLight();
+        hud.present();
+        assert.deepStrictEqual([stripBox.x, stripBox.y, stripBox.w, stripBox.h], [278, 100, 402, 35]);
+        console.log('PASS HUD Shift Light viewport and reserved region, all ' +
+            xs.length * ys.length * axis('Scale').steps.length + ' combinations, reset and zero reuploads');
+        eq(uploadedHud, 2);
+        checkLight(5199, 'red');
+        assert(tick, 'clock still has HUD until it also leaves flashing');
+        hud.dispose();
+        eq(hudRefs.size, 0);
+        eq(tick, null);
+        checkLight(5400, 'red');
+        draw({ mode: 'Paddle' });
+        assert(tick);
+        draw({ mode: 'D' });
+        eq(light.light, null);
+        eq(tick, null);
+        draw({ mode: 'P', gear: 'P', step: '' });
+        eq(tick, null);
+        eq(light.light, null);
+        prefs.clusterShiftP = true;
+        draw({ mode: 'P', gear: 'P', step: '' });
+        assert(tick);
+        checkLight(2499, null);
+        eq(tick, null);
+        checkLight(2500, 0);
+        checkLight(5000, 'red');
+        checkLight(5200, 'red');
+        assert(tick);
+        for (const mode of ['R', 'N', 'S', 'Unknown']) {
+            draw({ mode });
+            eq(light.light, null);
+        }
+        draw({ mode: 'Paddle' });
+        assert(tick);
+        checkLight(null, null);
+        eq(tick, null);
+        checkLight(4000, 5);
+        prefs.clusterShiftStart = 4000;
+        prefs.clusterShiftX = 534;
+        prefs.clusterShiftY = 130;
+        prefs.clusterShiftScale = 50;
+        prefs.clusterShiftInterval = 200;
+        widget.adjustLight();
+        eq(light.light, 'shift_light_0');
+        const frame = rect(light.light);
+        eq(frame.w, 227);
+        eq(frame.h, 28);
+        eq(frame.y, 116 + prefs.clusterGearGroupY);
+        eq(frame.x, 534 + prefs.clusterGearGroupX - 114);
+        prefs.clusterShiftEnabled = false;
+        draw({});
+        eq(light.light, null);
+        prefs.clusterShiftEnabled = true;
+        draw({});
+        eq(light.light, 'shift_light_0');
+        eq(calls.slice(uploaded).filter((c) => c[3] === 454 * 56 * 4).length, 10);
+        checkLight(5200, 'red');
+        eq(period, 200);
+        draw({ guidance: 'Active' });
+        eq(tick, null);
+        eq(light.light, null);
+        draw({});
+        assert(tick);
+        widget.dispose();
+        eq(tick, null);
+    } finally {
+        global.setInterval = clock;
+        global.clearInterval = cancel;
+    }
+    console.log('PASS Shift Light 0-8, red, blink, Auto/M/Paddle, invalid, settings, transitions and teardown');
     eq(refs.size, 0);
     eq(widget.detail.logo, null);
     console.log('PASS DETAIL ' + total + ' layers, ' + first + ' bytes, unchanged x1000=0, DL-only=1 set, warmed gear-only=0 pixels, COMPACT and reconnect');

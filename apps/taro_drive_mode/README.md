@@ -1,4 +1,4 @@
-# Drive Mode 0.1.23
+# Drive Mode 0.1.36
 
 `taro_drive_mode`는 iDrive 7의 읽기 전용 주행 모드 앱이다. 최초 설정은 둘 다 OFF다.
 
@@ -8,6 +8,70 @@
 | 계기판 드라이브 모드 | MAP 아이콘 또는 상세 위젯 |
 
 Runtime이 체크박스 두 개를 저장한다. 앱을 다시 시작하면 설정만 복구하고 새 FES 입력을 기다린다. CID의 Back/Home은 설정을 바꾸지 않는다. MainApp의 자동 시작과 백그라운드 실행이 허용되어야 화면을 닫은 상태에서도 동작한다. 앱 종료 및 Stop all은 두 표시를 정리한다. 렌더러는 별도 서비스이며 이 앱은 설치·재시작·차량 제어를 수행하지 않는다.
+
+## Shift Light
+
+Cluster Settings / HUD Settings → Shift Light. 각 화면의 기존 출력 스위치를 먼저 켠다. MAP은 경로 안내가 비활성인 상세 화면에서만 사용한다. HUD는 안내 중에도 유지하며 주행 모드 색상 바와 별도 레이어를 쓴다. 공유 모드와 RPM 설정은 어느 쪽에서 변경해도 양쪽에 반영한다.
+
+| 항목 | 기본값 | 동작 |
+|---|---|---|
+| MAP Shift Light / HUD Shift Light | ON / ON | 화면별 독립 스위치 |
+| Auto Mode Enabled | OFF | 확인된 D 또는 자동 S |
+| Manual Mode Enabled | ON | 기존 M 및 Paddle 판정 |
+| P Mode Enabled | OFF | 실제 P 신호에서만 독립 적용 |
+| Position Preview | 화면별 OFF | 해당 화면에만 0번 테두리를 고정. RPM·프로그램·점멸 및 개별 Shift Light 스위치보다 우선. 해제 즉시 현재 단계로 복귀 |
+
+R/N, 판정 불가, RPM 무효, 서비스 연결 해제 시 정상 점등을 해제한다. 동일 차량 RPM 시료로 단계를 한 번 계산한다. 점멸 중인 활성 표면만 하나의 타이머를 공유한다. MAP은 바깥에서 중앙으로, HUD는 왼쪽에서 오른쪽으로 점등한다. 0단계도 실제 이미지다.
+
+- HUD는 402×35 원본 10장(assets/hud/shift_light/shift_light_hud_{0..8,red}.png)을 사용한다. HUD 가시창의 로컬 중심 기준 기본 설정은 X 370, Y 7, Scale 100%. 기본 배율에서 가시창 경계 보정 후 중심은 (359,18), 800×480 기준 좌상단은 (278,100), 아래쪽 경계는 Y 135이다. 조정 범위 X 81~480, Y 7~263. 전체 이미지가 가시창 안에 들어오도록 보정하며, 왼쪽 경계가 절대 X 350 미만이면 하단을 Y 235로 제한한다. 100% 실효 중심 범위는 X 201~359, Y 18~118이다. 더 아래로 옮기려면 Scale 40%, X 480으로 우측에 둔다. 이때 Y 263까지 사용 가능하다. BENCH 속도·Sport 예약 영역을 비우며 기존 선의 좌표와 FES 색상을 독립적으로 유지한다. 차량별 마스킹과 안내 가시성은 실차 미검증.
+- MAP/HUD 모두 동시 출력 시 두 창의 시뮬레이션 프로세스는 독립적이다. 타이머 위상 일치는 같은 앱 프로세스에서 검증한다. 워밍된 점멸은 레이어 가시성만 바꾼다. HUD RPM 표시용 두 번째 CDS 구독은 없다.
+- ./hud_run.sh 또는 ./cluster_map_run.sh에서 Manual (RPM slider), Gear Position D, Gear Program Manual D 혹은 Paddle, RPM 2499/2500/4999/5000/5199/5200을 확인한다. 자동, 수동, P별 토글과 화면별 Preview 및 위치·크기 조정을 확인한다. 미리보기는 보정 후 끈다.
+
+- Start 2500 이상 Red 5000 미만에서 floor(9 × (RPM − Start) / (Red − Start))로 0~8단계를 선택한다. Red 이상은 적색, Flash 5200 이상은 red ↔ 0을 100ms씩 표시한다. Start < Red < Flash 순서가 잘못되면 숨긴다.
+- MAP 중심 좌표 X 544, Y 128에 Gear Group X/Y 오프셋을 더한다. 기본 Scale 65%, 295×36px. 기존 기어와 모드의 좌표는 그대로 유지한다.
+- Kit Car와 같은 de.bmw.infotainment.vehicle.CDS.statusEngineSpeed2.actualValueRPMEngineCrankshaft(raw UInt16 × 0.25, 65535 제외). Getter 25, notifier 32793, group 1. 로컬 카탈로그·Kit Car·Redline 기준, 대상 차량 수신 미검증.
+- 로컬 assets/cluster/shift_light/shift_light_{0..8,red}.png 454×56 10장을 gear.pack에 RGBA8로 포함한다. 공개 패키지에서 제외한다. 사용한 단계만 올리고 세션별로 재사용한다.
+- ./cluster_map_run.sh → Cluster + MAP Detail ON → Manual (RPM slider) → Navigation Route Guidance OFF → Gear Position D → Gear Program Manual D 또는 Auto D + Paddle Manual. RPM 슬라이더로 단계를 바꾼다. Auto D로 복귀 시 숨김을 확인한다. Reset Layout Defaults는 활성 스위치 및 배치와 임계값도 복원한다.
+
+Shift Light 설정은 Bench 재시작 시에도 유지된다. 전용 기본값은 Reset Layout Defaults에서 복원한다.
+
+## MAP Background
+
+경로 안내 OFF 및 MAP Detail 활성 시 로컬 `assets/cluster/main/cluster_background.png`를 MAP overlay 최하단(z -1000)에 표시한다. 기어와 모드 등 전경은 -999다. 안내 중 및 상태 미확인 시 배경을 해제한다. 기존 로컬 gear.pack에 RGBA8로 포함하며 공개 Store 패키지에서는 제외한다.
+
+`./cluster_map_run.sh` → Navigation Route Guidance OFF/ON으로 전환한다. Background Enabled 기본 ON, X 60(±200px 범위), Y 10(±100px 범위), Width 1020(544–1632), Height 460(240–720), Opacity 35%(0–100%, 5% 단위). 원본 비율을 유지하며 지정한 너비와 높이에 맞춰 작은 배율을 적용한다. Reset Layout Defaults로 복원한다.
+
+## Exhaust Flap · 0.1.26
+
+MAIN 왼쪽 하단의 Exhaust Flap은 기본 OFF다. 앱 재시작과 절전·시동 복귀 때 이전 ON을 복원하지 않는다. ON은 강제 개방 요청, OFF는 현재 앱이 획득한 제어권을 DME에 돌려주는 요청이다. 최초 OFF는 제어권을 확인했다는 뜻이 아니다. 계기판 아이콘은 [제어 모듈](exhaust.js)이 확인한 상태만 사용한다.
+
+**실차 미검증.** 이 빌드에는 승인된 DME가 0개다. 실차에서 ON을 누르면 OFF와 UNVERIFIED가 표시되고 앱은 진단 프록시를 생성하지 않는다. G02의 순정 단일 DME 지원, 표시된 소프트웨어, 차량 앱 권한, Engine Config의 제어 해제와 독점 사용, 별도 사용자 승인 및 안전 검토가 남아 있다. 지원 근거 없이 제어 대상을 추가하지 않는다.
+
+### 표시와 위치
+
+Cluster Settings → Exhaust Icon에서 X 600–769, Y 360–442, Width 21–84를 1px씩 조절한다. 계기판 MAP 로컬 좌상단 기본값은 (690,395), 표시 크기는 84×72이다. 폭만 선택하면 높이는 원본 비율로 계산한다. Compact 엔진 영역과 충돌하거나 가시 범위를 벗어나는 조합은 숨긴다. Reset to Default로 복원한다.
+
+| 상태 | 확인 조건 | MAP Compact |
+|---|---|---|
+| OPEN | 해당 요청 수락 및 제어 목표값의 별도 읽기 일치 | 흰색 100% |
+| OEM | 이 세션의 제어권 반납 요청에 일치하는 긍정 응답 | 흰색 50% |
+| UNKNOWN | 초기, 검사·전환 중, 미지원, 끊김, 충돌, 제어 실패 | 숨김 |
+
+실제 플랩 변위, 스위치 선택, 현재 드라이브 모드에서 제어 성공을 유추하지 않는다. CLOSE나 주행 모드별 자동 제어는 제공하지 않는다. OPEN 유지 중에만 15초마다 한 번씩 갱신한다. 지원되지 않는 DME, 복수 뱅크, 미확인 소프트웨어, 별도 튜닝 제어는 대상에서 제외한다. 무응답이면 제어가 이미 적용됐을 수 있어 소유 가능성이 있는 경우 반납을 한 번 시도한다. 앱 강제 종료·링크 단절에서는 OEM 반납을 보장할 수 없다.
+
+### Engine Config 충돌과 검증
+
+[Engine Config](../live_adjustments/README.md)의 강제 유지, 주행 모드 자동화, 스티어링 휠 단축키가 동시에 동작하면 서로의 제어를 덮어쓸 수 있다. 앱 창을 닫아도 자동 유지가 계속될 수 있다. 두 앱 사이에는 공유 잠금이 없다. 예상과 다른 제어 응답이 감지되면 세션을 폐기하고 재요청을 멈춘다. 동일한 시점과 동일한 응답을 완전히 구분할 수 없어 동시 사용은 지원하지 않는다.
+
+- 로컬 BASE 빌드 후 Node 22에서 `node kit/tools/test_taro_exhaust.js`로 메모리 대역을 시험한다. 차량에는 연결하지 않는다.
+- `./cluster_map_run.sh` → 계기판과 Compact Engine 활성화 → Navigation Route Guidance ON → Exhaust Flap (preview)에서 UNKNOWN / OPEN / OEM 선택. OFF에서 일반 레이아웃을 다시 확인한다. 이 선택은 호스트에서만 표시 상태를 주입하며 진단을 호출하지 않는다.
+- 사용자 제공 84×72 RGBA PNG는 로컬 assets/cluster/main/exhaust.png에 두고 gear.pack에 포함한다. Store 검토 후보는 독립 EX 글리프를 쓰고 진단 프록시 요청을 제외한다. 기존 승인 해시 검증은 그대로 적용한다.
+
+## 시동 및 절전 복귀
+
+저장 설정을 먼저 읽고 켜진 출력만 연결한다. Redline의 차량 종료 구간 처리와 Kit의 전원 감시를 사용한다. 절전과 차량 종료 시 출력과 세션 값을 비우고 복귀하면 다시 구독한다. 렌더러만 재연결되면 현재 세션에서 수신한 유효값을 재사용한다. [DriveInit]의 ready, first=getter 또는 first=notification, first frame queued로 두 경로의 순서를 구분한다. 전송 기록만으로 실제 화면 표시를 확정할 수 없다.
+
+기어 위치는 VehicleInformation의 명시적인 statusActualStageDrive를 사용한다. 보조 statusGearSelectionDrive의 단독 P/R/N만 대체할 수 있다. NP, 전진 단수만 있는 경우, 위치 충돌, 주 신호 무효 시 위치 문자를 숨긴다. 단수, DL, 변속 프로그램, RPM, 직전 시동 값으로 위치를 만들지 않는다. CHECK의 VI 원문을 함께 확인한다.
 
 ## Gear Program
 
@@ -23,7 +87,7 @@ MAP BENCH에서 Vehicle signals → Manual → Gear Position D → Gear Program�
 
 - Panel X/Y = 703/672. Gear Mode Y, Bottom Bar Y = +5. Gear Number Y, Drivelogic Y = -5. Auto Digit to D 12, Manual Digit to Drive Logic 4(이전 설정 전용), Drive Logic Segment Gap 2, Auto Digit Height 42, Drive Logic Width 48.
 - 일반은 하단 바 아래 13px를 배치 기준으로 쓴다. 기존 대비 -4px를 한 번만 적용한다. 중심 X427/544/667, 아이콘과 문구는 원본 PNG 폭·높이 100%, Icon to Text 기본 16px다.
-- 축소는 기존 아이콘 50×46, 가로 문구 100%, 블록 86×8 및 겹침 5px를 유지한다. Compact Text X/Y는 +2/-4다. 일반용 배율과 위치를 더하지 않는다.
+- 경로 안내 중에는 엔진 아이콘 62×57과 가로 문구 6종을 원본 100%로 표시한다. 아이콘의 가시 오른쪽 끝에서 문구와 블록을 정렬하며, 블록 86×8 및 겹침 5px를 유지한다. Compact Text X/Y는 +2/-4다. 일반용 배율과 위치를 더하지 않는다.
 - HUD 원점 보정 전 (62,200), 두께 3. 출력 좌상단 (182,300), 128×3이다. 색상·활성화 정책은 기존과 같다.
 
 자동 D와 수동은 드라이브 로직의 기준점을 공유한다. 수동 숫자는 D를 대신한다. Gear Number X/Y는 자동 숫자에만 적용하며, Gear Mode X/Y가 D와 수동 숫자에 공통 적용된다. 이전 키 manualDriveLogicGap은 저장 호환용으로 두고 화면과 계산에서 제외한다. 공통 DL은 Auto D to Drive Logic 및 Drivelogic X/Y로 조정한다.
@@ -40,7 +104,7 @@ Cluster Settings → Gear Spacing에서 자동 슬롯–D 12px, D–DL 6px, DL �
 
 계기판 출력과 Cluster Settings의 MAP Detail Widget을 모두 켠다. Gear Position에서 그룹 또는 각 구성요소의 X/Y를 -50~+50px로 조정한다. Reset Gear Position은 위치만 초기화한다. 초기값은 모두 0이다. 기존 HUD 수치와 COMPACT 위치는 별도로 유지한다.
 
-로컬 이미지 빌드에는 ImageMagick 7의 magick과 기존 WebP 도구가 필요하다. 원본 14장을 assets/cluster/main에 둔 채 BASE ./build.sh를 실행한다. 새 checkout에서 개인 PNG가 없으면 원본을 준비해야 한다. 공개 후보는 격리된 Kit 문자 리소스만 사용한다.
+로컬 이미지 빌드에는 ImageMagick 7의 magick과 기존 WebP 도구가 필요하다. 기존 14장과 exhaust.png를 assets/cluster/main에 둔 채 BASE ./build.sh를 실행한다. 새 checkout에서 개인 PNG가 없으면 원본을 준비해야 한다. 공개 후보는 격리된 Kit 문자 리소스만 사용한다.
 
 ## CHECK · Gearbox / Drivelogic
 

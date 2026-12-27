@@ -263,6 +263,13 @@ CLUSTER는 실제 DKOMBI/HUD 출력에 사용하는 cluster-render 구현과 프
 - Demo는 명시적 opt-in, 실차 기본 OFF. fixture와 실차 history를 섞지 않고 demo fallback으로 장애를 숨기지 않는다.
 - `kit/tools/check_signals.py`, `sigdoc.py` 등 실제 CLI를 확인해 카탈로그 검증한다. 카탈로그 부재 또는 raw 미수집은 NOT RUN/BLOCKED라고 보고한다.
 
+### G02 MGU 카탈로그 우선 조사
+
+- 차량 인터페이스 조사 시 [G02 조회 절차](docs/INTERFACES.md)를 먼저 적용한다. 원본은 `~/source/bmw-mgu/local-ref/oap/someip-interfaces.json`이다. 첫 실행·교체 후 `python3 kit/tools/taro_someip.py build`, 세션 시작 시 같은 도구의 `check`로 SHA256을 검증한다.
+- 로컬 인덱스에서 find/type/refs로 후보를 좁힌 뒤 show로 필요한 필드·요청·응답·참조 타입만 확인한다. 전체 원본·인덱스·대량 결과를 대화로 보내지 않는다. 원본이 없으면 BLOCKED로 기록한다. 다른 HU의 서비스명, 필드, enum을 임의로 보충하지 않는다.
+- 신규 기능은 Getter, Setter, Notifier와 eventgroups, instance, 버전, 유효성 계약을 확인한다. 초기 조회 및 구독 순서와 재접속을 함께 설계한다. 미수신을 기본 상태로 바꾸지 않는다. 처음에는 읽기만 검증한다. 제어는 대상 차량 지원·권한·별도 승인을 모두 확인한 뒤 구현한다.
+- 실차 관측은 docs/INTERFACES.md에 수신 조건과 비식별 근거를 누적한다. CATALOG_CONFIRMED, REFERENCE_CONFIRMED, VEHICLE_CONFIRMED, UNVERIFIED를 기능·필드별로 구분한다. 원본과 someip-index.json, 순정 이미지·펌웨어는 로컬에만 두며 Git, 앱 리소스 및 배포 패키지에서 제외한다.
+
 ### 7.1 Drive Mode CHECK / G02 2020 ID7
 
 - [진단 계약과 모의 주입](apps/taro_drive_mode/CHECK.md) 및 [수신 모델](apps/taro_drive_mode/gearbox.js)부터 확인한다. 메인 앱 원본에 CHECK 하위 화면만 추가했다. `de.bmw.powertrain.Powertrain` instance 1 `dataDisplayGearboxSecure: s`와 `de.bmw.infotainment.misc.MDrive` instance 1 `dataDisplayGearbox: s`, `controlDisplayMSystems: rs`를 각각 _optional로 둔다. 설치된 config에 getter가 있으면 초기 동기화에만 사용한다. setter·메서드·CAN 송신·진단 세션·차량 제어·강제 polling 금지.

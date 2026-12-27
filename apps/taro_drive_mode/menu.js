@@ -79,6 +79,8 @@ module.exports = function menu(ctx, drive) {
     for (const group of panels) {
         group.fields = ctx.spec.settings.filter((s) => {
             if (s.hidden || s.key === group.id) return false;
+            if (['clusterShiftAuto', 'clusterShiftManual', 'clusterShiftP', 'clusterShiftStart',
+                'clusterShiftRed', 'clusterShiftFlash', 'clusterShiftInterval'].includes(s.key)) return true;
             if (s.group === 'Gear Spacing' || s.group === 'Drive Mode Spacing') return group.id === 'cluster';
             return s.key.indexOf(group.id) === 0;
         });
@@ -112,7 +114,14 @@ module.exports = function menu(ctx, drive) {
         positionActions.forEach((a) => ctx.ui.visible(a.id, group.id === 'cluster'));
         for (const item of panels) {
             ctx.ui.visible(item.reset, item === group);
-            item.fields.forEach((s) => ctx.ui.visible('SET_' + s.key.toUpperCase(), item === group));
+        }
+        // RPM and mode controls belong to both groups. Set each wired row once.
+        ctx.spec.settings.filter((s) => s.group === 'Shift Light').forEach((s) => {
+            ctx.ui.visible('SET_' + s.key.toUpperCase(), group.fields.includes(s));
+        });
+        for (const item of panels) {
+            item.fields.filter((s) => s.group !== 'Shift Light').forEach((s) =>
+                ctx.ui.visible('SET_' + s.key.toUpperCase(), item === group));
         }
         rows.forEach((s) => ctx.ui.visible('SET_' + s.key.toUpperCase(), false));
         ctx.spec.settings.filter((s) => s.hidden).forEach((s) => ctx.ui.visible('SET_' + s.key.toUpperCase(), false));
@@ -140,7 +149,7 @@ module.exports = function menu(ctx, drive) {
             const detail = item.key === 'cluster' && ctx.settings.get('clusterDetail') === true;
             const compact = ctx.settings.get('clusterIcon') === true;
             const variant = detail ? 'MAP   /   Detail' : compact ? 'MAP   /   Engine' : 'MAP   /   Off';
-            const values = item.key === 'cluster' ? variant : group.fields.filter((s) => s.type === 'number').map((s) => {
+            const values = item.key === 'cluster' ? variant : group.fields.filter((s) => s.type === 'number' && s.group !== 'Shift Light').map((s) => {
                 const axis = s.key === 'hudThickness' ? 'Thickness' : s.key.slice(-1);
                 return axis + '  ' + ctx.settings.get(s.key);
             }).join('      ');
@@ -149,10 +158,18 @@ module.exports = function menu(ctx, drive) {
             cv.target(851, y - 73, 700, 146, () => openSettings(group), item.key + 'Settings', 10);
         });
         cv.line(66, 370, 1550, 370, 2, '#273443');
+        const armed = drive.exhaust.requested;
+        cv.text('Exhaust Flap', 77, 448, 36, white, { literal: true });
+        cv.roundRect(377, 417, 130, 61, 12, armed ? ice : '#273443');
+        cv.text(armed ? 'ON' : 'OFF', 442, 448, 34, armed ? bg : white, { align: 'center', literal: true });
+        if (drive.exhaust.message !== 'OFF') {
+            cv.text(drive.exhaust.message, 538, 448, 22, ice, { literal: true });
+        }
+        cv.target(55, 383, 742, 124, () => drive.toggleExhaust(), 'exhaustFlap', 10);
         cv.roundRect(1290, 398, 260, 96, 18, '#173448');
         cv.text('CHECK', 1420, 447, 36, ice, { align: 'center', literal: true });
         cv.target(1270, 380, 300, 132, () => ctx.ui.open('CHECK'), 'check', 10);
-        cv.text(mode || '-', 800, 460, 50, mode ? ice : '#52687e',
+        cv.text(mode || '-', 1035, 449, 35, mode ? ice : '#52687e',
             { align: 'center', font: 'bold', literal: true });
         return ctx.ui.image('MAIN_GFX', cv);
     }
@@ -166,6 +183,7 @@ module.exports = function menu(ctx, drive) {
     ctx.ui.onVisible((name, shown) => { if (name === 'MAIN' && shown) refresh(); });
     ctx.onLayout(refresh);
     ctx.settings.onChange(refresh);
+    drive.exhaust.changeUI = refresh;
     drive.observe((state) => {
         const next = state && state.value;
         if (next !== mode) { mode = next; refresh(); }

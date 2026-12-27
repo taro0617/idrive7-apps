@@ -8,11 +8,11 @@ const sources = [
     { id: 'FES', iface, fields: [field], usable: (v) => decode(v && v[member]).quality === 'valid' },
     { id: 'VI', iface: 'de.bmw.infrastructure.VehicleInformation', fields: ['statusGearboxDrive', 'DataPowerTrain2'] },
     { id: 'NAV', iface: 'de.bmw.infotainment.navigation.guiding.Guidance',
-        instance: 'Main_Instance', fields: ['guidanceState'] },
+        instance: 'Main_Instance', fields: ['guidanceState'], usable: (v) => [0, 1, 2, 'INACTIVE', 'ACTIVE', 'CALCULATING_ROUTE'].includes(v) },
     { id: 'CP', iface: 'de.bmw.infotainment.a4a.carplay.CarPlayManager',
-        instance: 'CarPlayManagerInst1', fields: ['projectedGuidanceActive'] },
+        instance: 'CarPlayManagerInst1', fields: ['projectedGuidanceActive'], usable: (v) => typeof v === 'boolean' },
     { id: 'AA', iface: 'de.bmw.infotainment.sdi.aap.androidautoprojectedmanager.AndroidAutoProjectedManager',
-        instance: 'AndroidAutoProjectedManagerInst1', fields: ['projectedGuidanceActive'] },
+        instance: 'AndroidAutoProjectedManagerInst1', fields: ['projectedGuidanceActive'], usable: (v) => typeof v === 'boolean' },
 ];
 
 // Only the three observed wire symbols are DL stages. A backend may supply
@@ -29,7 +29,7 @@ function enumName(value, schema) {
 
 function route(native, cp, aa) {
     if (cp === true || aa === true || native === 'ACTIVE' || native === 2) return 'Active';
-    return native === 'INACTIVE' && cp === false && aa === false ? 'Idle' : 'Unknown';
+    return (native === 'INACTIVE' || native === 0) && cp === false && aa === false ? 'Idle' : 'Unknown';
 }
 
 // Only accept a dedicated, self-describing lever enum in the active HU
@@ -53,24 +53,34 @@ function leverGate(payload, schema) {
 
 // selector is an independent, normalized lever observation. The existing VI
 // forward stage and the PT display position do not establish the M/S gate.
+// The two VI fields use different wire enums. Keep the explicit position
+// separate from a forward gear number (Kit selectionOf also supplies a
+// synthetic D for _1.._9). Neither a program nor a ratio can prove D.
+function confirmedPosition(actual, backup) {
+    const raw = actual && actual.statusActualStageDrive;
+    const selected = backup && backup.statusGearSelectionDrive;
+    const positions = { 1: 'P', 2: 'R', 3: 'N', 4: 'D', P: 'P', R: 'R', N: 'N', D: 'D' };
+    const explicit = (v) => Number.isInteger(v) || (typeof v === 'string' && /^[PRND]$/.test(v));
+    const primary = explicit(raw) && Object.prototype.hasOwnProperty.call(positions, raw) ? positions[raw] : null;
+    const other = (explicit(selected) || (typeof selected === 'string' && /^(NP|_[1-9])$/.test(selected))) && Car.selectionOf(selected);
+    if (actual && !primary) return undefined;
+    if (other && other.stage === 'D') return primary === 'D' ? 'D' : undefined;
+    if (other && other.stage) return !primary || primary === other.stage ? other.stage : undefined;
+    if (other && !other.stage && primary !== 'P' && primary !== 'N') return undefined;
+    return primary || undefined;
+}
+
 function gearInfo(actual, backup, md, selector) {
-    let position, n;
-    if (actual) {
-        const raw = actual.statusActualStageDrive;
-        const pos = { 1: 'P', 2: 'R', 3: 'N', 4: 'D', P: 'P', R: 'R', N: 'N', D: 'D' };
-        if (Object.prototype.hasOwnProperty.call(pos, raw)) position = pos[raw];
-        n = Car.gearOf(actual.statusActualGearDrive);
-    }
-    const other = backup && Car.selectionOf(backup.statusGearSelectionDrive);
-    // Do not infer a position from a blank MDrive program. An explicit P/R/N wins.
-    if (other && (!position || (position === 'D' && other.stage !== 'D'))) position = other.stage;
+    const position = confirmedPosition(actual, backup);
+    const n = actual && Car.gearOf(actual.statusActualGearDrive);
     const code = md && md[program];
     const stage = md && !invalid(code) ? step(md[logic]) : '';
     if (position === 'P' || position === 'R' || position === 'N') {
         return { gear: position, mode: position, shift: '', program: '', step: position === 'P' ? stage : '' };
     }
-    if (!actual && other && other.stage === 'D') n = other.gear;
-    const gear = Number.isInteger(n) && n > 0 && n <= 8 ? String(n) : '--';
+    const forward = backup && Car.selectionOf(backup.statusGearSelectionDrive);
+    const number = n === undefined && position === 'D' && forward && forward.stage === 'D' ? forward.gear : n;
+    const gear = Number.isInteger(number) && number > 0 && number <= 8 ? String(number) : '--';
     let drive = '';
     if (position === 'D') {
         if (code === 'M_MINUS_PROGRAMM') drive = 'M';
@@ -122,6 +132,7 @@ function snapshot(model, state) {
     // disconnected or conflicting selector must not resurrect a manual mode.
     let selector = a === undefined ? b : a;
     if (a !== undefined && b !== undefined && a !== b) selector = null;
+    const position = confirmedPosition(actual, backup);
     const gear = gearInfo(actual, backup, read('MD'), selector);
     const settings = setup(read('MD', 1), model.MD.fields[1].schema);
     const native = enumName(read('NAV'), model.NAV.fields[0].schema) || read('NAV');
@@ -129,7 +140,7 @@ function snapshot(model, state) {
     const guidance = route(native, carplay, android);
     const engine = settings.engine !== '--';
     return {
-        selector, gear: gear.gear, shift: gear.shift, mode: gear.mode, step: gear.step, guidance, native, carplay, android,
+        selector, position, gear: gear.gear, shift: gear.shift, mode: gear.mode, step: gear.step, guidance, native, carplay, android,
         engineLabel: engine ? 'ENGINE' : 'FES',
         engine: engine ? settings.engine : (state && state.value) || '--',
         steering: settings.steering, suspension: settings.suspension,
@@ -137,7 +148,7 @@ function snapshot(model, state) {
 }
 
 function definitions() {
-    return sources.concat(services);
+    return sources.concat(services, { id: 'RPM', iface: 'de.bmw.infotainment.vehicle.CDS', fields: ['statusEngineSpeed2'] });
 }
 
-module.exports = { sources, definitions, step, enumName, route, leverGate, gearInfo, setup, snapshot };
+module.exports = { sources, definitions, step, enumName, route, leverGate, confirmedPosition, gearInfo, setup, snapshot };

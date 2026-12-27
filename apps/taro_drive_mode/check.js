@@ -115,8 +115,17 @@ module.exports = function checkPage(ctx, drive) {
         due = time + 500;
         const view = diag.view(), frozen = view.time !== undefined;
         if (frozen && previous) return;
-        const items = lines(view, tab, frozen ? view.time : time, view.cluster);
-        const signature = JSON.stringify([tab, page, frozen, items]);
+        const test = tab === 4 ? drive.flapTest() : null;
+        const items = test ? [
+            ['Exhaust Flap', test.status],
+            ['Preview', test.ready ? 'P confirmed' : 'Select P for preview'],
+            ['MAP preview', !test.cluster ? 'Enable cluster' : test.mode + '    /    ' +
+                (test.preview ? 'TEST ' + (test.preview * 100) + '%' : 'Off')],
+            ['DME index / SW / raw', test.readStatus],
+            ['Control status', drive.exhaust.confirmed],
+            ['Control', 'MAIN switch only. Keep Engine Config off.'],
+        ] : lines(view, tab, frozen ? view.time : time, view.cluster);
+        const signature = JSON.stringify([tab, page, frozen, items, test]);
         if (signature === previous) return;
         previous = signature;
         const cv = ctx.canvas(1600, 520).clear(bg);
@@ -129,7 +138,7 @@ module.exports = function checkPage(ctx, drive) {
             cv.target(x, y, width, 71, () => { action(); refresh(); }, key, 10);
         }
         tabs.forEach((name, n) => button(name, name, 48 + 379 * n, 9, 363,
-            () => { page = 0; tab = n; }, tab === n));
+            () => { if (tab === 4) drive.testVisible(false); page = 0; tab = n; }, tab === n));
         all.slice(page * 6, page * 6 + 6).forEach(([key, value], i) => {
             const y = 119 + i * 53;
             cv.text(key, 59, y, 27, muted, { literal: true });
@@ -137,6 +146,15 @@ module.exports = function checkPage(ctx, drive) {
             cv.line(53, y + 26, 1547, y + 26, 1, '#223344');
         });
         button('Back', 'Back', 48, 435, 165, () => ctx.ui.close('CHECK'));
+        if (test) {
+            button('FlapRead', 'READ DME', 226, 435, 260, drive.readFlap);
+            button('FlapFull', 'TEST 100%', 508, 435, 260, () => drive.previewIcon(1), test.preview === 1);
+            button('FlapHalf', 'TEST 50%', 790, 435, 260, () => drive.previewIcon(0.5), test.preview === 0.5);
+            button('FlapHide', 'HIDE', 1072, 435, 190, () => drive.previewIcon(0));
+            button('FlapExit', 'SUMMARY', 1280, 435, 270, () => { drive.testVisible(false); tab = 0; });
+            return ctx.ui.image('CHECK_GFX', cv);
+        }
+        if (!frozen) button('FlapTest', 'FLAP TEST', 799, 435, 226, () => { drive.testVisible(true); tab = 4; page = 0; });
         button('Clear', 'CLEAR', 226, 435, 181, () => { page = 0; diag.clear(); });
         button('Freeze', frozen ? 'RESUME' : 'FREEZE', 420, 435, 205, () => frozen ? diag.resume() : diag.freeze(), frozen);
         const note = frozen ? 'FROZEN   ' + clock(view.time) : tab === 3 ? '*  Missing / stale' : 'LIVE';
@@ -149,6 +167,7 @@ module.exports = function checkPage(ctx, drive) {
     const loop = ctx.loop('CHECK', 2, draw);
     ctx.ui.onVisible((screen, visible) => {
         if (screen !== 'CHECK') return;
+        if (!visible && tab === 4) tab = page = 0;
         drive.checking(visible);
         if (visible) refresh();
     });

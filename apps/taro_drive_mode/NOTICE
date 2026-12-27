@@ -2,3 +2,10 @@ cluster_render_client.js (unchanged)
 https://github.com/robertnisipeanu/idrive-apps/blob/1c96bd5ed9ee2f55806612e514f4111ed0dfbaf3/native/cluster-render/js/cluster_render_client.js
 // Copyright (C) 2026 Robert Nisipeanu
 MPL-2.0, see LICENSE. This license applies to the client file.
+
+Exhaust flap compatibility and lifecycle reference (local BASE, MIT)
+https://github.com/cauliflowermossgrape/idrive7-apps
+Local revision 893f9135c77bf49cef850272940f071b2d4e6874
+apps/live_adjustments/{controller.js,auto.js,diaglink.js,real_adapters.js,README.md}
+Independent two-state controller using Kit Diag. No tuner or forced-close adapter.
+The private PNG is local only.

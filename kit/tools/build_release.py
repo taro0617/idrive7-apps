@@ -18,7 +18,7 @@ APP = 'taro_drive_mode'
 TOOLS = Path(__file__).resolve().parent
 SOURCE = Path(build.APPS) / APP
 LOCK = TOOLS / 'taro_drive_mode.release.json'
-MODULES = ('main', 'binary', 'gear', 'drive_mode', 'check', 'detail', 'gearbox', 'vehicle', 'subscription', 'cluster_render_client', 'hud', 'layout', 'menu', 'mode', 'panel', 'widget')
+MODULES = ('main', 'binary', 'gear', 'drive_mode', 'check', 'detail', 'gearbox', 'exhaust', 'vehicle', 'subscription', 'cluster_render_client', 'hud', 'layout', 'menu', 'mode', 'panel', 'widget')
 
 
 def stage(root):
@@ -30,6 +30,10 @@ def stage(root):
     spec = json.loads((app / 'app.json').read_bytes())
     if spec['id'] != APP or spec.get('assets') or spec.get('startWidget'):
         raise ValueError('Review release inputs for this manifest')
+    # A Store candidate must not declare the private diagnostic proxy or a
+    # stock-unit authorization. Keep the local and Store manifests separate.
+    spec['signals'] = {k: v for k, v in spec['signals'].items() if not k.endswith('.InternalTasu')}
+    (app / 'app.json').write_text(json.dumps(spec, indent=2, ensure_ascii=False) + '\n')
     (assets / '.packignore').write_text('*.webp\ncluster/main/*.rgba\ncluster/drive_mode/*.rgba\n')
     subprocess.run([node22.resolve(), TOOLS / 'release_icons.js', assets], check=True)
     src = Path(build.build(APP, store_stage=str(root)))

@@ -37,13 +37,15 @@ function sprites() {
     const images = {};
     Object.defineProperty(images, 'geometry', { value: {} });
     Object.keys(sizes).forEach((key) => {
+        if (key.indexOf('shift_light_hud_') === 0) return;
         const size = sizes[key], rgba = read(key + '.rgba');
+        if (key === 'exhaust' && (!size[0] || !size[1] || rgba.length !== size[0] * size[1] * 4)) return;
         if (rgba.length !== size[0] * size[1] * 4) throw new Error('Bad sprite: ' + key);
         const image = { iw: size[0], ih: size[1], rgba };
         images[key] = image;
         // Include the automatic digit's soft edge before applying 50% opacity.
         const threshold = key.indexOf('auto') === 0 ? 64 : 128;
-        if (key !== 'bar') image.ink = alphaBounds(rgba, image.iw, image.ih, threshold);
+        if (key !== 'bar' && key !== 'background' && key.indexOf('shift_light_') !== 0) image.ink = alphaBounds(rgba, image.iw, image.ih, threshold);
     });
     return images;
 }
