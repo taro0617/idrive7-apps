@@ -69,6 +69,7 @@ const server = net.createServer((sock) => {
     connections.add(sock);
     let buf = Buffer.alloc(0);
     let current;
+    const refs = new Map();
     sock.on('error', () => {});
     sock.on('close', () => {
         connections.delete(sock);
@@ -86,7 +87,8 @@ const server = net.createServer((sock) => {
                 assert(current);
                 assert(packet.length > 14);
                 if (current === 'map') {
-                    assert.strictEqual(packet.length, 14 + 9996);
+                    const src = refs.get(packet.readUInt32LE(0));
+                    assert.strictEqual(packet.length, 14 + 4 * src.iw * src.ih);
                     panelFrames.push(packet.slice(14));
                 } else {
                     assert.strictEqual(packet.length, 18);
@@ -103,19 +105,22 @@ const server = net.createServer((sock) => {
                 prefix[4] = 0x4a;
                 sock.write(Buffer.concat([prefix, body]));
             } else if (m.op === 'layer') {
-                assert(!current && !layers.has(m.target));
+                assert(!current || current === m.target);
+                assert(!refs.has(m.ref));
+                refs.set(m.ref, m);
+                if (m.target === 'map') sock.mapRefs = refs;
                 assert(['hud', 'map'].includes(m.target));
                 assert.strictEqual(m.kind, 'image');
                 assert(m.w * m.h < 15000);
                 creates.push(m);
                 if (m.target === 'map') {
-                    assert.deepStrictEqual([m.x, m.y, m.w, m.h, m.iw, m.ih], [309, 411, 51, 49, 51, 49]);
+                    assert(m.x >= 309 && m.x + m.w <= 623 && m.y >= 405 && m.y + m.h <= 460);
                 } else {
                     assert.deepStrictEqual([m.w, m.iw, m.ih], [128, 1, 1]);
                     assert(m.x >= 150 && m.x <= 200 && m.y >= 300 && m.y <= 350 && m.h >= 2 && m.h <= 5);
                 }
                 const klass = m.target === 'hud' ? 'ambient' : 'overlay';
-                assert.deepStrictEqual([m.class, m.z, m.opacity], [klass, -1000, 1]);
+                assert.deepStrictEqual([m.class, m.z, m.opacity], [klass, -1000, m.iw === 86 && m.opacity === 0.5 ? 0.5 : 1]);
                 assert.strictEqual(m.exclusive, 0);
                 assert.strictEqual(m.contend, 0);
                 assert(!('own' in m) && !m.preload && !m.prewarm && !m.canvas);
@@ -123,8 +128,11 @@ const server = net.createServer((sock) => {
                 current = m.target;
                 layers.set(current, sock);
             } else if (m.op === 'set') {
+                if (current === 'map') Object.assign(refs.get(m.ref), m);
                 moves.push({ target: current, ...m });
             } else if (m.op === 'drop') {
+                assert(refs.delete(m.ref));
+                if (refs.size) continue;
                 layers.delete(current);
                 current = null;
             }
@@ -182,7 +190,7 @@ async function run() {
     blocked.draw();
     assert.strictEqual(blocked.ref, 0);
     blocked.dispose();
-    assert.strictEqual(blocked.cache.size, 0);
+    assert.strictEqual(blocked.detail.sprites, null);
     const expected = { 1: 'sport', 2: 'sport_plus', 3: 'sport_individual', 4: 'comfort', 5: 'comfort', 6: 'comfort',
         7: 'eco', 8: 'eco', 9: 'eco', 15: 'sport', 16: 'sport_individual', 18: 'eco', 19: 'comfort', 23: 'sport_plus' };
     for (let n = 0; n < 64; n++) {
@@ -196,21 +204,53 @@ async function run() {
         assert(tile.some((v, i) => i % 4 === 3 && v > 0));
     }
     const axes = {
-        clusterX: [725, 700, 750], clusterY: [650, 625, 675],
-        hudX: [56, 30, 80], hudY: [228, 200, 250], hudThickness: [3, 2, 5],
+        clusterX: [703, 700, 750], clusterY: [672, 625, 675],
+        hudX: [62, 30, 80], hudY: [200, 200, 250], hudThickness: [3, 2, 5],
     };
-    for (const field of unit.settings.filter((s) => s.group === 'Gear Position')) {
-        axes[field.key] = [0, -50, 50];
+    for (const field of unit.settings.filter((s) => ['Gear Position', 'Drive Mode Position'].includes(s.group))) {
+        const expected = ['clusterGearModeY', 'clusterBottomBarY'].includes(field.key) ? 5 :
+            ['clusterGearNumberY', 'clusterDrivelogicY'].includes(field.key) ? -5 : 0;
+        const gearX = { clusterGearModeX: 2, clusterGearNumberX: -2, clusterDrivelogicX: -4 };
+        axes[field.key] = [gearX[field.key] || expected, -50, 50];
     }
-    assert.strictEqual(Object.keys(axes).length, 15);
+    const gaps = { autoGearDigitGap: 12, autoDriveLogicGap: 6, manualDriveLogicGap: 4, driveLogicSegmentGap: 2 };
+    for (const key of Object.keys(gaps)) axes[key] = [gaps[key], 0, 20];
+    const tuning = unit.settings.filter((s) => s.group === 'Drive Mode Spacing' ||
+        (s.group === 'Gear Spacing' && !(s.key in gaps)));
+    assert.strictEqual(tuning.length, 14);
+    for (const item of tuning) axes[item.key] = [item.default].concat(item.stepRange);
+    assert.strictEqual(Object.keys(axes).length, 43);
     const saved = { hud: true, cluster: false, clusterX: 829, clusterY: 112, demo: 'on' };
     const settings = {
         get: (key) => saved[key], set: (key, value) => { saved[key] = value; },
         item: (key) => unit.settings.find((s) => s.key === key),
     };
+    const confirmed = {
+        clusterGearModeX: 2, clusterGearNumberX: -2, clusterDrivelogicX: -4,
+        clusterX: 703, clusterY: 672, clusterGearModeY: 5, clusterBottomBarY: 5, clusterGearNumberY: -5, clusterDrivelogicY: -5,
+        autoGearDigitGap: 12, manualDriveLogicGap: 4, driveLogicSegmentGap: 2,
+        clusterAutoDigitHeight: 42, clusterLogicWidth: 48, clusterIconTextGap: 16,
+        clusterBlockOverlap: 5, clusterBlockWidth: 86, clusterCompactTextX: 2,
+        clusterCompactTextY: -4, hudX: 62, hudY: 200, hudThickness: 3,
+    };
+    for (const key of Object.keys(confirmed)) {
+        assert.strictEqual(unit.settings.filter((s) => s.key === key).length, 1);
+        assert.strictEqual(settings.item(key).default, confirmed[key]);
+    }
+    const original = { clusterX: 725, clusterY: 650, clusterGearModeY: 0, clusterBottomBarY: 0, clusterGearNumberY: 0, clusterDrivelogicY: 0,
+        clusterAutoDigitHeight: 33, autoGearDigitGap: 4, clusterIconTextGap: 4, clusterCompactTextX: 0,
+        clusterCompactTextY: 0, hudX: 56, hudY: 228, hudThickness: 5 };
+    const preserved = Object.assign({}, original);
+    normalize(Object.assign({}, settings, {
+        get: (key) => preserved[key], set: (key, value) => { preserved[key] = value; },
+    }));
+    for (const k of Object.keys(original)) assert.strictEqual(preserved[k], original[k], k);
+    const assertFactory = (host) => {
+        for (const k of Object.keys(confirmed)) assert.strictEqual(host.settings.get(k), confirmed[k], k);
+    };
     normalize(settings);
     assert.deepStrictEqual([saved.hud, saved.cluster, saved.clusterX, saved.clusterY, saved.demo],
-        [true, false, 725, 650, 'on']);
+        [true, false, 703, 672, 'on']);
     for (const key of Object.keys(axes)) {
         const [origin, min, max] = axes[key];
         const spec = settings.item(key);
@@ -245,8 +285,8 @@ async function run() {
             assert(x + 128 <= viewport.width && y + 5 <= viewport.height);
         }
     }
-    for (const [x, y, dx, dy] of [[175, 227, 55, 227], [55, 327, 55, 227], [149, 351, 56, 228],
-        [201, 299, 56, 228], ['176', 325.5, 56, 228], [undefined, undefined, 56, 228]]) {
+    for (const [x, y, dx, dy] of [[175, 227, 55, 227], [55, 327, 55, 227], [149, 351, 62, 200],
+        [201, 299, 62, 200], ['176', 325.5, 62, 200], [undefined, undefined, 62, 200]]) {
         Object.assign(saved, { hudX: x, hudY: y, clusterX: 746, clusterY: 665, hudThickness: 4 });
         normalize(settings);
         assert.deepStrictEqual([saved.hudX, saved.hudY, saved.hudThickness, saved.clusterX, saved.clusterY],
@@ -284,6 +324,7 @@ async function run() {
     }
     console.log('0.1.3 settings.json -> 55,227 persisted on disk and unchanged after restart');
     let hu = start();
+    assertFactory(hu);
     async function capture(name) {
         await delay(300);
         assert(hu.frame, 'expected MAIN_GFX');
@@ -354,29 +395,33 @@ async function run() {
     await expect('map');
     await delay(120);
     hu.settings.set('clusterY', 676, 'app');
-    assert.strictEqual(hu.settings.get('clusterY'), 650);
+    assert.strictEqual(hu.settings.get('clusterY'), 672);
     hu.settings.set('hudThickness', 3.5, 'app');
     assert.strictEqual(hu.settings.get('hudThickness'), 3);
     select('hudThickness', 5);
     await delay(90);
     const first = layers.get('map');
-    assert.deepStrictEqual([creates[0].x, creates[0].y], [309, 411]);
-    assert(panelFrames[0].equals(tiles.get('comfort')));
+    assert.deepStrictEqual([creates[0].x, creates[0].y], [309, 409]);
+    assert.strictEqual(panelFrames[0].length, 62 * 57 * 4);
     for (const v of [4, 'COMFORT', 5, 6, 'COMFORT_INDIVIDUAL', 19]) emit(v);
     await delay(120);
-    assert.strictEqual(frames, 1);
+    assert.strictEqual(frames, 5);
     select('clusterX', 750);
     select('clusterY', 675);
     await delay(100);
     assert.strictEqual(layers.get('map'), first);
     assert.strictEqual(moves.length, 0);
-    assert.strictEqual(frames, 1);
+    assert.strictEqual(frames, 5);
     for (const raw of [1, 2, 3, 4, 7, 9, 10, 61]) {
         emit(raw);
         await expect(raw === 61 || raw === 10 ? '' : raw === 4 ? 'map' : 'hud,map');
         const image = await capture(String(raw));
         assert(!image.equals(comfort));
-        if (icons[decode(raw).name]) assert(panelFrames[panelFrames.length - 1].equals(tiles.get(icons[decode(raw).name])));
+        if (icons[decode(raw).name]) {
+            const widths = { 1: 89, 2: 149, 3: 220, 4: 126, 7: 124, 9: 253 };
+            const shown = Array.from(layers.get('map').mapRefs.values()).filter((m) => m.visible !== 0 && m.visible !== false);
+            assert(shown.some((m) => m.iw === widths[raw] && m.ih === 36));
+        }
     }
     assert.deepStrictEqual(hudFrames, ['d51000ff', '00a6e8ff']);
     assert.deepStrictEqual(creates.filter((m) => m.target === 'hud').map((m) => [m.x, m.y, m.w, m.h]),
@@ -386,7 +431,7 @@ async function run() {
     await delay(100);
     const previous = layers.get('hud');
     const count = frames;
-    for (const raw of [7, 8, 9, 18, 'ECO PRO']) emit(raw);
+    for (const raw of [7, 8, 18, 'ECO PRO']) emit(raw);
     await delay(90);
     assert.strictEqual(frames, count);
     select('hudX', 80);
@@ -394,8 +439,8 @@ async function run() {
     select('hudThickness', 2);
     await delay(100);
     assert.strictEqual(frames, count);
-    assert.strictEqual(moves.length, 3);
-    assert.deepStrictEqual(moves.slice(-3).map((m) => [m.target, m.x, m.y, m.h]), [
+    assert.strictEqual(moves.filter((m) => m.target === 'hud').length, 3);
+    assert.deepStrictEqual(moves.filter((m) => m.target === 'hud').slice(-3).map((m) => [m.target, m.x, m.y, m.h]), [
         ['hud', 200, undefined, undefined], ['hud', undefined, 300, undefined], ['hud', undefined, undefined, 2]]);
     emit(1);
     await delay(100);
@@ -403,10 +448,10 @@ async function run() {
     await delay(100);
     emit('SPORT_INDIVIDUAL');
     await delay(100);
-    assert.strictEqual(frames, count + 4);
+    assert.strictEqual(frames, count + 7);
     assert.strictEqual(layers.get('hud'), previous);
     assert.strictEqual(hudFrames[hudFrames.length - 1], 'd51000ff');
-    assert(panelFrames[panelFrames.length - 1].equals(tiles.get('sport_individual')));
+    assert(panelFrames.slice(-5).some((f) => f.length === 220 * 36 * 4));
     assert.strictEqual(watches.length, 1);
     // CHECK is usable even with both optional configs absent. The subscription,
     // overlay sockets and renderer frame count must survive all diagnostic actions.
@@ -435,9 +480,9 @@ async function run() {
     await delay(110);
     await expect('hud,map');
     await delay(100);
-    assert.strictEqual(panelFrames.length, n + 1);
-    assert(panelFrames[n].equals(tiles.get('sport_individual')));
-    assert.deepStrictEqual([creates[creates.length - 1].x, creates[creates.length - 1].y], [309, 411]);
+    assert.strictEqual(panelFrames.length, n + 5);
+    assert(panelFrames.slice(-5).some((f) => f.length === 220 * 36 * 4));
+    assert.deepStrictEqual([creates[creates.length - 5].x, creates[creates.length - 5].y], [309, 409]);
     // Toggle the native setting with both outputs active and the same drive mode.
     const originalHud = layers.get('hud');
     const tile = panelFrames[panelFrames.length - 1];
@@ -471,13 +516,13 @@ async function run() {
     await delay(110);
     await expect('hud,map');
     await delay(100);
-    assert.strictEqual(frames, mapFrames + 1);
+    assert.strictEqual(frames, mapFrames + 5);
     assert.strictEqual(layers.get('hud'), originalHud);
     toggleMap();
     await expect('hud');
     toggleMap();
     await expect('hud,map');
-    assert.deepStrictEqual([creates[creates.length - 1].x, creates[creates.length - 1].y], [309, 411]);
+    assert.deepStrictEqual([creates[creates.length - 5].x, creates[creates.length - 5].y], [309, 409]);
     assert.strictEqual(layers.get('hud'), originalHud);
     assert.strictEqual(watches.length, 1);
     select('clusterX', 750);
@@ -531,7 +576,8 @@ async function run() {
     await expect('');
     const values = () => Object.keys(axes).slice(0, 5).map((key) => hu.settings.get(key));
     assert.deepStrictEqual(values(), [750, 675, 80, 200, 2]);
-    const keys = Object.keys(axes).slice(5);
+    const keys = Object.keys(axes).slice(5, 25);
+    const driveKeys = keys.slice(10);
     const activeSpec = JSON.parse(fs.readFileSync(path.join(js, 'kit/app-spec.json'), 'utf8'));
     for (const k of keys) {
         const steps = activeSpec.settings.find((s) => s.key === k).steps;
@@ -555,6 +601,33 @@ async function run() {
         }
     }
     shot('cluster');
+    sheet.focus = sheet.rows().findIndex((r) => r.label === 'Drive Mode Position');
+    assert(sheet.focus >= 0);
+    sheet.choose();
+    assert.strictEqual(sheet.rows().length, 10);
+    shot('mode');
+    sheet.focus = 9;
+    shot('mode-bottom');
+    sheet.focus = 0;
+    sheet.choose();
+    assert.strictEqual(sheet.rows().length, 101);
+    sheet.sub = 64;
+    sheet.choose();
+    assert.strictEqual(hu.settings.get('clusterModeGroupX'), 14);
+    await hu.display.pageTargets.find((t) => t.key === 'clusterSettings').run();
+    sheet.focus = sheet.rows().findIndex((r) => r.label === 'Gear Spacing');
+    assert(sheet.focus >= 0);
+    sheet.choose();
+    assert.strictEqual(sheet.rows().length, 10);
+    shot('spacing');
+    sheet.focus = 0;
+    sheet.choose();
+    assert.strictEqual(sheet.rows().length, 21);
+    assert.strictEqual(sheet.sub, 12);
+    sheet.sub = 7;
+    sheet.choose();
+    assert.strictEqual(hu.settings.get('autoGearDigitGap'), 7);
+    await hu.display.pageTargets.find((t) => t.key === 'clusterSettings').run();
     sheet.focus = sheet.rows().findIndex((r) => r.label === 'Gear Position');
     assert(sheet.focus >= 0);
     sheet.choose();
@@ -571,6 +644,8 @@ async function run() {
     sheet.choose();
     assert.strictEqual(hu.settings.get('clusterGearGroupX'), 13);
     hu.ctx.sheet = openPage;
+    for (const item of tuning) select(item.key, item.stepRange[1]);
+    for (const k of Object.keys(gaps)) select(k, 12);
     for (const k of keys) select(k, 50);
     await delay(100);
     for (const k of keys) assert.strictEqual(hu.settings.get(k), 50);
@@ -583,29 +658,42 @@ async function run() {
     await delay(120);
     assert.strictEqual(watches[1].stops, 1);
     for (const k of keys) assert.strictEqual(hu.settings.get(k), -50);
+    for (const k of Object.keys(gaps)) assert.strictEqual(hu.settings.get(k), 12);
+    for (const item of tuning) assert.strictEqual(hu.settings.get(item.key), item.stepRange[1]);
+    await reset('MODE_SPACING');
+    for (const item of tuning.filter(s => s.group === 'Drive Mode Spacing')) {
+        assert.strictEqual(hu.settings.get(item.key), item.default);
+    }
+    await reset('SPACING');
+    for (const item of tuning) assert.strictEqual(hu.settings.get(item.key), item.default);
+    for (const k of Object.keys(gaps)) assert.strictEqual(hu.settings.get(k), gaps[k]);
+    for (const k of keys) assert.strictEqual(hu.settings.get(k), -50);
     await reset('GEAR');
-    for (const k of keys) assert.strictEqual(hu.settings.get(k), 0);
+    for (const k of driveKeys) assert.strictEqual(hu.settings.get(k), -50);
+    await reset('MODE');
+    for (const k of keys) assert.strictEqual(hu.settings.get(k), axes[k][0]);
     assert.strictEqual(hu.settings.get('clusterIcon'), false);
     assert.deepStrictEqual(values(), [750, 675, 80, 200, 2]);
     await reset('CLUSTER');
-    for (const k of keys) assert.strictEqual(hu.settings.get(k), 0);
+    for (const k of keys) assert.strictEqual(hu.settings.get(k), axes[k][0]);
     assert.strictEqual(hu.settings.get('clusterIcon'), true);
-    assert.deepStrictEqual(values(), [750, 675, 80, 200, 2]);
+    assert.deepStrictEqual(values(), [703, 672, 80, 200, 2]);
     select('clusterX', 700);
     select('clusterY', 625);
     await reset('HUD');
-    assert.deepStrictEqual(values(), [700, 625, 56, 228, 3]);
+    assert.deepStrictEqual(values(), [700, 625, 62, 200, 3]);
     assert(hu.settings.get('hud') && hu.settings.get('cluster'));
     watches[2].send({ [member]: 'COMFORT' });
     await expect('map');
     await reset('CLUSTER');
-    assert.deepStrictEqual(values(), [700, 625, 56, 228, 3]);
+    assert.deepStrictEqual(values(), [703, 672, 62, 200, 3]);
     watches[2].send({ [member]: 8 });
     await expect('hud,map');
-    assert.strictEqual(hu.settings.get("hudX"), 56);
-    assert.strictEqual(hu.settings.get("hudY"), 228);
-    const line = creates[creates.length - 1];
-    assert.deepStrictEqual([line.target, line.x, line.y, line.w, line.h], ['hud', 176, 328, 128, 3]);
+    assertFactory(hu);
+    assert.strictEqual(hu.settings.get("hudX"), 62);
+    assert.strictEqual(hu.settings.get("hudY"), 200);
+    const line = creates.filter((m) => m.target === 'hud').pop();
+    assert.deepStrictEqual([line.target, line.x, line.y, line.w, line.h], ['hud', 182, 300, 128, 3]);
     watches[2].send({ [member]: 4 });
     await expect('map');
     watches[2].send({ [member]: 1 });

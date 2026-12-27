@@ -36,3 +36,14 @@ for (const ch of '0123456789-') glyph(ch, 86, 64, ch);
 for (let n = 1; n <= 8; n++) glyph('auto' + n, 42, 44, String(n));
 [9, 16, 21].forEach((h, i) => glyph('dl' + (i + 1), 48, h));
 glyph('bar', 510, 10);
+
+// Only Kit text and rectangles in the donor-free stage.
+for (const item of [['engine', 'E'], ['steering', 'ST'], ['suspension', 'SU']]) {
+    glyph('mode_' + item[0], 62, 62, item[1]);
+}
+for (const name of ['block', 'block_red', 'block_blue']) glyph('mode_' + name, 86, 8);
+for (const row of [['efficient','ECO'],['efficient_individual','ECO IND'],['comfort','COMFORT'],
+    ['sport','SPORT'],['sportplus','SPORT+'],['sport_individual','SPORT IND']]) {
+    glyph('mode_' + row[0], 150, 31, row[1]);
+    glyph('mode_' + row[0] + '_horizontal', 210, 36, row[1]);
+}

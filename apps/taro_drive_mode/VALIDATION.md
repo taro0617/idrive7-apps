@@ -1,3 +1,27 @@
+# Drive Mode 0.1.13 · 자동 D 기준 고정 배치
+
+[1~8단, 프로그램 전환 6회 왕복 및 6개 안내 레이아웃 대조](../../report/2026-12-27_20-35-55/README.md)
+
+# Drive Mode 0.1.12 · 자동 슬롯과 기본값 복원
+
+[독립 MAP BENCH, HUD 및 Kit](../../report/2026-12-27_20-06-03/README.md)
+
+# Drive Mode 0.1.12 · 고정 슬롯과 주 이미지 기준
+
+[화면·검증·기본값](../../report/2026-12-27_20-06-03/README.md)
+
+# Drive Mode 0.1.11 · DL 및 안내 전환
+
+[레이어 측정과 브라우저 BENCH](../../report/2026-12-27_18-58-24/README.md)
+
+# Drive Mode 0.1.10 · Gear Spacing
+
+[자동·수동 16개 상태 및 DL·일반·축소 실측](../../report/2026-12-27_18-09-01/README.md)
+
+# Drive Mode 0.1.9 · Drive Mode Position
+
+[일반·축소 및 CID 검증](../../report/2026-12-27_17-25-54/README.md)
+
 # Drive Mode 0.1.8 · Gear Position
 
 [이미지와 계기판 전환 검증](../../report/2026-12-27_15-16-05/README.md) · [스프라이트와 배치](GEAR.md)

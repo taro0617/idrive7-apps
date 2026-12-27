@@ -1,4 +1,4 @@
-# Drive Mode 0.1.8
+# Drive Mode 0.1.23
 
 `taro_drive_mode`는 iDrive 7의 읽기 전용 주행 모드 앱이다. 최초 설정은 둘 다 OFF다.
 
@@ -8,6 +8,31 @@
 | 계기판 드라이브 모드 | MAP 아이콘 또는 상세 위젯 |
 
 Runtime이 체크박스 두 개를 저장한다. 앱을 다시 시작하면 설정만 복구하고 새 FES 입력을 기다린다. CID의 Back/Home은 설정을 바꾸지 않는다. MainApp의 자동 시작과 백그라운드 실행이 허용되어야 화면을 닫은 상태에서도 동작한다. 앱 종료 및 Stop all은 두 표시를 정리한다. 렌더러는 별도 서비스이며 이 앱은 설치·재시작·차량 제어를 수행하지 않는다.
+
+## Gear Program
+
+MAP BENCH에서 Vehicle signals → Manual → Gear Position D → Gear Program을 선택한다. Auto D의 작은 숫자는 50%, Auto D + Paddle Manual은 100%, Manual D는 큰 숫자만 표시한다. [입력 근거와 CHECK 수집법](DETAIL.md#gear-source) · [모의 검증](../../report/2026-12-27_21-56-47/README.md)
+
+## 0.1.14 MAP BENCH
+
+`./cluster_map_run.sh`는 실행 시 Gear Number X(-2), Drivelogic X(-4)를 포함한 22개 배치 항목을 app.json 기본값으로 시작한다. 실행 중 조정할 수 있으며 다음 MAP 실행에서 다시 기본값을 적용한다. 차량의 기존 저장값은 유지한다.
+
+## 0.1.13 기본값
+
+유효한 저장값은 자신이 선택한 값이 기본값과 같았더라도 유지한다. 새로 설치하거나 Cluster Settings와 HUD Settings에서 각각 Reset to Default를 실행하면 확정 기본값이 적용된다. 기존 계기판·HUD ON/OFF 상태는 그대로다. Panel X/Y는 기존 저장 형식 호환용이다. 현재 출력은 MAP 기준이며 축소 위치는 (309,411) 기준이다.
+
+- Panel X/Y = 703/672. Gear Mode Y, Bottom Bar Y = +5. Gear Number Y, Drivelogic Y = -5. Auto Digit to D 12, Manual Digit to Drive Logic 4(이전 설정 전용), Drive Logic Segment Gap 2, Auto Digit Height 42, Drive Logic Width 48.
+- 일반은 하단 바 아래 13px를 배치 기준으로 쓴다. 기존 대비 -4px를 한 번만 적용한다. 중심 X427/544/667, 아이콘과 문구는 원본 PNG 폭·높이 100%, Icon to Text 기본 16px다.
+- 축소는 기존 아이콘 50×46, 가로 문구 100%, 블록 86×8 및 겹침 5px를 유지한다. Compact Text X/Y는 +2/-4다. 일반용 배율과 위치를 더하지 않는다.
+- HUD 원점 보정 전 (62,200), 두께 3. 출력 좌상단 (182,300), 128×3이다. 색상·활성화 정책은 기존과 같다.
+
+자동 D와 수동은 드라이브 로직의 기준점을 공유한다. 수동 숫자는 D를 대신한다. Gear Number X/Y는 자동 숫자에만 적용하며, Gear Mode X/Y가 D와 수동 숫자에 공통 적용된다. 이전 키 manualDriveLogicGap은 저장 호환용으로 두고 화면과 계산에서 제외한다. 공통 DL은 Auto D to Drive Logic 및 Drivelogic X/Y로 조정한다.
+
+## 기어 간격
+
+Cluster Settings → Gear Spacing에서 자동 슬롯–D 12px, D–DL 6px, DL 내부 피치 보정을 조정한다. [자동·수동 기준 및 단계별 설정](GEAR.md)을 참고한다. 기존 그룹·부품 좌표는 정렬 후 더한다.
+
+[기어 배치](gear.js)는 단수에 따라 전체를 다시 정렬하지 않는다. 높이 42px에서 4단이 58px로 가장 넓다. 작은 숫자 레이어의 우측은 MAP X491이고 자동 D 문자는 공통 +2에서 4px 왼쪽으로 보정해 X503에 둔다. P/R/N은 문자만 표시한다. 수동 숫자는 공통 슬롯 중심에서 왼쪽 6px, 아래 4px로 보정한다. Gear Mode Y와 Bottom Bar Y는 두 표시 모두 +5다. 사용자별 위치·그룹 보정은 계속 사용할 수 있다.
 
 ## MAP 기어 이미지
 
@@ -23,23 +48,28 @@ Runtime이 체크박스 두 개를 저장한다. 앱을 다시 시작하면 설�
 
 ## MAP 상세 위젯
 
-사용자가 G02에서 기존 MAP 아이콘과 순정 우측 BC·미디어·안내 동시 표시 및 HUD 위치를 확인했다. 0.1.8은 MAP만 사용한다. [상세 표시·신호·BENCH](DETAIL.md)와 [검증 보고서](VALIDATION.md)를 참고한다.
+사용자가 G02에서 기존 MAP 아이콘과 순정 우측 BC·미디어·안내 동시 표시 및 HUD 위치를 확인했다. 0.1.13는 계기판에서 MAP만 사용한다. [상세 표시·신호·BENCH](DETAIL.md)와 [검증 보고서](VALIDATION.md)를 참고한다.
 
-계기판을 켜고 Cluster Settings에서 MAP Detail Widget을 켠다. BMW 및 두 스마트폰 안내의 비활성이 확인되면 상세가 표시된다. CHECK → Summary → Next에서 안내와 기어 상태를 확인한다. 기본값은 기존 아이콘이다. MAP을 사용할 수 없으면 계기판 자체 표시를 해제한다.
+계기판을 켜고 Cluster Settings에서 MAP Detail Widget을 켠다. BMW 및 두 스마트폰 안내의 비활성이 확인되면 상세가 표시된다. CHECK → Summary → Next에서 안내와 기어 상태를 확인한다. 기본값은 축소 Engine이다. MAP을 사용할 수 없으면 계기판 자체 표시를 해제한다.
 
-## 계기판 아이콘
+## 계기판 하단 Drive Mode
 
-계기판 체크가 켜지면 다음 유효한 [FES 판정](mode.js)에 대응하는 원본을 표시한다. 전체 이름과 숫자는 기존 decoder가 결정한다. [표시 매핑](panel.js)은 그 결과만 사용한다.
+[0.1.13 검증과 화면](../../report/2026-12-27_20-35-55/README.md) · [좌표와 스타일](drive_mode.js)
 
-| 표시 파일 | 기존 enum 코드 | 계열 |
+계기판을 켜고 Cluster Settings → MAP Detail Widget을 켠다. 안내가 없다고 확인되면 기어 하단 바 아래 Engine, Suspension, Steering을 차례로 표시한다. Suspension Sport와 Steering Comfort는 고정 시안이다. CHECK의 수신 상태와 구별한다. 안내 중에는 기존 자동 전환·표시 설정에 따라 Engine 가로형만 남긴다. FES 무효·단절·미지원이면 세 칸과 축소 그림을 모두 숨긴다.
+
+Drive Mode Position은 그룹·Engine·Steering·Suspension·Compact Mode 각각 X/Y 1px 단위 ±50이다. 기본값은 0이며 Reset Drive Mode Position은 이 열 축만 복원한다. 먼저 기어와 하단 바를 정렬한 다음 그룹과 개별 보정을 적용한다. 여러 축을 최대로 옮기면 마스크나 MAP 경계를 넘을 수 있다. 축소 Y는 기본값에서 +23까지 전체 아이콘이 MAP 안에 들어간다.
+
+| FES 코드 | 이미지 계열 | 축소 전용 활성 단계 |
 |---|---|---|
-| comfort.rgba | 4, 5, 6, 19 | COMFORT, PLUS, INDIVIDUAL, HYBRID COMFORT |
-| eco.rgba | 7, 8, 9, 18 | ECO PRO, PLUS, INDIVIDUAL, HYBRID ECO |
-| sport.rgba | 1, 15 | SPORT 및 PHEV SPORT STANDARD |
-| sport_plus.rgba | 2, 23 | SPORT+ 및 PHEV SPORT PLUS |
-| sport_individual.rgba | 3, 16 | SPORT INDIVIDUAL 및 PHEV SPORT INDIVIDUAL |
+| 4, 5, 6, 19 | Comfort | 빨강 1 |
+| 1, 15 | Sport | 빨강 2 |
+| 2, 23 | Sport Plus | 빨강 3 |
+| 3, 16 | Sport Individual | 빨강 3 |
+| 7, 8, 18 | Efficient | 파랑 1 |
+| 9 | Efficient Individual | 파랑 2 |
 
-ADAPTIVE, 일반 HYBRID, ELECTRIC 계열, BATTERY CONTROL, BOOST, 미확인 값에는 대응 그림이 없다. 해당 모드는 두 화면의 자체 출력을 해제한다. FES 원본 enum은 [mode.js](mode.js)에 보존한다. 표시용 그룹으로 차량 값을 덮어쓰지 않는다.
+기존 [FES 디코더](mode.js)와 [계열 분류](panel.js)를 사용한다. 로컬 assets/cluster/drive_mode 원본 18개는 [기어 팩](GEAR.md)에 함께 변환한다. 기존 51×49 리소스는 HUD 색상 참조용으로 유지한다.
 
 ## 모드별 HUD
 
@@ -56,15 +86,15 @@ MAIN의 왼쪽은 각 표시의 독립 토글, 오른쪽은 대상별 설정이�
 | Cluster Settings | clusterDetail | MAP Detail Widget | OFF | ON/OFF |
 | Cluster Settings | clusterAuto | Auto Compact on Guidance | ON | ON/OFF |
 | Cluster Settings | clusterIcon | MAP Drive Mode Icon | ON | ON/OFF |
-| HUD Settings | hudX | Line Position X (relative) | 56 | 30–80 |
-| HUD Settings | hudY | Line Position Y (relative) | 228 | 200–250 |
+| HUD Settings | hudX | Line Position X (relative) | 62 | 30–80 |
+| HUD Settings | hudY | Line Position Y (relative) | 200 | 200–250 |
 | HUD Settings | hudThickness | Line Thickness | 3 | 2–5 |
 
 [layout.js](layout.js)는 기존 저장값을 축별로 검증한다. 기존 키와 토글을 보존한다. 이전 0.1.2의 위쪽 배치와 새 범위가 겹치지 않아, 범위를 벗어나는 값만 해당 기본값으로 복구한다. HUD를 끈 사용자에게 새 HUD 렌더링을 자동으로 활성화하지 않는다. 좌표 저장·반영은 MGU settings와 앱의 설정 변경 콜백을 이용한다. 정수 직접 입력 위젯은 현재 Kit에서 지원하지 않으므로 기존 Numeric 선택 목록을 쓴다. [입력 경로](../../docs/NATIVE_UI.md#cluster-position)
 
 - 이전 clusterMap과 panel 좌표는 저장 호환용 숨김 설정이다. Reset은 표시 중인 설정만 복구한다.
 - HUD는 560×280 가시 창의 좌상단이 (0,0)이다. MGU와 저장 파일의 hudX, hudY, BENCH 설정 패널은 이 원점 기준이다. 조정 단위는 1px이다. 폭은 128px로 고정한다.
-- 800×480 전체 타깃의 가시 창은 (120,100)에서 시작한다. [Hud.x/y](hud.js)에서 출력 명령을 만들 때만 (120,100)을 더한다. 기본값 (56,228)은 기존 (176,328)에 나타난다. 상대 최솟값 (30,200)은 (150,300), 최댓값 (80,250)은 (200,350)이 된다. 두께와 계기판 좌표에는 오프셋을 적용하지 않는다.
+- 800×480 전체 타깃의 가시 창은 (120,100)에서 시작한다. [Hud.x/y](hud.js)에서 출력 명령을 만들 때만 (120,100)을 더한다. 기본값 (62,200)은 (182,300)에 나타난다. 상대 최솟값 (30,200)은 (150,300), 최댓값 (80,250)은 (200,350)이 된다. 두께와 계기판 좌표에는 오프셋을 적용하지 않는다.
 - [layout.js](layout.js)는 0.1.3의 정수 X 150–200을 30–80으로, Y 300–350을 200–250으로 이관한다. 축마다 판정한 뒤 같은 키에 저장한다. 이미 이관한 값과 정상 두께·스위치·계기판 위치를 보존한다. 예전 값 (175,327)은 (55,227)로 저장되고 재기동 후에도 같은 곳에 보인다.
 - HUD 조정 범위는 속도·Sport RPM 예약 구역과 겹친다. 순정선과 실제 겹치는지, 속도·경고를 가리지 않는지는 차종과 표시 레이어 순서에 따라 달라진다. 경고 우선권을 해제하지 않는다. 승인된 정차 확인 전에는 HUD를 OFF로 유지한다.
 
@@ -115,6 +145,14 @@ DRIVE_MODE_FRAMES=/tmp/taro-cid "$NODE_BIN" kit/tools/test_taro_drive_mode.js
 ## 화면 조정
 
 드롭다운의 위치·두께를 변경하면 [Widget](widget.js)이 해당 대상의 좌표 또는 높이만 보낸다. 신호 선택과 화면 배치에 영향을 주는 설정은 분리해 유지한다. 실차가 다른 해상도를 광고하면 출력을 생략한다. [타깃 규약](../../AGENTS.md#drive-mode-rendering)을 따른다.
+
+## 내비게이션 경로 안내 · MAP BENCH
+
+프로젝트 루트에서 ./cluster_map_run.sh를 실행한다. 기본 http://127.0.0.1:8078/ 에서 Vehicle signals → Manual, 주행 모드, gear 1~8, Gear Program, Drive Logic을 선택한다. Center Screen에서 계기판, MAP Detail Widget, Auto Compact on Guidance, Compact Engine을 켠다. [모의 입력 계약](DETAIL.md) · [BENCH 화면](../../report/2026-12-27_20-35-55/README.md)
+
+Navigation Route Guidance → OFF는 상세, ON은 축소다. OFF로 돌아오면 최신 기어·DL·FES가 보인다. MAP Grid는 20px 눈금, 녹색 테두리는 상세 배치 기준이다. OFF/ON은 경로 신호만 주입한다. 자동 전환 OFF나 계기판 OFF는 기존 표시 정책에 따른다. 설정은 BENCH에 저장되며 모의 제어는 앱 패키지에 들어가지 않는다.
+
+Drive Mode Spacing의 Icon to Text는 알파 기준 0~16px, 기본 16이다. Compact Text X/Y와 Compact Block X/Y는 각각 ±24px로 기존 Compact Mode X/Y 이후 더한다. Block Width는 43~96px이고 높이는 원본 비율을 따라간다. Block Overlap은 원본 기준 0~5px다. 86×8에서 기본값 5는 X=0/81/162다. 축소할 때 각 원점에 폭/86을 곱한다. 순정 안내 가시성은 정차 후 최소 이동으로 확인한다.
 
 ## BENCH
 

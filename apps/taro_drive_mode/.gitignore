@@ -4,3 +4,4 @@
 /gear.pack
 # Owner-provided local artwork; never include it in a Store checkout.
 /assets/cluster/main/*.png
+/assets/cluster/drive_mode/*.png

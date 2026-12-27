@@ -32,7 +32,28 @@ function route(native, cp, aa) {
     return native === 'INACTIVE' && cp === false && aa === false ? 'Idle' : 'Unknown';
 }
 
-function gearInfo(actual, backup, md) {
+// Only accept a dedicated, self-describing lever enum in the active HU
+// schema. Do not infer a gate from generic drive, sport or manual flags.
+function leverGate(payload, schema) {
+    if (!schema || !Array.isArray(schema.e)) return undefined;
+    let result;
+    for (const def of schema.e) {
+        if (!def || def.t !== 'Enum' || !def.e || !/lever|wahlhebel/i.test(def.n)) continue;
+        if (/paddle|button|request|direction|intervention|event/i.test(def.n)) continue;
+        const names = Object.keys(def.e);
+        if (names.indexOf('D') < 0 || !names.some((s) => /^(MS|M_S|S|DS)$/.test(s))) continue;
+        const key = payload && enumName(payload[def.n], def);
+        if (!Object.prototype.hasOwnProperty.call(def.e, key)) return null;
+        const gate = key === 'D' ? 'D' : /^(MS|M_S|S|DS|M)$/.test(key) ? 'MS' : null;
+        if (!gate || (result && gate !== result)) return null;
+        result = gate;
+    }
+    return result;
+}
+
+// selector is an independent, normalized lever observation. The existing VI
+// forward stage and the PT display position do not establish the M/S gate.
+function gearInfo(actual, backup, md, selector) {
     let position, n;
     if (actual) {
         const raw = actual.statusActualStageDrive;
@@ -56,8 +77,15 @@ function gearInfo(actual, backup, md) {
         if (code === 'S_MINUS_PROGRAMM') drive = 'S';
         if (code === 'DUNKELSCHALTUNG') drive = 'D';
     }
-    const dl = drive === 'M' || drive === 'D' ? stage : '';
-    return { gear, mode: drive || 'Unknown', shift: drive + dl, program: drive, step: dl };
+    // A manual display program alone does not identify the source of a shift.
+    // Keep the previous M display on HUs without a verified selector decoder.
+    let mode = drive || 'Unknown';
+    if (drive === 'M' && selector !== undefined) {
+        if (selector === 'D') mode = 'Paddle';
+        else if (selector !== 'MS') mode = 'Unknown';
+    }
+    const dl = mode === 'Unknown' || mode === 'S' ? '' : stage;
+    return { gear, mode, shift: mode === 'Unknown' ? '' : drive + dl, program: drive, step: dl };
 }
 
 function setup(value, schema) {
@@ -87,14 +115,21 @@ function snapshot(model, state) {
         const f = model[id].fields[i || 0];
         return f.live ? f.sample : undefined;
     };
-    const gear = gearInfo(read('VI'), read('VI', 1), read('MD'));
+    const actual = read('VI'), backup = read('VI', 1);
+    const a = leverGate(actual, model.VI.fields[0].schema);
+    const b = leverGate(backup, model.VI.fields[1].schema);
+    // Absent contract: keep legacy program handling. A known but invalid,
+    // disconnected or conflicting selector must not resurrect a manual mode.
+    let selector = a === undefined ? b : a;
+    if (a !== undefined && b !== undefined && a !== b) selector = null;
+    const gear = gearInfo(actual, backup, read('MD'), selector);
     const settings = setup(read('MD', 1), model.MD.fields[1].schema);
     const native = enumName(read('NAV'), model.NAV.fields[0].schema) || read('NAV');
     const carplay = read('CP'), android = read('AA');
     const guidance = route(native, carplay, android);
     const engine = settings.engine !== '--';
     return {
-        gear: gear.gear, shift: gear.shift, mode: gear.mode, step: gear.step, guidance, native, carplay, android,
+        selector, gear: gear.gear, shift: gear.shift, mode: gear.mode, step: gear.step, guidance, native, carplay, android,
         engineLabel: engine ? 'ENGINE' : 'FES',
         engine: engine ? settings.engine : (state && state.value) || '--',
         steering: settings.steering, suspension: settings.suspension,
@@ -105,4 +140,4 @@ function definitions() {
     return sources.concat(services);
 }
 
-module.exports = { sources, definitions, step, enumName, route, gearInfo, setup, snapshot };
+module.exports = { sources, definitions, step, enumName, route, leverGate, gearInfo, setup, snapshot };

@@ -292,15 +292,22 @@ CLUSTER는 실제 DKOMBI/HUD 출력에 사용하는 cluster-render 구현과 프
 - DUNKELSCHALTUNG 단독으로 D 확정 금지. 미수신, 미지원, 무효, 오래된 값과 연결 오류를 구분하고 원시 타입과 센티널을 보존한다. FES·단수·기어박스 프로그램·DL 사이의 추론과 확인되지 않은 DL 1/2/3 상수 매핑을 금지한다.
 - 진단 메모리는 최근 20회 변경까지 유지한다. CRC/Alive 제외, 통지 수와 변경 수를 구분한다. FREEZE는 표시만 고정하고 수신은 계속한다. 진단 화면은 초당 최대 2회 갱신하고 버튼은 즉시 반영한다. 사진용 데이터 파일 저장·전송 금지. CHECK를 닫을 때는 DETAIL과 공유하는 구독을 유지한다.
 
-### 7.2 MAP 상세 위젯 0.1.8
+### 7.2 MAP 상세 위젯 0.1.13
 
 - [입력 계약 및 시험 순서](apps/taro_drive_mode/DETAIL.md)를 읽는다. G02의 MD 변경 알림 _1/_2/_3만 DL 1/2/3이다. 원본 숫자를 순번으로 추정하지 않는다. DUNKELSCHALTUNG은 표시 생략이다. VI 전진 위치와 결합할 때만 D로 표시한다. M_MINUS_PROGRAMM은 M, S_MINUS_PROGRAMM은 S 후보다. P/R/N, 무효 및 미수신 시 단계는 숨긴다. PT의 1.5초 비교 정책을 MD에 적용하지 않는다.
 - [subscription.js](apps/taro_drive_mode/subscription.js)에서 수신 등록 후 온라인 시 지원 getter를 읽는다. 최초 실패 뒤 최대 2회 재시도한다. 새 이벤트와 세션 변경은 이전 응답·재시도를 폐기한다. 알림 전용 필드는 첫 통지 전 미확인이다. 연결 중 변경형 상태는 나이로 폐기하지 않는다. 무효·서비스 단절·종료 시 현재 표시에 쓰지 않으며 복귀 시 새로 동기화한다. 상시 조회 금지.
-- MAP 1088×480, 중심 (544,240), 주요 콘텐츠 기준 (286,72,504,368). 기존 COMPACT는 (309,411) 51×49다. 옛 panel 설정은 보존만 한다. BC 보존을 위해 panel 획득·대체 출력 금지. HUD는 독립 처리한다.
+- MAP 1088×480, 중심 (544,240), 주요 콘텐츠 기준 (286,72,504,368). COMPACT는 (309,411)부터 가로형 Engine을 배치한다. 옛 panel 설정은 보존만 한다. BC 보존을 위해 panel 획득·대체 출력 금지. HUD는 독립 처리한다.
 - 상세 설정이 켜지고 순정 INACTIVE와 CarPlay·Android Auto false가 모두 확인되어야 DETAIL이다. 안내 시작·미확인·단절은 상세를 즉시 해제한다. 안내 중 자동 전환 OFF는 상세를 강제하지 않고 계기판 표시를 쉰다. COMPACT에서도 입력을 유지한다.
-- [기어 렌더링 계약](apps/taro_drive_mode/GEAR.md)과 [그룹 배치](apps/taro_drive_mode/gear.js)를 확인한다. 사용자 G02에서 기존 텍스트 MAP과 BC·미디어 동시 표시를 확인했다. 기어 위치는 VehicleInformation, 프로그램과 DL은 MD를 우선한다. P에서 유효한 DL은 허용하고 R/N에서는 숨긴다. 유효한 전진 위치와 MD 프로그램이 함께 있어야 D/M을 표시한다.
+- [기어 렌더링 계약](apps/taro_drive_mode/GEAR.md)과 [그룹 배치](apps/taro_drive_mode/gear.js)를 확인한다. 사용자 G02에서 기존 텍스트 MAP과 BC·미디어 동시 표시를 확인했다. 기어 위치는 VehicleInformation, 프로그램과 DL은 MD를 우선한다. P/R/N에서는 기어 문자만 표시하고 단수와 DL을 숨긴다. 유효한 전진 위치와 MD 프로그램이 함께 있어야 D/M을 표시한다.
 - app.json의 gearSprites는 로컬 PNG 원본을 읽어 빌드 때만 분할한다. 원본·gear.pack은 소유자 로컬 전용이다. GitHub나 공개 stage에 넣지 않는다. 동일 세션에서 이미 등록한 그림은 set으로 이동·숨김·불투명도만 수정한다. DL 3장은 아래에서 위 순으로 켠다. 같은 입력에서 전송 0회, 내비게이션 시작·종료와 렌더러 재접속 시 레이어 잔존 여부를 점검한다.
 - 계기판 Gear Position의 10축은 -50..50px 정수다. 그룹은 하단 바도 옮긴다. 원점 정렬 뒤 개별 보정을 적용한다. 바와 DL 3장은 각각 고유 ref를 갖는다. 장식·시프트 라이트 확장 시 장치의 실제 레이어 상한과 경고 우선권을 다시 확인한다. 독립 MAP BENCH에서 노출·숨김을 따로 집계한다. 순정 BC·안내·경고 보존의 최종 판정은 정차 실차에서 한다.
+
+- [하단 표시](apps/taro_drive_mode/drive_mode.js)는 MAP 하단 바 중심과 하단+13을 사용한다. 서스펜션 기준 엔진은 왼쪽 117px, 핸들은 오른쪽 123px, 개별 보정은 그룹 정렬 후 적용한다. Drive Mode Position 10축은 ±50px, 1px 단위로 각각 저장·초기화한다. 축소 그룹은 독립 보정한다.
+- Engine만 유효한 FES에 따라 갱신한다. Suspension Sport, Steering Comfort는 고정 시안이다. 수신값으로 기록하지 않는다. 모드 PNG 18장은 로컬 전용이며 기존 gear.pack에 포함한다. MAP 최대 30 refs(표시 최대 13, 축소 5), HUD 별도 1장이다. 안내 전환과 연결 단절 시 잔존 표시를 검사한다.
+- 일반 모드는 Engine → Suspension → Steering 순으로 블록 없이 표시한다. 축소 모드만 문구·단계를 같은 왼쪽에 맞춘다. [Gear Spacing](apps/taro_drive_mode/GEAR.md)에서 공통 자동 슬롯 12/6, DL 피치 기준값 2를 조정한다. 원본 Y=0/14/27 및 48px 폭을 기준으로 배율을 함께 적용한다. D/M 각각 실제 표시 경계로 가운데 및 하단을 맞춘 뒤 사용자 보정을 적용한다. 자동·수동 1~8단과 경로 전환에서 픽셀 경계를 검증한다.
+- MAP BENCH는 ./cluster_map_run.sh로 시작한다. [로컬 주입기](kit/tools/bench_taro_gearbox.js)는 /signals로 원본 NAV·CP·AA를 주입한다. 화면 정책은 앱 route()에만 둔다. 실제 신호 코드에 임의 초기값 또는 테스트 플래그를 넣지 않는다. 일반 3열 간격은 129px, 아이콘·문구 기본 16px, 축소 86×8 블록 피치는 원본 알파 중첩을 피한 81px이다.
+- [확정 기본값과 단수별 관측](report/2026-12-27_20-06-03/README.md). 기존의 유효한 저장값은 보존한다. 현재 키로 설치·개별 초기화·재시작을 검증한다. Panel (703,672)는 호환 저장값이다. 실제 MAP에 더하지 않는다. 자동 숫자는 42px 높이, 가장 넓은 4단(58px) 기준 슬롯 안에서 오른쪽 정렬한다. 수동은 D 기준 영역에 놓는다. 일반 3열 아이콘과 문구는 원본 PNG의 폭·높이를 그대로 쓰고 가시 영역을 정수 좌표로 정렬한다. 가로형 축소 위젯은 별도 크기를 쓴다.
+- [프로그램 전환](report/2026-12-27_20-35-55/README.md)에서 Gear Number Y와 Drivelogic Y 기본값 -5를 확인한다. Gear Number는 자동 숫자, Gear Mode는 D와 수동 큰 숫자의 공통 위치다. manualDriveLogicGap 키는 저장 호환용으로만 둔다. 단수·프로그램으로 DL 좌표를 다시 계산하지 않는다. 새 PNG로 교체할 때 번호별 알파 중심과 슬롯 최대 폭을 다시 확인한다.
 
 ## 8. UI 및 렌더링 계약
 
@@ -327,14 +334,14 @@ CLUSTER는 실제 DKOMBI/HUD 출력에 사용하는 cluster-render 구현과 프
 | 타깃과 가시 영역 | MGU 설정 | 기본값 | 범위와 간격 |
 |---|---|---:|---|
 | DKOMBI map 1088×480 | MAP Icon | (309,411) | 51×49 고정 |
-| HUD 가시 창 560×280 | HUD Settings / Line Position X (relative) | 56 | 30–80, 1px |
-| 수평선 좌상단, 폭 128px 고정 | Line Position Y (relative) | 228 | 200–250, 1px |
+| HUD 가시 창 560×280 | HUD Settings / Line Position X (relative) | 62 | 30–80, 1px |
+| 수평선 좌상단, 폭 128px 고정 | Line Position Y (relative) | 200 | 200–250, 1px |
 | 수평선 높이 | Line Thickness | 3 | 2–5, 1px |
 
 - **HUD 상대 좌표**. BENCH의 [HUD_WINDOW](../apps/shared/visible.js)는 800×480 타깃 안의 (120,100,560,280)이다. 창 좌상단 (0,0)이 MGU·저장·초기화의 원점이다. 가시 픽셀은 X 0–559, Y 0–279다. 가시 범위와 조정 가능 범위를 구별한다. MAP은 자체 원점을 쓴다.
 - [cluster-render 계약](../idrive-apps/native/cluster-render/PROTOCOL.md#L108)은 타깃의 좌상단 기준이다. [Hud.x/y](apps/taro_drive_mode/hud.js)에서만 (X+120,Y+100)으로 변환한다. 레이어 생성·이동·재접속 시 항상 저장된 상대값에서 시작한다. 폭과 두께는 그대로 보낸다. BENCH 전용 보정, 누적 이동, 임의의 해상도 비례 환산을 금지한다. 가시 창 상대 좌표를 직접 받는 API는 지원 계약을 확인한 뒤 변환을 생략한다.
 - [저장값 이관](apps/taro_drive_mode/layout.js)은 시작 시 0.1.3 절대 좌표인 hudX 150–200에서 120, hudY 300–350에서 100을 빼고 기존 키에 저장한다. 축마다 판정하며 새 범위와 겹치지 않아 재시작해도 중복 차감되지 않는다. 부분 이관·한 축 누락·잘못된 값·다른 설정 보존과 재시작을 시험한다. 새 규격이 과거 범위와 겹치게 되면 별도 데이터 버전을 도입한다.
-- BENCH의 실제 색상 픽셀 및 /events 레이어를 대조한다. 기본 (56,228)은 타깃 [176,304)×[328,331)에 대응한다. 경계값과 1px 이동 전후, 재시작 및 렌더러 재접속에서 같은 원점을 적용한다. 승인된 정차 실차 검증 전까지 실차의 픽셀 일치와 순정 경고 가시성은 미확인이다.
+- BENCH의 실제 색상 픽셀 및 /events 레이어를 대조한다. 기본 (62,200)은 타깃 [182,310)×[300,303)에 대응한다. 경계값과 1px 이동 전후, 재시작 및 렌더러 재접속에서 같은 원점을 적용한다. 승인된 정차 실차 검증 전까지 실차의 픽셀 일치와 순정 경고 가시성은 미확인이다.
 - HUD의 모든 조정 범위는 HUD_WINDOW 안이고 BENCH의 HUD_BMW 순정 예약 영역과 겹친다. BENCH에 표시되는 경계선은 OEM 레이어 합성 증거가 아니다. 속도, RPM, 경고, 안전띠, 안내를 보호하며 exclusive·contend·guide_hold 또는 순정 표시 강제 해제를 사용하지 않는다.
 - [mode.js](apps/taro_drive_mode/mode.js)가 FES raw를 해석한다. [panel.js](apps/taro_drive_mode/panel.js)는 확인된 Comfort 전체를 comfort, Eco 전체를 eco로 묶고 Sport, Sport+, Sport Individual을 sport, sport_plus, sport_individual로 구분한다. 확인된 PHEV 세부 모드만 포함한다. 원본 이름과 표시 이름을 보존한다. 확인되지 않은 계열, 무효·미수신에는 타일을 만들지 않는다.
 - [hud.js](apps/taro_drive_mode/hud.js)는 Eco 파랑 #00A6E8과 Sport 공통 빨강 #D51000을 사용한다. 원본 불투명 픽셀의 최빈색과 일치해야 한다. HUD에 아이콘·텍스트·흰 선을 넣지 않는다. Comfort·미지원·무효는 레이어와 연결이 없어야 한다. 색상 전환 때만 단색 RGBA를 전송하고 폭과 두께는 quad 크기로 처리한다.
@@ -406,3 +413,5 @@ CLUSTER는 실제 DKOMBI/HUD 출력에 사용하는 cluster-render 구현과 프
 매 작업마다 변경 파일·기능·근거(원본 commit/경로), 실제 빌드·테스트 명령과 결과, CID/Cluster/HUD 개별 상태, 인터페이스/미확인 값, 실차 작업 유무, 가정과 남은 위험·후속 작업을 보고한다.
 
 다음 개발 목표는 BASE의 `apps/taro_drive_mode/`를 작성하거나 기존 코드에서 해당 기능을 확인하고, FES 읽기 전용 상태 → CID 또는 필요한 투명 Cluster/HUD 표시를 각각 검증하는 것이다. M1/M2, DL, 배기, TBT는 실제 인터페이스와 사용자가 요청한 범위가 확인된 뒤 독립적으로 구현한다. 개발 환경을 통합하는 별도 프로젝트를 만들지 않는다.
+
+- Drive Mode [기어 프로그램 검증](apps/taro_drive_mode/DETAIL.md#gear-source)은 물리적 게이트와 표시 프로그램을 따로 판정한다. 전진 D·표시 M·패들 입력·경과 시간만으로 조작 출처를 단정하지 않는다. 독립 레버 필드는 대상 HU 정의와 패들/기어봉 비교 로그로 확인한다. BENCH의 mockLever는 차량 manifest와 배포 번들에 넣지 않는다.

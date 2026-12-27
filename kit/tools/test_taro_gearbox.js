@@ -130,6 +130,12 @@ async function test() {
         latest = cv;
     } });
     hu.ctx.app = new EventEmitter();
+    const trace = [];
+    const info = hu.ctx.log.info;
+    hu.ctx.log.info = (line) => {
+        if (typeof line === 'string' && line.indexOf('[GearTrace]') === 0) trace.push(line);
+        else info.call(hu.ctx.log, line);
+    };
     const bench = fixture(hu);
     let watch = 0, release = 0;
     const liveWatch = hu.ctx.signals.watch;
@@ -140,7 +146,15 @@ async function test() {
         sub.shutdown = () => { release++; return Promise.resolve(); };
         return sub;
     };
+    const gearbox = require(path.join(js, 'gearbox'));
+    let model;
+    gearbox.diagnostics = (now) => {
+        const diag = diagnostics(now);
+        model = diag.model;
+        return diag;
+    };
     hu.start();
+    gearbox.diagnostics = diagnostics;
     async function shot(name) {
         await pause(600);
         assert(latest, name);
@@ -169,6 +183,29 @@ async function test() {
             NAV: { guidanceState: 'INACTIVE' },
             CP: { projectedGuidanceActive: false }, AA: { projectedGuidanceActive: false },
         });
+        const changeGate = (gate, counter) => bench.inject({ VI: { statusGearboxDrive: {
+            statusActualStageDrive: 'D', statusActualGearDrive: 'G4', mockLever: gate, alive: counter,
+        } } });
+        const summary = () => model.cluster;
+        changeGate('D', 1);
+        assertEqual(summary().mode, 'Paddle');
+        const count = trace.length;
+        changeGate('D', 2);
+        assertEqual(trace.length, count);
+        changeGate('MS', 3);
+        assertEqual(summary().mode, 'M');
+        assertEqual(trace.length, count + 1);
+        assert(trace[trace.length - 1].includes('mockLever'));
+        assert(trace.some((s) => s.includes('MD/0') && s.includes('M_MINUS_PROGRAMM')));
+        changeGate('D', 4);
+        assertEqual(summary().mode, 'Paddle');
+        bench.inject({ VI: { online: false } });
+        assertEqual(summary().mode, 'Unknown');
+        bench.inject({ VI: { online: true } });
+        assertEqual(summary().mode, 'Unknown');
+        changeGate('MS', 5);
+        assertEqual(summary().mode, 'M');
+        if (out) fs.writeFileSync(path.join(out, 'mock-GearTrace.log'), trace.join('\n') + '\n');
         await shot('detail-summary');
         await hit('Next');
         await shot('detail-sync');

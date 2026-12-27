@@ -3,10 +3,10 @@
 const mgu = require('./kit/mgu');
 const { decode, iface, field, member } = require('./mode');
 const { Hud } = require('./hud');
-const { normalize, coordinate, offsets } = require('./layout');
+const { normalize, coordinate, offsets, modeOffsets } = require('./layout');
 const { Panel } = require('./panel');
-const { diagnostics, attach } = require('./gearbox');
-const { definitions, snapshot } = require('./vehicle');
+const { diagnostics, attach, raw } = require('./gearbox');
+const { definitions, snapshot, leverGate } = require('./vehicle');
 
 function background(ctx) {
     const settings = ctx.settings;
@@ -36,6 +36,8 @@ function background(ctx) {
         rows.push(['Guidance / BMW, CarPlay, AA', view.guidance + '   ' +
             [view.native, view.carplay, view.android].map((v) => v === undefined ? '?' : String(v)).join('   /   ')]);
         rows.push(['Gear   /   Program + DL', view.gear + '   /   ' + (view.shift || '--')]);
+        rows.push(['Lever gate / display', (view.selector === undefined ? 'No field' : view.selector || '?') + ' / ' +
+            (view.mode === 'Paddle' ? 'Paddle' : view.mode)]);
         rows.push([view.engineLabel + ' / STEERING / SUSPENSION',
             [view.engine, view.steering, view.suspension].join('   /   ')]);
         specs.forEach((def) => {
@@ -57,10 +59,34 @@ function background(ctx) {
 
     // PT/MD retain their CHECK counters even while running for the cluster.
     // No gear or route callback touches HUD, drives a signal or calls a setter.
+    // CHECK-only comparison trace. Read existing notifications, including
+    // selector candidates that the display decoder intentionally ignores.
+    const observed = new Map();
+    function trace(id, index, payload) {
+        if (!checkVisible || paused || stopped || !payload) return;
+        if (id !== 'VI' && id !== 'PT' && id !== 'MD') return;
+        if (id === 'MD' && index) return;
+        const name = model[id].fields[index];
+        let value = payload;
+        if (id === 'VI' && index) {
+            value = {};
+            for (const key of Object.keys(payload)) {
+                if (/gear|shift|stage|program|lever|selector|paddle|schalt|wahlhebel/i.test(key)) {
+                    value[key] = payload[key];
+                }
+            }
+        }
+        const text = raw(value, true);
+        if (observed.get(name) === text) return;
+        observed.set(name, text);
+        ctx.log.info('[GearTrace] ' + Date.now() + ' ' + id + '/' + index + ' ' + text);
+    }
+
     const sink = {
         model,
         data(id, index, payload) {
             if (id === 'FES') return fes(payload);
+            trace(id, index, payload);
             const f = model[id].fields[index];
             if (id === 'MD' || id === 'PT') {
                 const old = f.changes, wasLive = f.live;
@@ -70,9 +96,10 @@ function background(ctx) {
                 if (f.live && f.sample === payload && id !== 'VI') return;
                 if (id === 'VI' && f.live && f.sample && payload) {
                     const prev = f.sample;
-                    if (index ? prev.statusGearSelectionDrive === payload.statusGearSelectionDrive :
+                    const sameGate = leverGate(payload, f.schema) === leverGate(prev, f.schema);
+                    if (sameGate && (index ? prev.statusGearSelectionDrive === payload.statusGearSelectionDrive :
                         prev.statusActualGearDrive === payload.statusActualGearDrive &&
-                        prev.statusActualStageDrive === payload.statusActualStageDrive) return;
+                        prev.statusActualStageDrive === payload.statusActualStageDrive)) return;
                 }
                 f.sample = payload;
                 f.live = true;
@@ -81,6 +108,10 @@ function background(ctx) {
         },
         availability(id, value) {
             const svc = model[id];
+            if (checkVisible && (id === 'VI' || id === 'MD' || id === 'PT') && value !== svc.availability) {
+                ctx.log.info('[GearTrace] ' + Date.now() + ' ' + id + ' ' + value);
+                if (value !== 'Online') svc.fields.forEach((f) => observed.delete(f));
+            }
             if (id === 'MD' || id === 'PT') diag.availability(id, value);
             else {
                 svc.availability = value;
@@ -149,10 +180,11 @@ function background(ctx) {
     ctx.settings.onChange((key) => {
         if (!key || ['hud', 'cluster', 'clusterDetail', 'clusterIcon', 'clusterAuto'].includes(key)) return sync();
         const moveGear = offsets.indexOf(key) >= 0;
-        if (!moveGear && !['clusterX', 'clusterY', 'hudX', 'hudY', 'hudThickness'].includes(key)) return;
+        const moveMode = modeOffsets.indexOf(key) >= 0;
+        if (!moveGear && !moveMode && !['clusterX', 'clusterY', 'hudX', 'hudY', 'hudThickness'].includes(key)) return;
         const accepted = coordinate(settings, key);
         if (accepted !== settings.get(key)) return settings.set(key, accepted, 'app');
-        if (moveGear) panel.reposition();
+        if (moveGear || moveMode) panel.reposition();
         else if (key.indexOf('hud') === 0) hud.place();
     });
     if (ctx.app) ctx.app.on('shutdown', stop);
@@ -164,7 +196,22 @@ function background(ctx) {
     sync();
     return {
         stop, check: diag,
-        checking(visible) { checkVisible = visible; sync(); },
+        checking(visible) {
+            checkVisible = visible;
+            observed.clear();
+            if (visible) ctx.log.info('[GearTrace] ' + Date.now() + ' CHECK start (latest samples follow)');
+            sync();
+            if (visible) {
+                const vi = model.VI.fields[0].schema;
+                if (vi && Array.isArray(vi.e)) {
+                    const fields = vi.e.filter((e) => e && e.n).map((e) => e.n);
+                    ctx.log.info('[GearTrace] VI/0 fields ' + fields.join(','));
+                }
+                for (const id of ['VI', 'MD', 'PT']) {
+                    model[id].fields.forEach((f, i) => { if (f.live) trace(id, i, f.sample); });
+                }
+            }
+        },
         observe(fn) { listener = fn; fn(state); },
     };
 }

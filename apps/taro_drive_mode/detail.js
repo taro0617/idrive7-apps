@@ -1,31 +1,18 @@
 'use strict';
 
 const { Canvas } = require('./kit/canvas');
+const { addModes } = require('./drive_mode');
 const { plan, sprites } = require('./gear');
 
 // MAP-local coordinates. Keep these boxes independent of the gauge mask.
 // X4M is a plain type sample, not an OEM logo. No active RPM / shift-light layer.
 const blocks = {
-    logo:       { x: 394, y: 75, w: 300, h: 65, size: 39, align: 'center', text: 'X4M' },
-    engine:     { x: 314, y: 325, w: 150, h: 75, size: 25, labelSize: 17, align: 'center' },
-    steering:   { x: 469, y: 325, w: 150, h: 75, size: 25, labelSize: 17, align: 'center' },
-    suspension: { x: 624, y: 325, w: 150, h: 75, size: 25, labelSize: 17, align: 'center' },
+    logo: { x: 394, y: 75, w: 300, h: 65, size: 39, align: 'center', text: 'X4M' },
 };
-const idle = '#a6b9cb', white = '#f3f5fc';
 
-function text(canvas, box, str, size, y, tint) {
-    const opt = { align: box.align, font: 'bold', literal: true };
-    const width = canvas.textWidth(str, size, opt);
-    if (width > box.w - 6) size = Math.floor(size * (box.w - 6) / width);
-    canvas.text(str, box.align === 'left' ? 3 : box.w / 2, y, size, tint, opt);
-}
-
-function raster(box, value, label) {
+function raster(box) {
     const cv = new Canvas(box.w, box.h);
-    if (box.labelSize) {
-        text(cv, box, label, box.labelSize, 18, idle);
-        text(cv, box, value, box.size, 51, value === '--' ? idle : white);
-    } else if (value) text(cv, box, value, box.size, box.h / 2, white);
+    cv.text(box.w / 2, box.h / 2, box.text, box.size, '#f3f5fc', { align: box.align, font: 'bold', literal: true });
     return Buffer.from(cv.d.buffer, cv.d.byteOffset, cv.d.byteLength);
 }
 
@@ -36,7 +23,6 @@ class Detail {
         this.sprites = null;
         this.active = new Set();
         this.layers = new Map();
-        this.textures = new Map();
     }
 
     owns(ref) {
@@ -49,17 +35,26 @@ class Detail {
     show(cr, key, box, src, token) {
         let layer = this.layers.get(key);
         if (!layer) {
+            // Reserve room for HUD. Reclaim hidden sprites only.
+            if (this.layers.size >= 30) {
+                for (const [id, cached] of this.layers) {
+                    if (cached.visible) continue;
+                    cr.drop(cached.ref);
+                    this.layers.delete(id);
+                    break;
+                }
+            }
             const ref = cr.image({
                 target: 'map', klass: 'overlay', z: -1000, opacity: box.opacity,
                 x: box.x, y: box.y, w: box.w, h: box.h, iw: src.iw, ih: src.ih,
                 exclusive: false, contend: false, yield: true, guide_hold: false,
             });
             if (!ref) return false;
-            layer = { ref, visible: true, x: box.x, y: box.y, opacity: box.opacity };
+            layer = { ref, visible: true, x: box.x, y: box.y, w: box.w, h: box.h, opacity: box.opacity };
             this.layers.set(key, layer);
         } else {
             let change;
-            for (const prop of ['x', 'y', 'opacity']) {
+            for (const prop of ['x', 'y', 'w', 'h', 'opacity']) {
                 if (layer[prop] === box[prop]) continue;
                 if (!change) change = {};
                 layer[prop] = change[prop] = box[prop];
@@ -76,14 +71,15 @@ class Detail {
         return true;
     }
 
-    changed(view) {
+    changed(view, engine, compact) {
         const old = this.previous;
-        if (old && old.mode === view.mode && old.gear === view.gear && old.step === view.step) return false;
+        if (old && this.engine === engine && (compact || (old.mode === view.mode && old.gear === view.gear && old.step === view.step))) return false;
         this.previous = view;
+        this.engine = engine;
         return true;
     }
 
-    draw(cr, view) {
+    draw(cr, view, engine, compact) {
         if (!this.sprites) {
             try { this.sprites = sprites(); }
             catch (err) {
@@ -91,35 +87,29 @@ class Detail {
                 this.sprites = {};
             }
         }
-        if (this.sprites.bar && this.changed(view)) {
-            const next = plan(view, this.sprites, this.settings);
+        if (this.sprites.bar && this.changed(view, engine, compact)) {
+            const next = compact ? new Map() : plan(view, this.sprites, this.settings);
+            addModes(next, this.sprites, this.settings, engine, compact);
             for (const key of this.active) {
                 if (next.has(key)) continue;
                 const layer = this.layers.get(key);
                 cr.set(layer.ref, { visible: false });
                 layer.visible = false;
+                // Reclaim the least recently hidden ref before a digit just
+                // removed by an automatic/manual transition.
+                this.layers.delete(key);
+                this.layers.set(key, layer);
             }
             this.active.clear();
             for (const [key, rect] of next) {
-                if (!this.show(cr, key, rect, this.sprites[key], key)) return this.drop(cr);
+                if (!this.show(cr, key, rect, this.sprites[rect.asset || key], key)) return this.drop(cr);
                 this.active.add(key);
             }
         }
-        for (const key of Object.keys(blocks)) {
-            const box = blocks[key];
-            const label = key === 'engine' ? view.engineLabel : key.toUpperCase();
-            const value = box.text || view[key] || '';
-            const token = key + ':' + label + ':' + value;
-            const layer = this.layers.get(key);
-            if (layer && layer.token === token) continue;
-            let rgba = this.textures.get(token);
-            if (!rgba) {
-                rgba = raster(box, value, label);
-                if (this.textures.size >= 28) this.textures.delete(this.textures.keys().next().value);
-                this.textures.set(token, rgba);
-            }
-            const source = { iw: box.w, ih: box.h, rgba };
-            if (!this.show(cr, key, Object.assign({ opacity: 1 }, box), source, token)) return this.drop(cr);
+        if (!compact && !this.layers.has('logo')) {
+            const box = blocks.logo;
+            if (!this.logo) this.logo = { iw: box.w, ih: box.h, rgba: raster(box) };
+            if (!this.show(cr, 'logo', Object.assign({ opacity: 1 }, box), this.logo, 'logo')) this.drop(cr);
         }
     }
 
@@ -132,7 +122,7 @@ class Detail {
 
     dispose() {
         this.sprites = null;
-        this.textures.clear();
+        this.logo = null;
     }
 }
 

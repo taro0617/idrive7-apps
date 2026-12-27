@@ -48,3 +48,4 @@ kit/tools/.font-cache/
 egs-snapshot*.json
 
 .idea
+/report

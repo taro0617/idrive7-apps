@@ -61,17 +61,34 @@ module.exports = function menu(ctx, drive) {
         { id: 'cluster', title: 'Cluster Settings', reset: 'RESET_CLUSTER' },
         { id: 'hud', title: 'HUD Settings', reset: 'RESET_HUD' },
     ];
-    const gearFields = ctx.spec.settings.filter((f) => f.group === 'Gear Position');
-    function resetGear() {
-        for (const f of gearFields) {
-            if (ctx.settings.get(f.key) !== f.default) ctx.settings.set(f.key, f.default, 'user');
-        }
+    const positionActions = [
+        { id: 'RESET_MODE_SPACING', group: 'Drive Mode Spacing' },
+        { id: 'RESET_SPACING', group: 'Gear Spacing' },
+        { id: 'RESET_GEAR', group: 'Gear Position' },
+        { id: 'RESET_MODE', group: 'Drive Mode Position' },
+    ];
+    for (const action of positionActions) {
+        const fields = ctx.spec.settings.filter((f) => f.group === action.group);
+        action.open = () => {
+            for (const f of fields) {
+                if (ctx.settings.get(f.key) !== f.default) ctx.settings.set(f.key, f.default, 'user');
+            }
+        };
+        ctx.ui.onClick(action.id, action.open);
     }
-    ctx.ui.onClick('RESET_GEAR', resetGear);
     for (const group of panels) {
-        group.fields = ctx.spec.settings.filter((s) => !s.hidden && s.key !== group.id && s.key.indexOf(group.id) === 0);
+        group.fields = ctx.spec.settings.filter((s) => {
+            if (s.hidden || s.key === group.id) return false;
+            if (s.group === 'Gear Spacing' || s.group === 'Drive Mode Spacing') return group.id === 'cluster';
+            return s.key.indexOf(group.id) === 0;
+        });
+        // The legacy panel axes are stored but have no visible MAP controls.
+        // Include them only when the user explicitly resets Cluster Settings.
+        const resetFields = group.id === 'cluster' ? group.fields.concat(
+            ctx.spec.settings.filter((s) => s.hidden && (s.key === 'clusterX' || s.key === 'clusterY'))
+        ) : group.fields;
         group.resetDefaults = () => {
-            for (const s of group.fields) {
+            for (const s of resetFields) {
                 if (ctx.settings.get(s.key) !== s.default) ctx.settings.set(s.key, s.default, 'user');
             }
         };
@@ -84,13 +101,15 @@ module.exports = function menu(ctx, drive) {
         const sheet = listSheet(settings, group.title, {
             extra: () => {
                 const actions = [{ label: 'Reset to Default', open: group.resetDefaults }];
-                if (group.id === 'cluster') actions.unshift({ label: 'Reset Gear Position', open: resetGear });
+                if (group.id === 'cluster') {
+                    return positionActions.map((a) => ({ label: 'Reset ' + a.group, open: a.open })).concat(actions);
+                }
                 return actions;
             },
         });
         if (ctx.sheet && ctx.sheet(sheet)) return;
         // Kit has a single native settings container. Reuse its wired rows.
-        ctx.ui.visible('RESET_GEAR', group.id === 'cluster');
+        positionActions.forEach((a) => ctx.ui.visible(a.id, group.id === 'cluster'));
         for (const item of panels) {
             ctx.ui.visible(item.reset, item === group);
             item.fields.forEach((s) => ctx.ui.visible('SET_' + s.key.toUpperCase(), item === group));
@@ -120,7 +139,7 @@ module.exports = function menu(ctx, drive) {
             cv.text(group.title, 882, y - 1, 41, white, { literal: true });
             const detail = item.key === 'cluster' && ctx.settings.get('clusterDetail') === true;
             const compact = ctx.settings.get('clusterIcon') === true;
-            const variant = detail ? 'MAP   /   Detail' : compact ? 'MAP   /   Icon' : 'MAP   /   Off';
+            const variant = detail ? 'MAP   /   Detail' : compact ? 'MAP   /   Engine' : 'MAP   /   Off';
             const values = item.key === 'cluster' ? variant : group.fields.filter((s) => s.type === 'number').map((s) => {
                 const axis = s.key === 'hudThickness' ? 'Thickness' : s.key.slice(-1);
                 return axis + '  ' + ctx.settings.get(s.key);

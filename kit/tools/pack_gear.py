@@ -10,6 +10,12 @@ import tempfile
 import pack_data
 
 
+def mode_names():
+    labels = ['efficient', 'efficient_individual', 'comfort', 'sport', 'sportplus', 'sport_individual']
+    return ['engine', 'steering', 'suspension', 'block', 'block_red', 'block_blue'] + labels + [
+        name + '_horizontal' for name in labels]
+
+
 def compile_sprites(app, store=False):
     app = Path(app)
     root = app / 'assets/cluster/main'
@@ -62,7 +68,12 @@ def compile_sprites(app, store=False):
                 save('dl' + str(i), *read(root / ('gear_drive_logic_%d.png' % i)))
             save('bar', *read(root / 'bar.png'))
 
+            modes = root.parent / 'drive_mode'
+            for key in mode_names():
+                save('mode_' + key, *read(modes / (key + '.png')))
+
         expected = set('PRND0123456789-') | {'bar'} | {'auto%d' % i for i in range(1, 9)} | {'dl1', 'dl2', 'dl3'}
+        expected.update('mode_' + key for key in mode_names())
         if set(sizes) != expected:
             raise ValueError('Missing or extra MAP sprites')
         (folder / 'sizes.json').write_text(json.dumps(sizes, sort_keys=True))

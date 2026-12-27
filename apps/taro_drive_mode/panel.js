@@ -31,8 +31,6 @@ class Panel extends Widget {
     constructor(log, settings) {
         super('map', log, settings);
         this.detail = new Detail(settings, log);
-        try { this.cache = loadIcons(); }
-        catch (err) { log.warn('MAP icons: ' + err); }
     }
 
     render(on, state, view) {
@@ -42,31 +40,26 @@ class Panel extends Widget {
         const compact = on && this.settings.get('clusterIcon') !== false &&
             (!requested || this.settings.get('clusterAuto') !== false || view.guidance === 'Unknown');
         this.view = view;
-        if (allowed) {
-            if (this.value !== 'detail') {
-                super.drop();
-                this.update({ quality: 'valid', name: 'detail' });
-            } else if (this.client && this.client.ready) this.draw();
-        } else {
-            if (this.value === 'detail') this.drop();
-            this.update(compact ? state : null);
-        }
+        const family = state && state.quality === 'valid' && icons[state.name];
+        const engine = !family ? null : state.name === 'ECO_PRO_INDIVIDUAL' ? 'efficient_individual' :
+            family === 'eco' ? 'efficient' : family === 'sport_plus' ? 'sportplus' : family;
+        const value = allowed ? 'detail' : compact && engine ? 'compact' : null;
+        if (value !== this.value && this.value) this.drop();
+        this.engine = engine;
+        if (value !== this.value) this.update(value && { quality: 'valid', name: value });
+        else if (value && this.client && this.client.ready) this.draw();
     }
 
     reposition() {
         this.detail.previous = null;
-        if (this.value === 'detail' && this.client && this.client.ready) this.draw();
+        if (this.value && this.client && this.client.ready) this.draw();
     }
-
-    x() { return layout.map.x; }
-    y() { return layout.map.y; }
 
     owns(ref) { return super.owns(ref) || this.detail.owns(ref); }
 
     draw() {
-        if (this.value !== 'detail') return super.draw();
         if (!this.supports(this.client)) return this.drop();
-        this.detail.draw(this.client, this.view);
+        this.detail.draw(this.client, this.view, this.engine, this.value === 'compact');
     }
 
     drop() {
@@ -80,10 +73,7 @@ class Panel extends Widget {
         this.view = null;
     }
 
-    visual(name) {
-        if (name === 'detail') return 'detail';
-        return (this.cache && icons[name]) || null;
-    }
+    visual(name) { return name; }
 }
 
 module.exports = { Panel, icons, loadIcons };

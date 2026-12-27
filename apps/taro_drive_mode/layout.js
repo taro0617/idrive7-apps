@@ -12,7 +12,18 @@ const layout = {
 };
 
 const parts = ['GearGroup', 'GearMode', 'GearNumber', 'Drivelogic', 'BottomBar'];
-const offsets = [];
+const gapDefaults = {
+    autoGearDigitGap: 12, autoDriveLogicGap: 6, manualDriveLogicGap: 4, driveLogicSegmentGap: 2,
+};
+const gearTuning = ['clusterAutoDigitX', 'clusterAutoDigitY', 'clusterAutoDigitHeight', 'clusterLogicWidth',
+    'clusterLogic3Y', 'clusterLogic2Y', 'clusterLogic1Y'];
+const modeTuning = ['clusterIconTextGap', 'clusterCompactTextX', 'clusterCompactTextY',
+    'clusterCompactBlockX', 'clusterCompactBlockY', 'clusterBlockOverlap', 'clusterBlockWidth'];
+const offsets = Object.keys(gapDefaults).concat(gearTuning);
+const modeOffsets = modeTuning.slice();
+for (const part of ['ModeGroup', 'Engine', 'Steering', 'Suspension', 'CompactMode']) {
+    modeOffsets.push('cluster' + part + 'X', 'cluster' + part + 'Y');
+}
 parts.forEach((part) => offsets.push('cluster' + part + 'X', 'cluster' + part + 'Y'));
 
 function coordinate(settings, key) {
@@ -34,10 +45,10 @@ function coordinate(settings, key) {
 // A 0.1.2 settings file can contain coordinates in the former upper strip.
 // Repair each invalid axis independently. Leave the user's two switches alone.
 function normalize(settings) {
-    for (const key of ['clusterX', 'clusterY', 'hudX', 'hudY', 'hudThickness'].concat(offsets)) {
+    for (const key of ['clusterX', 'clusterY', 'hudX', 'hudY', 'hudThickness'].concat(offsets, modeOffsets)) {
         const value = coordinate(settings, key);
         if (value !== settings.get(key)) settings.set(key, value, 'app');
     }
 }
 
-module.exports = { layout, coordinate, normalize, offsets };
+module.exports = { layout, coordinate, normalize, offsets, modeOffsets, gapDefaults };

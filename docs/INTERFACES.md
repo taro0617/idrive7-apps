@@ -264,3 +264,8 @@ Independent CID emu OR Cluster/HUD bench fixture
 - Renderer 아키텍처 교차검증: https://github.com/ALMSTRA/idv7lol/blob/main/docs/architecture/RENDERER.md
 - SOME/IP 서비스/요청/응답 기본 개념: https://github.com/COVESA/vsomeip
 - MGU Store: https://github.com/robertnisipeanu/mgu-store
+
+### Gear Program / Selector 검증 범위
+
+- OAP 12204의 앱별 VehicleInformation 정의에서 DataPowerTrain2.statusGearSelectionDrive는 P/R/N/NP와 단수다. 차량 전체 카탈로그와 권한 범위는 미확인이다. 기어 표시 프로그램과 물리적 게이트를 구분한다.
+- 외부 로컬 참고 checkout idrive7-apps 3ae40fb, apps/car_vitals/main.js의 modeOf와 kit/runtime/car.js의 stage·gear 해석을 읽기 전용으로 비교했다. program.js의 2초 S/M 완화는 패들 판정 근거로 쓰지 않는다. 참조 차량의 44쌍에는 패들 구간이 없다. [검증 근거](../report/2026-12-27_21-56-47/README.md) · [판정 및 GearTrace](../apps/taro_drive_mode/DETAIL.md#gear-source). 대상 HU 레버 enum은 UNKNOWN, 모의 입력은 fixture_verified다.
