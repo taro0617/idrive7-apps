@@ -54,14 +54,22 @@ function symbol(cv, key, x, y, color) {
 }
 
 module.exports = function menu(ctx, drive) {
+    require('./check')(ctx, drive);
     const { listSheet } = require('./kit/sheet');
-    const rows = ctx.spec.settings.filter((s) => s.type === 'bool');
+    const rows = ctx.spec.settings.filter((s) => s.key === 'hud' || s.key === 'cluster');
     const panels = [
         { id: 'cluster', title: 'Cluster Settings', reset: 'RESET_CLUSTER' },
         { id: 'hud', title: 'HUD Settings', reset: 'RESET_HUD' },
     ];
+    const gearFields = ctx.spec.settings.filter((f) => f.group === 'Gear Position');
+    function resetGear() {
+        for (const f of gearFields) {
+            if (ctx.settings.get(f.key) !== f.default) ctx.settings.set(f.key, f.default, 'user');
+        }
+    }
+    ctx.ui.onClick('RESET_GEAR', resetGear);
     for (const group of panels) {
-        group.fields = ctx.spec.settings.filter((s) => s.type === 'number' && s.key.indexOf(group.id) === 0);
+        group.fields = ctx.spec.settings.filter((s) => !s.hidden && s.key !== group.id && s.key.indexOf(group.id) === 0);
         group.resetDefaults = () => {
             for (const s of group.fields) {
                 if (ctx.settings.get(s.key) !== s.default) ctx.settings.set(s.key, s.default, 'user');
@@ -74,15 +82,21 @@ module.exports = function menu(ctx, drive) {
         const settings = Object.create(ctx.settings);
         settings.schema = group.fields;
         const sheet = listSheet(settings, group.title, {
-            extra: () => [{ label: 'Reset to Default', open: group.resetDefaults }],
+            extra: () => {
+                const actions = [{ label: 'Reset to Default', open: group.resetDefaults }];
+                if (group.id === 'cluster') actions.unshift({ label: 'Reset Gear Position', open: resetGear });
+                return actions;
+            },
         });
         if (ctx.sheet && ctx.sheet(sheet)) return;
         // Kit has a single native settings container. Reuse its wired rows.
+        ctx.ui.visible('RESET_GEAR', group.id === 'cluster');
         for (const item of panels) {
             ctx.ui.visible(item.reset, item === group);
             item.fields.forEach((s) => ctx.ui.visible('SET_' + s.key.toUpperCase(), item === group));
         }
         rows.forEach((s) => ctx.ui.visible('SET_' + s.key.toUpperCase(), false));
+        ctx.spec.settings.filter((s) => s.hidden).forEach((s) => ctx.ui.visible('SET_' + s.key.toUpperCase(), false));
         return ctx.ui.open('POSITION');
     }
     let mode = null;
@@ -104,7 +118,10 @@ module.exports = function menu(ctx, drive) {
             cv.target(55, y - 73, 750, 146, () => ctx.settings.cycle(item.key, 'user'), item.key, 10);
             const group = panels.find((p) => p.id === item.key);
             cv.text(group.title, 882, y - 1, 41, white, { literal: true });
-            const values = group.fields.map((s) => {
+            const detail = item.key === 'cluster' && ctx.settings.get('clusterDetail') === true;
+            const compact = ctx.settings.get('clusterIcon') === true;
+            const variant = detail ? 'MAP   /   Detail' : compact ? 'MAP   /   Icon' : 'MAP   /   Off';
+            const values = item.key === 'cluster' ? variant : group.fields.filter((s) => s.type === 'number').map((s) => {
                 const axis = s.key === 'hudThickness' ? 'Thickness' : s.key.slice(-1);
                 return axis + '  ' + ctx.settings.get(s.key);
             }).join('      ');
@@ -113,6 +130,9 @@ module.exports = function menu(ctx, drive) {
             cv.target(851, y - 73, 700, 146, () => openSettings(group), item.key + 'Settings', 10);
         });
         cv.line(66, 370, 1550, 370, 2, '#273443');
+        cv.roundRect(1290, 398, 260, 96, 18, '#173448');
+        cv.text('CHECK', 1420, 447, 36, ice, { align: 'center', literal: true });
+        cv.target(1270, 380, 300, 132, () => ctx.ui.open('CHECK'), 'check', 10);
         cv.text(mode || '-', 800, 460, 50, mode ? ice : '#52687e',
             { align: 'center', font: 'bold', literal: true });
         return ctx.ui.image('MAIN_GFX', cv);

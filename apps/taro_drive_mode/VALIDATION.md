@@ -1,3 +1,21 @@
+# Drive Mode 0.1.8 · Gear Position
+
+[이미지와 계기판 전환 검증](../../report/2026-12-27_15-16-05/README.md) · [스프라이트와 배치](GEAR.md)
+
+# Drive Mode 0.1.7 · MAP DETAIL / COMPACT
+
+[검증 결과와 화면](../../report/2026-12-27_05-04-00/README.md) · [신호와 BENCH](DETAIL.md)
+
+# Drive Mode 0.1.6 · CHECK
+
+[진단 UI 및 모의 입력 검증 기록](../../report/2026-12-27_03-39-49/README.md) · [대상 차량 시험지](CHECK.md)
+
+# Drive Mode 0.1.5 검증 기록
+
+[panel 및 map 비교 보고서](../../report/2026-12-27_00-39-51/README.md) · [MGU Map Test 화면](../../report/2026-12-27_00-39-51/fixture-map.png)
+
+계기판 출력 타깃 전환과 HUD 독립 동작을 시험했다. 차량의 순정 BC와 아이콘 동시 표시는 정차 검증 전이다. [시험 순서](README.md#정차-비교용-map-test)
+
 # Drive Mode 0.1.4 검증 기록
 
 [HUD 상대 좌표 보고서](../../report/2026-12-26_21-30-33/README.md) · [비교한 픽셀](../../report/2026-12-26_21-30-33/pixels.csv)

@@ -1,3 +1,6 @@
 /panel_icons.pack
 /assets/*.rgba
 /assets/.DS_Store
+/gear.pack
+# Owner-provided local artwork; never include it in a Store checkout.
+/assets/cluster/main/*.png

@@ -50,7 +50,7 @@
 | 엔진 토크 | `vehicle.FES.statusActualValueTorque2.actualValueTorqueCrankshaft` | 공개 구현 invalid raw=4095; 변환/타입은 car.js 검증 | BASE §7; target catalog 대조 |
 | 엔진 종류 | `vehicle.Vehicle2.statusVehiclePartType.typeEngine` | 엔진 type enum. 확인 없이 차종을 변경하지 않음 | BASE §7 |
 | M Setup 상태 | `MDrive.controlDisplayMSystems` | M 차량의 Engine Comfort/Sport/Sport+ 상태에 사용된 사례; 전체 payload/field 검증 필요 | BASE Redline; G02/F98 retrofit 지원 미확인 |
-| DL / D1~D3, S1~S3 | UNKNOWN | 실차의 actual gear와 구분하는 독립 signal/enum 탐색. 추정해서 표시하지 않음 | TARO: 미확인. G02 8HP와 M Drivelogic 의미 차이 유의 |
+| DL / D1~D3, M1~M3 | MDrive.dataDisplayGearbox.displayDriveLogicGearbox | _1, _2, _3 → 1, 2, 3. 기어·프로그램과 구분 | G02 사용자 수신 관측, [판정과 미확인 항목](../apps/taro_drive_mode/DETAIL.md) |
 | M1/M2 활성 상태 | UNKNOWN | 버튼 event, 활성 preset 상태 및 각 세부 설정은 독립 데이터. 현재 활성 상태 수신 확인 필요 | TARO: 미확인. M-Link 등의 신호를 동일시하지 않음 |
 | 배기 플랩 / 아이콘 | UNKNOWN | command, reported flap state, 운전자가 선택한 모드를 구분 | ITERIO Live Adjustments 및 기존 BASE 참고 후보; ID7/G02 대상 검증 필요 |
 | iDrive knob | `controlelements.FrontCCU.statusRotaryEncoderState` | rotary count, push, deflection; wraparound/invalid 고려 | BASE §7; HMI의 자체 동작 유지 |
@@ -119,7 +119,7 @@ Redline과 Live Data에서 동일한 신호 선언을 확인했다. BENCH는 같
 
 - Live Data는 문자열 SPORT_DYNAMIC, SPORT_EXPERT, ECO_PRO_EFFICIENT도 직접 매핑한다. 0, 61, 62, 63은 해당 앱에서 null 처리한다. G02의 무효 코드 확정은 보류한다.
 - [Redline driveModeOf](../apps/redline/hud.js#L499)는 1~3·15·16·23·28을 sport, 4~6·10을 comfort, 7~9를 eco, 17~22를 hybrid로 묶는다. 문자열은 대문자 변환 후 SPORT/BOOST, HYBRID/ELECTRIC/BATTERY, ADAPTIV, ECO, COMFORT/TRAFFIC 순으로 검색한다. HUD 레이아웃 선택용 분류라서 세부 모드 표시에는 원시 구분을 보존한다.
-- G02 서비스 ID, 버전, 실제 인스턴스, getter ID, notifier ID, 이벤트 그룹, wire type, 전체 응답 구조, 유효·무효 enum, 갱신 주기, 원본 샘플은 UNKNOWN이다. 로컬 OAP tar의 인터페이스 파일 목록에서 FES 정의를 찾지 못했다. G02 수신은 NOT RUN이다. 대상 카탈로그 검증은 BLOCKED다.
+- G02 서비스 ID, 버전, 실제 인스턴스, getter ID, notifier ID, 이벤트 그룹, wire type, 전체 응답 구조, 유효·무효 enum, 갱신 주기, 원본 샘플은 UNKNOWN이다. 로컬 OAP tar의 인터페이스 파일 목록에서 FES 정의를 찾지 못했다. G02에서 기존 모드에 따른 HUD와 MAP 아이콘 출력은 사용자가 확인했다. 초기 조회 응답 및 전체 원본 enum 검증은 남아 있다. 대상 카탈로그 검증은 BLOCKED다.
 - 최초 미수신·미등록 enum은 `unknown`, 연결 소실은 `disconnected`로 관리한다. 변경 알림만 있는 경우 동일 모드 유지 시간을 장애로 판정하지 않는다. 실제 만료 기준은 미정이다.
 
 <a id="sakura-drive-mode"></a>

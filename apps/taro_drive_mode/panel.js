@@ -1,9 +1,6 @@
 'use strict';
 
-const path = require('path');
-const fs = require('fs');
-const zlib = require('zlib');
-const pack = require('./kit/pack');
+const openPack = require('./binary');
 const { Widget } = require('./widget');
 const { layout } = require('./layout');
 
@@ -15,35 +12,76 @@ const icons = Object.freeze({
     PHEV_HYBRID_ECO: 'eco', PHEV_HYBRID_COMFORT: 'comfort',
 });
 
-// Kit's JSON reader cannot return raw binary entries. Use the same pack
-// header and per-file deflate index, with one read and no open file handles.
 function loadIcons() {
     const { width, height } = layout.panel;
-    const file = fs.readFileSync(path.join(__dirname, 'panel_icons.pack'));
-    if (file.toString('latin1', 0, 8) !== pack.MAGIC) throw new Error('Invalid panel icon pack');
-    const base = 12 + file.readUInt32LE(8);
-    const index = JSON.parse(zlib.inflateRawSync(file.slice(12, base)).toString('utf8'));
+    const read = openPack('panel_icons');
     const cache = new Map();
     new Set(Object.values(icons)).forEach((name) => {
         const rel = name + '.rgba';
-        const entry = index.files[rel];
-        if (!entry) throw new Error('Missing ' + rel);
-        const offset = base + entry[0];
-        const bytes = zlib.inflateRawSync(file.slice(offset, offset + entry[1]));
+        const bytes = read(rel);
         if (bytes.length !== width * height * 4) throw new Error('Bad length: ' + rel);
         cache.set(name, bytes);
     });
     return cache;
 }
 
+const { Detail } = require('./detail');
+
 class Panel extends Widget {
     constructor(log, settings) {
-        super('panel', log, settings);
+        super('map', log, settings);
+        this.detail = new Detail(settings, log);
         try { this.cache = loadIcons(); }
-        catch (err) { log.warn('Panel icons: ' + err); }
+        catch (err) { log.warn('MAP icons: ' + err); }
+    }
+
+    render(on, state, view) {
+        const requested = on && this.settings.get('clusterDetail') === true;
+        const idle = view.guidance === 'Idle';
+        const allowed = requested && idle;
+        const compact = on && this.settings.get('clusterIcon') !== false &&
+            (!requested || this.settings.get('clusterAuto') !== false || view.guidance === 'Unknown');
+        this.view = view;
+        if (allowed) {
+            if (this.value !== 'detail') {
+                super.drop();
+                this.update({ quality: 'valid', name: 'detail' });
+            } else if (this.client && this.client.ready) this.draw();
+        } else {
+            if (this.value === 'detail') this.drop();
+            this.update(compact ? state : null);
+        }
+    }
+
+    reposition() {
+        this.detail.previous = null;
+        if (this.value === 'detail' && this.client && this.client.ready) this.draw();
+    }
+
+    x() { return layout.map.x; }
+    y() { return layout.map.y; }
+
+    owns(ref) { return super.owns(ref) || this.detail.owns(ref); }
+
+    draw() {
+        if (this.value !== 'detail') return super.draw();
+        if (!this.supports(this.client)) return this.drop();
+        this.detail.draw(this.client, this.view);
+    }
+
+    drop() {
+        if (this.client) this.detail.drop(this.client);
+        super.drop();
+    }
+
+    dispose() {
+        super.dispose();
+        this.detail.dispose();
+        this.view = null;
     }
 
     visual(name) {
+        if (name === 'detail') return 'detail';
         return (this.cache && icons[name]) || null;
     }
 }

@@ -1,16 +1,27 @@
 'use strict';
 
-// UI and saved settings use the top left of each visible area. The panel
-// uses its entire viewport. The HUD has a smaller window in the target.
+// Legacy panel geometry remains solely for validating saved settings.
 const layout = {
     // Y 672..675 extends below the 720px viewport. Preserve 1:1 and the
     // selected top-left anchor. The target clips the bottom at the edge.
     panel: { size: '1920x720', width: 51, height: 49 },
+    // MAP local pixels. The compact tile is outside the detail safe area by design.
+    map: { size: '1088x480', x: 309, y: 411, width: 51, height: 49,
+        safe: { x: 286, y: 72, width: 504, height: 368 } },
     hud: { size: '800x480', width: 128, window: { x: 120, y: 100, width: 560, height: 280 } },
 };
 
+const parts = ['GearGroup', 'GearMode', 'GearNumber', 'Drivelogic', 'BottomBar'];
+const offsets = [];
+parts.forEach((part) => offsets.push('cluster' + part + 'X', 'cluster' + part + 'Y'));
+
 function coordinate(settings, key) {
     const spec = settings.item(key);
+    // A source-manifest consumer can load the compact range directly.
+    if (spec.stepRange && (!spec.steps || !spec.steps.length)) {
+        const start = spec.stepRange[0], end = spec.stepRange[1];
+        spec.steps = Array.from({ length: end - start + 1 }, (v, i) => start + i);
+    }
     let n = settings.get(key);
     if (!Number.isInteger(n)) return spec.default;
     // 0.1.3 stored absolute pixels. Old and new ranges are disjoint on
@@ -23,10 +34,10 @@ function coordinate(settings, key) {
 // A 0.1.2 settings file can contain coordinates in the former upper strip.
 // Repair each invalid axis independently. Leave the user's two switches alone.
 function normalize(settings) {
-    for (const key of ['clusterX', 'clusterY', 'hudX', 'hudY', 'hudThickness']) {
+    for (const key of ['clusterX', 'clusterY', 'hudX', 'hudY', 'hudThickness'].concat(offsets)) {
         const value = coordinate(settings, key);
         if (value !== settings.get(key)) settings.set(key, value, 'app');
     }
 }
 
-module.exports = { layout, coordinate, normalize };
+module.exports = { layout, coordinate, normalize, offsets };

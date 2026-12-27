@@ -204,6 +204,11 @@ mgu.run({
    - DKOMBI는 타깃 원점, HUD X/Y는 560×280 가시 창의 왼쪽 위 기준이다. 800×480 전체 타깃을 받는 서비스로 보낼 때 [HUD 접근자](../apps/taro_drive_mode/hud.js)만 (120,100)을 더한다. MGU와 BENCH 설정에는 상대 좌표를 사용한다. 기존 절대 좌표를 이관한 뒤 같은 주행 모드에서 변경 전후 캔버스의 실제 픽셀 경계를 비교한다.
 6. 패키지 검사 시 업데이트용 아카이브와 소스 아카이브에서 해당 팩을 직접 찾는다. 알파 0 및 중간 알파를 포함한 모든 RGBA 바이트, 파일 크기, 레이어 메모리, 좌표 한계, 고정 모드 중복 및 무효값 해제, 설정 복구를 검증한다. BENCH의 가시성 검사와 실차 경고 우선권 확인은 별도 단계다.
 
+### MAP 기어 이미지와 위치 설정
+
+- [Drive Mode 리소스](../apps/taro_drive_mode/GEAR.md)는 PNG 원본을 보존한다. 로컬 BASE 빌드에서만 ImageMagick 7로 디코딩한 RGBA8을 [pack_data.py](../kit/tools/pack_data.py)에 전달한다. Kit 설정 및 다른 앱에는 신규 이미지 변환을 적용하지 않는다.
+- 선택 항목이 많아 ID7 1024-문자열 한도를 초과하면 app.json에서 shareSettingLabels를 명시하여 동일한 Select 행 이름을 공유한다. number 항목의 stepRange는 정수 양끝 포함 범위이고 BASE가 기존 steps 배열로 전개한다. Kit 자체의 숫자 설정 저장·선택 콜백은 그대로 둔다. 드롭다운마다 독립적인 선택 행이 있어야 한다. Cluster Reset, Gear Reset, HUD Reset 범위를 따로 검증한다.
+
 ## 7. 앱 생성 도구
 
 ### 7.1 실제 checkout에 generator가 있는 경우

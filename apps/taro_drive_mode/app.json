@@ -2,7 +2,7 @@
   "id": "taro_drive_mode",
   "title": "Drive Mode",
   "vendor": "taro",
-  "version": "0.1.4",
+  "version": "0.1.8",
   "loggingId": "TD01",
   "description": "Read-only driving mode on the head-up display and instrument cluster.",
   "autostart": true,
@@ -12,6 +12,35 @@
   "signals": {
     "de.bmw.infotainment.drivingexcitement.FES": {
       "statusFESVehicleDynamicSwitchHMI": "rs"
+    },
+    "de.bmw.powertrain.Powertrain": {
+      "dataDisplayGearboxSecure": "s",
+      "_optional": "Read-only gearbox program comparison in CHECK"
+    },
+    "de.bmw.infotainment.misc.MDrive": {
+      "dataDisplayGearbox": "s",
+      "controlDisplayMSystems": "rs",
+      "_optional": "Read-only Drivelogic and M systems in CHECK"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "statusGearboxDrive": "s",
+      "DataPowerTrain2": "s",
+      "_optional": "Read-only selector and actual gear, event fields"
+    },
+    "de.bmw.infotainment.navigation.guiding.Guidance": {
+      "_instances": "Main_Instance",
+      "guidanceState": "rs",
+      "_optional": "Read-only guidance arbitration for the cluster MAP"
+    },
+    "de.bmw.infotainment.a4a.carplay.CarPlayManager": {
+      "_instances": "CarPlayManagerInst1",
+      "projectedGuidanceActive": "rs",
+      "_optional": "Read-only guidance arbitration for the cluster MAP"
+    },
+    "de.bmw.infotainment.sdi.aap.androidautoprojectedmanager.AndroidAutoProjectedManager": {
+      "_instances": "AndroidAutoProjectedManagerInst1",
+      "projectedGuidanceActive": "rs",
+      "_optional": "Read-only guidance arbitration for the cluster MAP"
     }
   },
   "screens": [
@@ -29,6 +58,11 @@
       "items": [
         [
           "button",
+          "RESET_GEAR",
+          "Reset Gear Position"
+        ],
+        [
+          "button",
           "RESET_CLUSTER",
           "Reset Cluster to Default"
         ],
@@ -38,6 +72,12 @@
           "Reset HUD to Default"
         ]
       ]
+    },
+    {
+      "name": "CHECK",
+      "kind": "canvas",
+      "title": "Gearbox / Drivelogic",
+      "buttons": []
     }
   ],
   "settings": [
@@ -54,8 +94,33 @@
       "default": false
     },
     {
+      "key": "clusterDetail",
+      "type": "bool",
+      "label": "MAP Detail Widget",
+      "default": false
+    },
+    {
+      "key": "clusterAuto",
+      "type": "bool",
+      "label": "Auto Compact on Guidance",
+      "default": true
+    },
+    {
+      "key": "clusterIcon",
+      "type": "bool",
+      "label": "MAP Drive Mode Icon",
+      "default": true
+    },
+    {
+      "key": "clusterMap",
+      "label": "Legacy selection (unused)",
+      "type": "bool",
+      "default": false,
+      "hidden": true
+    },
+    {
       "key": "clusterX",
-      "label": "Icon Position X",
+      "label": "Panel Icon Position X",
       "type": "number",
       "steps": [
         700, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712,
@@ -63,11 +128,12 @@
         726, 727, 728, 729, 730, 731, 732, 733, 734, 735, 736, 737, 738,
         739, 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750
       ],
-      "default": 725
+      "default": 725,
+      "hidden": true
     },
     {
       "key": "clusterY",
-      "label": "Icon Position Y",
+      "label": "Panel Icon Position Y",
       "type": "number",
       "steps": [
         625, 626, 627, 628, 629, 630, 631, 632, 633, 634, 635, 636, 637,
@@ -75,7 +141,88 @@
         651, 652, 653, 654, 655, 656, 657, 658, 659, 660, 661, 662, 663,
         664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675
       ],
-      "default": 650
+      "default": 650,
+      "hidden": true
+    },
+    {
+      "key": "clusterGearGroupX",
+      "group": "Gear Position",
+      "label": "Gear Group X",
+      "type": "number",
+      "stepRange": [-50, 50],
+      "default": 0
+    },
+    {
+      "key": "clusterGearGroupY",
+      "group": "Gear Position",
+      "label": "Gear Group Y",
+      "type": "number",
+      "stepRange": [-50, 50],
+      "default": 0
+    },
+    {
+      "key": "clusterGearModeX",
+      "group": "Gear Position",
+      "label": "Gear Mode X",
+      "type": "number",
+      "stepRange": [-50, 50],
+      "default": 0
+    },
+    {
+      "key": "clusterGearModeY",
+      "group": "Gear Position",
+      "label": "Gear Mode Y",
+      "type": "number",
+      "stepRange": [-50, 50],
+      "default": 0
+    },
+    {
+      "key": "clusterGearNumberX",
+      "group": "Gear Position",
+      "label": "Gear Number X",
+      "type": "number",
+      "stepRange": [-50, 50],
+      "default": 0
+    },
+    {
+      "key": "clusterGearNumberY",
+      "group": "Gear Position",
+      "label": "Gear Number Y",
+      "type": "number",
+      "stepRange": [-50, 50],
+      "default": 0
+    },
+    {
+      "key": "clusterDrivelogicX",
+      "group": "Gear Position",
+      "label": "Drivelogic X",
+      "type": "number",
+      "stepRange": [-50, 50],
+      "default": 0
+    },
+    {
+      "key": "clusterDrivelogicY",
+      "group": "Gear Position",
+      "label": "Drivelogic Y",
+      "type": "number",
+      "stepRange": [-50, 50],
+      "default": 0
+    },
+    {
+      "key": "clusterBottomBarX",
+      "group": "Gear Position",
+      "label": "Bottom Bar X",
+      "type": "number",
+      "stepRange": [-50, 50],
+      "default": 0
+    },
+    {
+      "key": "clusterBottomBarY",
+      "group": "Gear Position",
+      "label": "Bottom Bar Y",
+      "type": "number",
+      "stepRange": [-50, 50],
+      "default": 0
     },
     {
       "key": "hudX",
@@ -111,6 +258,8 @@
       "default": 3
     }
   ],
+  "gearSprites": true,
+  "shareSettingLabels": true,
   "panelIcons": [
     "comfort",
     "eco",

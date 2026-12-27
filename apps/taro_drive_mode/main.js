@@ -3,89 +3,137 @@
 const mgu = require('./kit/mgu');
 const { decode, iface, field, member } = require('./mode');
 const { Hud } = require('./hud');
-const { normalize, coordinate } = require('./layout');
+const { normalize, coordinate, offsets } = require('./layout');
 const { Panel } = require('./panel');
+const { diagnostics, attach } = require('./gearbox');
+const { definitions, snapshot } = require('./vehicle');
 
 function background(ctx) {
-    normalize(ctx.settings);
-    const hud = new Hud(ctx.log, ctx.settings);
-    const panel = new Panel(ctx.log, ctx.settings);
-    let subscription = null;
-    let state = null;
-    let stopped = false;
-    let paused = false;
-
-    let listener;
+    const settings = ctx.settings;
+    normalize(settings);
+    const hud = new Hud(ctx.log, settings);
+    const panel = new Panel(ctx.log, settings);
+    const diag = diagnostics(Date.now);
+    const model = diag.model;
+    const active = new Map();
+    const specs = definitions();
+    let state = null, listener, stopped = false, paused = false, checkVisible = false;
+    const enabled = (name) => settings.get(name) === true;
+    const detail = () => enabled('cluster') && enabled('clusterDetail');
 
     function paint() {
         const current = stopped || paused ? null : state;
-        hud.update(ctx.settings.get('hud') === true ? current : null);
-        panel.update(ctx.settings.get('cluster') === true ? current : null);
+        hud.update(enabled('hud') ? current : null);
+        if (active.has('FES') && checkVisible) diag.fes(current && current.value);
         if (listener) listener(state);
     }
 
-    function invalidate(quality) {
-        state = { value: null, quality, updatedAt: Date.now() };
-        paint();
-    }
-
-    function release() {
-        const old = subscription;
-        subscription = null;
-        invalidate('disconnected');
-        if (!old) return;
-        clearInterval(old.timer);
-        // A watch may still be starting when the second switch goes off.
-        old.pending.then((sub) => sub.shutdown()).catch((err) => ctx.log.warn(String(err)));
-    }
-
-    function subscribe() {
-        const session = {};
-        subscription = session;
-        invalidate('unknown');
-        function failed(sub) {
-            if (sub.error) return 'error';
-            return sub.available ? null : 'disconnected';
-        }
-        function receive(payload) {
-            if (subscription !== session) return;
-            const issue = session.sub && failed(session.sub);
-            if (issue) {
-                if (state.value) invalidate(issue);
-                return;
-            }
-            const next = decode(payload && typeof payload === 'object' ? payload[member] : undefined);
-            next.updatedAt = Date.now();
-            state = next;
-            paint();
-        }
-        session.pending = ctx.signals.watch(iface, '1', { [field]: receive }, ctx.log);
-        session.pending.then((sub) => {
-            if (subscription !== session) return;
-            session.sub = sub;
-            if (sub.error) {
-                ctx.log.warn('FES: ' + sub.error);
-                invalidate('unsupported');
-                return;
-            }
-            // Availability is local proxy state. A quiet on-change field is not a timeout.
-            session.timer = setInterval(() => {
-                const issue = failed(sub);
-                if (issue && state.value) invalidate(issue);
-            }, 250);
-        }).catch((err) => {
-            if (session === subscription) {
-                ctx.log.warn('FES watch: ' + err);
-                invalidate('unknown');
-            }
+    function cluster() {
+        const view = snapshot(model, state);
+        panel.render(!stopped && !paused && enabled('cluster'), state, view);
+        if (!checkVisible) return;
+        const rows = [];
+        rows.push(['Guidance / BMW, CarPlay, AA', view.guidance + '   ' +
+            [view.native, view.carplay, view.android].map((v) => v === undefined ? '?' : String(v)).join('   /   ')]);
+        rows.push(['Gear   /   Program + DL', view.gear + '   /   ' + (view.shift || '--')]);
+        rows.push([view.engineLabel + ' / STEERING / SUSPENSION',
+            [view.engine, view.steering, view.suspension].join('   /   ')]);
+        specs.forEach((def) => {
+            const svc = model[def.id];
+            const status = svc.fields.map((r) => r.status + ' / ' + (r.sync || '-')).join('    ');
+            rows.push([def.id + '    ' + svc.availability, status]);
         });
+        model.cluster = { mode: view.mode, rows };
+    }
+
+    function fes(payload, issue) {
+        const next = issue ? { value: null, quality: issue } :
+            decode(payload && typeof payload === 'object' ? payload[member] : undefined);
+        next.updatedAt = Date.now();
+        const changed = !state || next.name !== state.name || next.quality !== state.quality;
+        state = next;
+        if (changed) { paint(); cluster(); }
+    }
+
+    // PT/MD retain their CHECK counters even while running for the cluster.
+    // No gear or route callback touches HUD, drives a signal or calls a setter.
+    const sink = {
+        model,
+        data(id, index, payload) {
+            if (id === 'FES') return fes(payload);
+            const f = model[id].fields[index];
+            if (id === 'MD' || id === 'PT') {
+                const old = f.changes, wasLive = f.live;
+                diag.data(id, index, payload);
+                if (wasLive && old === f.changes) return;
+            } else {
+                if (f.live && f.sample === payload && id !== 'VI') return;
+                if (id === 'VI' && f.live && f.sample && payload) {
+                    const prev = f.sample;
+                    if (index ? prev.statusGearSelectionDrive === payload.statusGearSelectionDrive :
+                        prev.statusActualGearDrive === payload.statusActualGearDrive &&
+                        prev.statusActualStageDrive === payload.statusActualStageDrive) return;
+                }
+                f.sample = payload;
+                f.live = true;
+            }
+            cluster();
+        },
+        availability(id, value) {
+            const svc = model[id];
+            if (id === 'MD' || id === 'PT') diag.availability(id, value);
+            else {
+                svc.availability = value;
+                if (value !== 'Online') svc.fields.forEach((f) => { f.live = false; f.sample = null; });
+            }
+            if (id === 'FES' && value !== 'Online') fes(null, 'disconnected');
+            cluster();
+        },
+    };
+
+    // Kit's software HU and BENCH supply watch/feed only for FES.
+    function previewFes() {
+        let ended = false, watch, timer;
+        const pending = ctx.signals.watch(iface, '1', {
+            [field]: (v) => { if (!ended && (!watch || watch.available && !watch.error)) fes(v); },
+        }, ctx.log);
+        pending.then((sub) => {
+            if (ended) return;
+            watch = sub;
+            if (sub.error) return fes(null, 'unsupported');
+            timer = setInterval(() => {
+                if ((sub.error || !sub.available) && state && state.value) fes(null, 'disconnected');
+            }, 250);
+        }).catch(() => { if (!ended) fes(null, 'unknown'); });
+        return () => {
+            ended = true;
+            clearInterval(timer);
+            pending.then((sub) => sub.shutdown()).catch((err) => ctx.log.warn(String(err)));
+            fes(null, 'disconnected');
+        };
     }
 
     function sync() {
-        const on = !paused && !stopped && (ctx.settings.get('hud') === true || ctx.settings.get('cluster') === true);
-        if (!on) release();
-        else if (!subscription) subscribe();
-        else paint();
+        const live = !stopped && !paused;
+        const checking = live && checkVisible;
+        const expanded = live && detail();
+        if (!checking) diag.resume();
+        for (const def of specs) {
+            const id = def.id;
+            const wanted = checking || (id === 'FES' ? live && (enabled('hud') || enabled('cluster')) :
+                id === 'PT' ? false : expanded);
+            if (!wanted && active.has(id)) {
+                const end = active.get(id);
+                active.delete(id);
+                end();
+            }
+            if (!wanted || active.has(id)) continue;
+            const injected = id === 'FES' && (!ctx.signals.hasNative || !ctx.signals.hasNative());
+            active.set(id, injected ? previewFes() : attach(ctx.signals, sink, def, def.instance));
+        }
+        if (checking) diag.fes(state && state.value);
+        paint();
+        cluster();
     }
 
     function stop() {
@@ -93,25 +141,32 @@ function background(ctx) {
         stopped = true;
         listener = null;
         process.removeListener('exit', stop);
-        release();
+        sync();
         hud.dispose();
         panel.dispose();
     }
 
-    const geometry = { clusterX: panel, clusterY: panel, hudX: hud, hudY: hud, hudThickness: hud };
     ctx.settings.onChange((key) => {
-        if (key === 'hud' || key === 'cluster' || !key) return sync();
-        const output = geometry[key];
-        if (!output) return;
-        const accepted = coordinate(ctx.settings, key);
-        if (accepted !== ctx.settings.get(key)) return ctx.settings.set(key, accepted, 'app');
-        output.place();
+        if (!key || ['hud', 'cluster', 'clusterDetail', 'clusterIcon', 'clusterAuto'].includes(key)) return sync();
+        const moveGear = offsets.indexOf(key) >= 0;
+        if (!moveGear && !['clusterX', 'clusterY', 'hudX', 'hudY', 'hudThickness'].includes(key)) return;
+        const accepted = coordinate(settings, key);
+        if (accepted !== settings.get(key)) return settings.set(key, accepted, 'app');
+        if (moveGear) panel.reposition();
+        else if (key.indexOf('hud') === 0) hud.place();
     });
     if (ctx.app) ctx.app.on('shutdown', stop);
     if (ctx.onPanic) ctx.onPanic((on) => { paused = on; sync(); });
     process.once('exit', stop);
+    specs.forEach((s) => {
+        if (!model[s.id]) model[s.id] = { availability: 'Unknown', fields: s.fields.map(() => ({ status: 'Waiting' })) };
+    });
     sync();
-    return { stop, observe(fn) { listener = fn; fn(state); } };
+    return {
+        stop, check: diag,
+        checking(visible) { checkVisible = visible; sync(); },
+        observe(fn) { listener = fn; fn(state); },
+    };
 }
 
 mgu.run({

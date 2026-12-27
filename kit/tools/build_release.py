@@ -18,7 +18,7 @@ APP = 'taro_drive_mode'
 TOOLS = Path(__file__).resolve().parent
 SOURCE = Path(build.APPS) / APP
 LOCK = TOOLS / 'taro_drive_mode.release.json'
-MODULES = ('main', 'cluster_render_client', 'hud', 'layout', 'menu', 'mode', 'panel', 'widget')
+MODULES = ('main', 'binary', 'gear', 'check', 'detail', 'gearbox', 'vehicle', 'subscription', 'cluster_render_client', 'hud', 'layout', 'menu', 'mode', 'panel', 'widget')
 
 
 def stage(root):
@@ -30,7 +30,7 @@ def stage(root):
     spec = json.loads((app / 'app.json').read_bytes())
     if spec['id'] != APP or spec.get('assets') or spec.get('startWidget'):
         raise ValueError('Review release inputs for this manifest')
-    (assets / '.packignore').write_text('*.webp\n')
+    (assets / '.packignore').write_text('*.webp\ncluster/main/*.rgba\n')
     subprocess.run([node22.resolve(), TOOLS / 'release_icons.js', assets], check=True)
     src = Path(build.build(APP, store_stage=str(root)))
     kit = src / 'javascript/kit'

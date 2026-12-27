@@ -263,6 +263,45 @@ CLUSTER는 실제 DKOMBI/HUD 출력에 사용하는 cluster-render 구현과 프
 - Demo는 명시적 opt-in, 실차 기본 OFF. fixture와 실차 history를 섞지 않고 demo fallback으로 장애를 숨기지 않는다.
 - `kit/tools/check_signals.py`, `sigdoc.py` 등 실제 CLI를 확인해 카탈로그 검증한다. 카탈로그 부재 또는 raw 미수집은 NOT RUN/BLOCKED라고 보고한다.
 
+### 7.1 Drive Mode CHECK / G02 2020 ID7
+
+- [진단 계약과 모의 주입](apps/taro_drive_mode/CHECK.md) 및 [수신 모델](apps/taro_drive_mode/gearbox.js)부터 확인한다. 메인 앱 원본에 CHECK 하위 화면만 추가했다. `de.bmw.powertrain.Powertrain` instance 1 `dataDisplayGearboxSecure: s`와 `de.bmw.infotainment.misc.MDrive` instance 1 `dataDisplayGearbox: s`, `controlDisplayMSystems: rs`를 각각 _optional로 둔다. 설치된 config에 getter가 있으면 초기 동기화에만 사용한다. setter·메서드·CAN 송신·진단 세션·차량 제어·강제 polling 금지.
+- 제한된 참조는 `~/source/bmw-mgu/local-ref/` 아래 ambient-drive/native/dorin-ambient/profile.json:15–57, 같은 앱 driver.js 구독/fallback, ambient-drive/tests/ms-live-13.json 첫 40행, compatibility.test.js:12–32, verified-bindings.test.js:23–36, sakura-cluster/shared/hud.js:424–425,832–845, sakura-cluster/apps/drive_mode/app.json:76–80이다. 기존 oap/oap_12204/someipInterfaces는 서비스별 파일명과 ACL만 대조한다. 대규모 grep, minified JSON 통출력, firmware 전체 탐색 금지.
+- 사용자 제공 G01 2020 ID7 44프레임의 예는 아래와 같다. 당시 dummy2는 D/S/M 전환에 따라 DUNKELSCHALTUNG, S_MINUS_PROGRAMM, M_MINUS_PROGRAMM을 보였고 dummy4는 D였다. dummy1과 기존 단수 표시는 분리한다. dummy3, 5–8 의미는 미확인이다. 1/2 프로그램은 MDrive 참고값이다. DL에 적용하지 않는다.
+
+```json
+{
+  "cRC_DataDisplayGearbox": 34,
+  "aLIV_DataDisplayGearbox": 14,
+  "dummy1": "DUNKELSCHALTUNG",
+  "dummy2": "DUNKELSCHALTUNG",
+  "dummy3": "NICHT_BLINKEN",
+  "dummy4": "D",
+  "dummy5": "SIGNAL_UNGUELTIG",
+  "dummy6": "SIGNAL_UNGUELTIG",
+  "dummy7": "DUNKELSCHALTUNG",
+  "dummy8": "SIGNAL_UNGUELTIG",
+  "statusAvailabilityInterventionPowertrainGearbox": "SIGNAL_UNBEFUELLT",
+  "gap1": 3,
+  "displayProgramGearbox": "DUNKELSCHALTUNG",
+  "displayDriveLogicGearbox": "SIGNAL_UNGUELTIG"
+}
+```
+
+- 0x8007 및 0x8041은 참고 테스트의 후보다. SDK·설치 시 생성한 interface·실제 ACL·서비스 가용성·G02 이벤트를 각각 확인한다. 샘플, 소프트웨어 fixture, 참고 차량, 대상 G02에서의 수신 증거를 분리한다. G02 사용자 정차 관측에서 MAP 아이콘과 우측 BC·미디어·안내 동시 표시, HUD 위치 및 MD의 D/M 양쪽 _1, _2, _3이 확인되었다. PT는 No sample이다. 서비스 미지원으로 단정하지 않는다.
+- DUNKELSCHALTUNG 단독으로 D 확정 금지. 미수신, 미지원, 무효, 오래된 값과 연결 오류를 구분하고 원시 타입과 센티널을 보존한다. FES·단수·기어박스 프로그램·DL 사이의 추론과 확인되지 않은 DL 1/2/3 상수 매핑을 금지한다.
+- 진단 메모리는 최근 20회 변경까지 유지한다. CRC/Alive 제외, 통지 수와 변경 수를 구분한다. FREEZE는 표시만 고정하고 수신은 계속한다. 진단 화면은 초당 최대 2회 갱신하고 버튼은 즉시 반영한다. 사진용 데이터 파일 저장·전송 금지. CHECK를 닫을 때는 DETAIL과 공유하는 구독을 유지한다.
+
+### 7.2 MAP 상세 위젯 0.1.8
+
+- [입력 계약 및 시험 순서](apps/taro_drive_mode/DETAIL.md)를 읽는다. G02의 MD 변경 알림 _1/_2/_3만 DL 1/2/3이다. 원본 숫자를 순번으로 추정하지 않는다. DUNKELSCHALTUNG은 표시 생략이다. VI 전진 위치와 결합할 때만 D로 표시한다. M_MINUS_PROGRAMM은 M, S_MINUS_PROGRAMM은 S 후보다. P/R/N, 무효 및 미수신 시 단계는 숨긴다. PT의 1.5초 비교 정책을 MD에 적용하지 않는다.
+- [subscription.js](apps/taro_drive_mode/subscription.js)에서 수신 등록 후 온라인 시 지원 getter를 읽는다. 최초 실패 뒤 최대 2회 재시도한다. 새 이벤트와 세션 변경은 이전 응답·재시도를 폐기한다. 알림 전용 필드는 첫 통지 전 미확인이다. 연결 중 변경형 상태는 나이로 폐기하지 않는다. 무효·서비스 단절·종료 시 현재 표시에 쓰지 않으며 복귀 시 새로 동기화한다. 상시 조회 금지.
+- MAP 1088×480, 중심 (544,240), 주요 콘텐츠 기준 (286,72,504,368). 기존 COMPACT는 (309,411) 51×49다. 옛 panel 설정은 보존만 한다. BC 보존을 위해 panel 획득·대체 출력 금지. HUD는 독립 처리한다.
+- 상세 설정이 켜지고 순정 INACTIVE와 CarPlay·Android Auto false가 모두 확인되어야 DETAIL이다. 안내 시작·미확인·단절은 상세를 즉시 해제한다. 안내 중 자동 전환 OFF는 상세를 강제하지 않고 계기판 표시를 쉰다. COMPACT에서도 입력을 유지한다.
+- [기어 렌더링 계약](apps/taro_drive_mode/GEAR.md)과 [그룹 배치](apps/taro_drive_mode/gear.js)를 확인한다. 사용자 G02에서 기존 텍스트 MAP과 BC·미디어 동시 표시를 확인했다. 기어 위치는 VehicleInformation, 프로그램과 DL은 MD를 우선한다. P에서 유효한 DL은 허용하고 R/N에서는 숨긴다. 유효한 전진 위치와 MD 프로그램이 함께 있어야 D/M을 표시한다.
+- app.json의 gearSprites는 로컬 PNG 원본을 읽어 빌드 때만 분할한다. 원본·gear.pack은 소유자 로컬 전용이다. GitHub나 공개 stage에 넣지 않는다. 동일 세션에서 이미 등록한 그림은 set으로 이동·숨김·불투명도만 수정한다. DL 3장은 아래에서 위 순으로 켠다. 같은 입력에서 전송 0회, 내비게이션 시작·종료와 렌더러 재접속 시 레이어 잔존 여부를 점검한다.
+- 계기판 Gear Position의 10축은 -50..50px 정수다. 그룹은 하단 바도 옮긴다. 원점 정렬 뒤 개별 보정을 적용한다. 바와 DL 3장은 각각 고유 ref를 갖는다. 장식·시프트 라이트 확장 시 장치의 실제 레이어 상한과 경고 우선권을 다시 확인한다. 독립 MAP BENCH에서 노출·숨김을 따로 집계한다. 순정 BC·안내·경고 보존의 최종 판정은 정차 실차에서 한다.
+
 ## 8. UI 및 렌더링 계약
 
 - 신규 MGU UI 페이지 구현 전에 [docs/NATIVE_UI.md](docs/NATIVE_UI.md), 관련 upstream README·기술 문서와 실제 빌더·Runtime 구현을 반드시 확인한다. API와 데이터 구조는 근거를 확인하고 미확인은 UNKNOWN으로 기록한다.
@@ -287,22 +326,21 @@ CLUSTER는 실제 DKOMBI/HUD 출력에 사용하는 cluster-render 구현과 프
 
 | 타깃과 가시 영역 | MGU 설정 | 기본값 | 범위와 간격 |
 |---|---|---:|---|
-| DKOMBI panel 1920×720 | Cluster Settings / Icon Position X | 725 | 700–750, 1px |
-| 아이콘 51×49 좌상단 | Icon Position Y | 650 | 625–675, 1px |
+| DKOMBI map 1088×480 | MAP Icon | (309,411) | 51×49 고정 |
 | HUD 가시 창 560×280 | HUD Settings / Line Position X (relative) | 56 | 30–80, 1px |
 | 수평선 좌상단, 폭 128px 고정 | Line Position Y (relative) | 228 | 200–250, 1px |
 | 수평선 높이 | Line Thickness | 3 | 2–5, 1px |
 
-- **HUD 상대 좌표**. BENCH의 [HUD_WINDOW](../apps/shared/visible.js)는 800×480 타깃 안의 (120,100,560,280)이다. 창 좌상단 (0,0)이 MGU·저장·초기화의 원점이다. 가시 픽셀은 X 0–559, Y 0–279다. 가시 범위와 조정 가능 범위를 구별한다. 계기판 1920×720은 기존 타깃 좌표를 유지한다.
+- **HUD 상대 좌표**. BENCH의 [HUD_WINDOW](../apps/shared/visible.js)는 800×480 타깃 안의 (120,100,560,280)이다. 창 좌상단 (0,0)이 MGU·저장·초기화의 원점이다. 가시 픽셀은 X 0–559, Y 0–279다. 가시 범위와 조정 가능 범위를 구별한다. MAP은 자체 원점을 쓴다.
 - [cluster-render 계약](../idrive-apps/native/cluster-render/PROTOCOL.md#L108)은 타깃의 좌상단 기준이다. [Hud.x/y](apps/taro_drive_mode/hud.js)에서만 (X+120,Y+100)으로 변환한다. 레이어 생성·이동·재접속 시 항상 저장된 상대값에서 시작한다. 폭과 두께는 그대로 보낸다. BENCH 전용 보정, 누적 이동, 임의의 해상도 비례 환산을 금지한다. 가시 창 상대 좌표를 직접 받는 API는 지원 계약을 확인한 뒤 변환을 생략한다.
 - [저장값 이관](apps/taro_drive_mode/layout.js)은 시작 시 0.1.3 절대 좌표인 hudX 150–200에서 120, hudY 300–350에서 100을 빼고 기존 키에 저장한다. 축마다 판정하며 새 범위와 겹치지 않아 재시작해도 중복 차감되지 않는다. 부분 이관·한 축 누락·잘못된 값·다른 설정 보존과 재시작을 시험한다. 새 규격이 과거 범위와 겹치게 되면 별도 데이터 버전을 도입한다.
 - BENCH의 실제 색상 픽셀 및 /events 레이어를 대조한다. 기본 (56,228)은 타깃 [176,304)×[328,331)에 대응한다. 경계값과 1px 이동 전후, 재시작 및 렌더러 재접속에서 같은 원점을 적용한다. 승인된 정차 실차 검증 전까지 실차의 픽셀 일치와 순정 경고 가시성은 미확인이다.
-- 계기판 Y 671까지 전체가 들어간다. 672–675는 아래 1–4px가 타깃 밖에 놓인다. 요청한 원점과 1:1 타일을 유지한다. 클리핑, 가림과 순정 표시 위치는 해상도와 차종별로 검증한다. HUD의 모든 조정 범위는 HUD_WINDOW 안이고 BENCH의 HUD_BMW 순정 예약 영역과 겹친다. BENCH에 표시되는 경계선은 OEM 레이어 합성 증거가 아니다. 속도, RPM, 경고, 안전띠, 안내를 보호하며 exclusive·contend·guide_hold 또는 순정 표시 강제 해제를 사용하지 않는다.
+- HUD의 모든 조정 범위는 HUD_WINDOW 안이고 BENCH의 HUD_BMW 순정 예약 영역과 겹친다. BENCH에 표시되는 경계선은 OEM 레이어 합성 증거가 아니다. 속도, RPM, 경고, 안전띠, 안내를 보호하며 exclusive·contend·guide_hold 또는 순정 표시 강제 해제를 사용하지 않는다.
 - [mode.js](apps/taro_drive_mode/mode.js)가 FES raw를 해석한다. [panel.js](apps/taro_drive_mode/panel.js)는 확인된 Comfort 전체를 comfort, Eco 전체를 eco로 묶고 Sport, Sport+, Sport Individual을 sport, sport_plus, sport_individual로 구분한다. 확인된 PHEV 세부 모드만 포함한다. 원본 이름과 표시 이름을 보존한다. 확인되지 않은 계열, 무효·미수신에는 타일을 만들지 않는다.
 - [hud.js](apps/taro_drive_mode/hud.js)는 Eco 파랑 #00A6E8과 Sport 공통 빨강 #D51000을 사용한다. 원본 불투명 픽셀의 최빈색과 일치해야 한다. HUD에 아이콘·텍스트·흰 선을 넣지 않는다. Comfort·미지원·무효는 레이어와 연결이 없어야 한다. 색상 전환 때만 단색 RGBA를 전송하고 폭과 두께는 quad 크기로 처리한다.
 - 사용자 제공 또는 권리가 확인된 무손실 WebP를 assets/에 보존한다. BASE build.py의 panelIcons 경로로 dwebp, pack_data를 사용한다. 51×49 straight RGBA8, R/G/B/A 순서, 무헤더 .rgba 한 장 9,996바이트다. 크기·색·알파를 유지한다. .packignore로 원본의 중복 배포를 방지한다. 생성 .rgba, panel_icons.pack, 빌드 폴더와 SDK 포함 패키지를 Git에서 제외한다. 원본과 빌드 선언을 관리한다. [리소스 계약](docs/APP_DEVELOPMENT.md#panel-icons)
-- UI에서 기존 Kit 숫자 목록과 Native dropDownMenu를 쓴다. 대상별 Reset to Default는 해당 숫자만 복구한다. 유효했던 설정과 ON/OFF를 유지하고 범위 밖·비정수 저장값은 그 항목의 기본값으로 복구한다. ID7 Native 선택 action.row는 Kit만 처리한다. 현재 화면의 변경은 즉시 반영하며 다른 타깃과 공유 구독을 다시 만들지 않는다.
-- 타깃별로 한 연결과 한 이미지 ref를 관리한다. 초기화 때 계기판 타일을 캐시한다. 같은 아이콘과 색상은 재전송하지 않는다. Sport 내부에서는 계기판만 갱신한다. 위치·두께만 변하면 같은 ref에 set을 보낸다. 좌표만 바꾸기 위해 픽셀을 만들거나 파일을 다시 읽지 않는다. OFF·오류·신호 가용성 소실·종료 시 자체 표시를 정리한다. FES 복귀는 새 입력을 기다리고, 렌더러 복귀는 크기 확인 후 유효 상태만 다시 보낸다. on-change 무통지 시간을 임의 timeout으로 추정하지 않는다.
+- UI에서 기존 Kit 숫자 목록과 Native dropDownMenu를 쓴다. 대상별 Reset to Default는 해당 메뉴의 보이는 항목만 복구한다. 유효했던 설정과 ON/OFF를 유지하고 범위 밖·비정수 저장값은 그 항목의 기본값으로 복구한다. ID7 Native 선택 action.row는 Kit만 처리한다. 현재 화면의 변경은 즉시 반영하며 다른 타깃과 공유 구독을 다시 만들지 않는다.
+- 타깃별 한 연결에서 COMPACT와 HUD는 각각 한 ref를 관리한다. 초기화 때 계기판 타일을 캐시한다. 같은 아이콘과 색상은 재전송하지 않는다. Sport 내부에서는 계기판만 갱신한다. 위치·두께만 변하면 같은 ref에 set을 보낸다. 좌표만 바꾸기 위해 픽셀을 만들거나 파일을 다시 읽지 않는다. OFF·오류·신호 가용성 소실·종료 시 자체 표시를 정리한다. FES 복귀는 새 입력을 기다리고, 렌더러 복귀는 크기 확인 후 유효 상태만 다시 보낸다. on-change 무통지 시간을 임의 timeout으로 추정하지 않는다.
 - BASE에서 `./build.sh` 실행 후 `"$(python3 kit/tools/node22.py)" kit/tools/test_taro_drive_mode.js`와 `./mgu_run.sh`를 사용한다. BENCH는 `./cluster_run.sh`와 `./hud_run.sh`로 각각 실행한다. [실행 안내](apps/taro_drive_mode/README.md)와 BENCH_TARGET 지원·앱 링크·Node 버전을 확인한다. /drive, /setting, /events, /px와 브라우저 출력을 함께 검사한다. 상태 전환·반복·좌표 양끝·재시작·복원·OFF·무효·재접속을 시험한다. 픽셀·레이어·제어 패킷 수를 구분하고 순정 가시성 미검증을 명시한다.
 
 ## 9. 테스트 및 완료 기준

@@ -17,3 +17,22 @@ for (const name of Object.keys(labels)) {
         input: Buffer.concat([header, Buffer.from(canvas.d)])
     });
 }
+
+// Store-only substitutes. No private sprite file is read into the Store stage.
+const fs = require('fs');
+const out = path.join(process.argv[2], 'cluster/main');
+fs.mkdirSync(out, { recursive: true });
+function glyph(key, w, h, text) {
+    const cv = new Canvas(w, h);
+    if (text) cv.text(text, w / 2, h / 2, h - 3, '#ffffff', { font: 'bold', align: 'center' });
+    else cv.fillRect(0, 0, w, h, '#ffffff');
+    const header = Buffer.alloc(8);
+    header.writeUInt32LE(w, 0);
+    header.writeUInt32LE(h, 4);
+    fs.writeFileSync(path.join(out, key + '.rgba'), Buffer.concat([header, Buffer.from(cv.d)]));
+}
+for (const ch of 'PRND') glyph(ch, 98, 78, ch);
+for (const ch of '0123456789-') glyph(ch, 86, 64, ch);
+for (let n = 1; n <= 8; n++) glyph('auto' + n, 42, 44, String(n));
+[9, 16, 21].forEach((h, i) => glyph('dl' + (i + 1), 48, h));
+glyph('bar', 510, 10);

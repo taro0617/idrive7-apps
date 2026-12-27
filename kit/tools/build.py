@@ -280,6 +280,20 @@ def build_ui(spec, language='en', hmi='ID7'):
         strings[s] = text
         return {cell: {'value': s, 'type': 'StringId'}}
 
+    # Ten 101-step axes would exceed the ID7 string budget. Share immutable
+    # labels only for opt-in specs. Each menu still has its own SelectedItem.
+    step_labels = {}
+
+    def step_label(label):
+        if not spec.get('shareSettingLabels'):
+            return {'value': hmi_text(label), 'type': 'Text'}
+        value = hmi_text(label)
+        if value not in step_labels:
+            key = sid(app, 'STEP_' + str(len(step_labels)))
+            step_labels[value] = key
+            strings[key] = value
+        return {'value': step_labels[value], 'type': 'StringId'}
+
     def settings_items(items):
         for s in spec['settings']:
             if s.get('hidden'):
@@ -301,7 +315,7 @@ def build_ui(spec, language='en', hmi='ID7'):
                 did = nid()
                 items.append((did, [f'            <component id="{did}" type="dropDownMenu"/>'], {
                     'type': 'dropDownMenu', 'name': name,
-                    'rows': [{'ItemText': {'value': hmi_text(lb), 'type': 'Text'}} for lb in labels],
+                    'rows': [{'ItemText': step_label(lb)} for lb in labels],
                     'cells': {'HeaderText': {'value': hmi_text(s['label']), 'type': 'Text'},
                               'SelectedItem': {'value': values.index(s['default']) if s['default'] in values else 0, 'type': 'UInt'}},
                 }))
@@ -653,6 +667,15 @@ def build(app_id, language='en', preview_only=False, *, store_stage=None):
                          'or use --preview-only for an offline preview (no installable package).')
     adir = os.path.join(APPS if store_stage is None else store_stage, app_id)
     spec = json.load(open(os.path.join(adir, 'app.json'), encoding='utf-8'))
+    # Inclusive integer ranges share their static labels. The Runtime still
+    # receives ordinary number settings with explicit steps.
+    for setting in spec.get('settings') or []:
+        if 'stepRange' in setting:
+            low, high = setting.pop('stepRange')
+            if (setting['type'] != 'number' or 'steps' in setting or not isinstance(low, int)
+                    or not isinstance(high, int) or not 0 <= high - low < 256):
+                raise ValueError('Invalid numeric range: ' + setting['key'])
+            setting['steps'] = list(range(low, high + 1))
     spec = localize_spec(spec, language)
     hmi_locales = discover_hmi_locales() if language == 'en' else {}
     spec.setdefault('id', app_id)
@@ -723,6 +746,9 @@ def build(app_id, language='en', preview_only=False, *, store_stage=None):
     fetch_assets(adir, spec.get('assets', []))
     if spec.get('panelIcons'):
         pack_panel_icons(adir, spec['panelIcons'])
+    if spec.get('gearSprites'):
+        import pack_gear
+        pack_gear.compile_sprites(adir, store_stage is not None)
     for f in os.listdir(adir):
         if f.endswith('.js'):
             shutil.copy(os.path.join(adir, f), os.path.join(src, 'javascript', 'app.js' if f == 'main.js' else f))
