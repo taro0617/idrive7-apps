@@ -1,0 +1,27 @@
+[
+  {
+    "key": "1:1",
+    "conn": 1,
+    "ref": 1,
+    "app": "taro_drive_mode",
+    "kind": "image",
+    "target": "map",
+    "class": "overlay",
+    "z": -1000,
+    "x": 309,
+    "y": 411,
+    "w": 51,
+    "h": 49,
+    "visible": 1,
+    "opacity": 1,
+    "exclusive": 0,
+    "iw": 51,
+    "ih": 49,
+    "uniforms": {},
+    "state": "shown",
+    "reason": "",
+    "warnings": [
+      "80 px outside the visible HUD window 120,100 560x280"
+    ]
+  }
+]

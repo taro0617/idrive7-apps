@@ -1,0 +1,25 @@
+[
+  {
+    "key": "1:1",
+    "conn": 1,
+    "ref": 1,
+    "app": "taro_drive_mode",
+    "kind": "image",
+    "target": "panel",
+    "class": "overlay",
+    "z": -1000,
+    "x": 725,
+    "y": 650,
+    "w": 51,
+    "h": 49,
+    "visible": 1,
+    "opacity": 1,
+    "exclusive": 0,
+    "iw": 51,
+    "ih": 49,
+    "uniforms": {},
+    "state": "shown",
+    "reason": "",
+    "warnings": []
+  }
+]

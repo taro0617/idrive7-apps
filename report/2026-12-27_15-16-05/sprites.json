@@ -1,0 +1,205 @@
+{
+  "bar.png": {
+    "w": 510,
+    "h": 10,
+    "minAlpha": 0,
+    "maxAlpha": 255,
+    "sha256": "3bddd84baac5dd4d9b6bac71d2359e3b43d1e9a938d43871af358a264d3cb9e1",
+    "exact": true,
+    "ink": []
+  },
+  "gear_1.png": {
+    "w": 34,
+    "h": 43,
+    "minAlpha": 0,
+    "maxAlpha": 255,
+    "sha256": "7fa9fcde56367ff8bfbb8f7b496933834cdec0e0b971d985155b8788782731b7",
+    "exact": true,
+    "ink": []
+  },
+  "gear_2.png": {
+    "w": 54,
+    "h": 44,
+    "minAlpha": 0,
+    "maxAlpha": 255,
+    "sha256": "3f9452f26d4ed9560acce3e3f0c08089f46620233aab22bcae5515121a7265fa",
+    "exact": true,
+    "ink": []
+  },
+  "gear_3.png": {
+    "w": 54,
+    "h": 45,
+    "minAlpha": 0,
+    "maxAlpha": 255,
+    "sha256": "dce3e936919d37fe91f3bca8d17afa24aff9856265f1d4d0564f22f8118152dc",
+    "exact": true,
+    "ink": []
+  },
+  "gear_4.png": {
+    "w": 59,
+    "h": 43,
+    "minAlpha": 0,
+    "maxAlpha": 255,
+    "sha256": "5d4a4d66eb7c061a2ac89cc51d3b2911265bb624566e30dd95e3c68dfcb7690c",
+    "exact": true,
+    "ink": []
+  },
+  "gear_5.png": {
+    "w": 54,
+    "h": 44,
+    "minAlpha": 0,
+    "maxAlpha": 255,
+    "sha256": "4e97fcbdd4903b91c8b48aa80d81cd587e34565c8adea1889f25651e794e9bbd",
+    "exact": true,
+    "ink": []
+  },
+  "gear_6.png": {
+    "w": 54,
+    "h": 45,
+    "minAlpha": 0,
+    "maxAlpha": 255,
+    "sha256": "21f6fcc72d8257232df3537b93da087b5e1baa4f3a3c1458c58bfe55497c3008",
+    "exact": true,
+    "ink": []
+  },
+  "gear_7.png": {
+    "w": 55,
+    "h": 43,
+    "minAlpha": 0,
+    "maxAlpha": 255,
+    "sha256": "aef612749943836ffd5a662ba346f1f062e89b76f0631b229e235209bff1ec6c",
+    "exact": true,
+    "ink": []
+  },
+  "gear_8.png": {
+    "w": 54,
+    "h": 45,
+    "minAlpha": 0,
+    "maxAlpha": 255,
+    "sha256": "9fe1ff7024481fbb4bb4cf73c59ce9efd39a038fb4bf56c3f902114741c698ea",
+    "exact": true,
+    "ink": []
+  },
+  "gear_PRND.png": {
+    "w": 392,
+    "h": 78,
+    "minAlpha": 255,
+    "maxAlpha": 255,
+    "sha256": "4139c82e99e2362b2f5e9c0e3b5944bf2064359d4073fb4627c06fac355d58c7",
+    "exact": true,
+    "ink": [
+      [
+        "P",
+        1,
+        89
+      ],
+      [
+        "R",
+        1,
+        92
+      ],
+      [
+        "N",
+        1,
+        87
+      ],
+      [
+        "D",
+        1,
+        85
+      ]
+    ]
+  },
+  "gear_ditgits.png": {
+    "w": 946,
+    "h": 64,
+    "minAlpha": 255,
+    "maxAlpha": 255,
+    "sha256": "9e3e1220fb5ff538e78e983d7fb184eea96455bb8b1aa18420dd76e78cdb36ff",
+    "exact": true,
+    "ink": [
+      [
+        "0",
+        5,
+        80
+      ],
+      [
+        "1",
+        19,
+        63
+      ],
+      [
+        "2",
+        6,
+        80
+      ],
+      [
+        "3",
+        5,
+        80
+      ],
+      [
+        "4",
+        2,
+        84
+      ],
+      [
+        "5",
+        5,
+        80
+      ],
+      [
+        "6",
+        5,
+        79
+      ],
+      [
+        "7",
+        4,
+        81
+      ],
+      [
+        "8",
+        5,
+        79
+      ],
+      [
+        "9",
+        5,
+        80
+      ],
+      [
+        "-",
+        32,
+        52
+      ]
+    ]
+  },
+  "gear_drive_logic_1.png": {
+    "w": 48,
+    "h": 9,
+    "minAlpha": 0,
+    "maxAlpha": 255,
+    "sha256": "58886eab65321027fc97e1babd0a11b92080ead8a524ecf758c11a2ecbe5e7bd",
+    "exact": true,
+    "ink": []
+  },
+  "gear_drive_logic_2.png": {
+    "w": 48,
+    "h": 16,
+    "minAlpha": 0,
+    "maxAlpha": 255,
+    "sha256": "3eb1ad74fcb77de036b0c2c05c8e0aa1093fa2ff244d7708ed033bbadf1ab9a8",
+    "exact": true,
+    "ink": []
+  },
+  "gear_drive_logic_3.png": {
+    "w": 48,
+    "h": 21,
+    "minAlpha": 0,
+    "maxAlpha": 255,
+    "sha256": "0facc756d1f213c0c3f77b704099bc288eb00604fa13042a0749f4ba807b14d6",
+    "exact": true,
+    "ink": []
+  }
+}

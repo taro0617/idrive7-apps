@@ -1,0 +1,523 @@
+$ node -v
+v22.24.0
+$ node kit/tools/test_taro_detail.js
+PASS bindings, actual stages, D1 D2 D3 M3 M2 M1 D, unknown/invalid, sources and active projection
+PASS DETAIL 7 layers, 369080 bytes, unchanged x1000=0, shift-only=1, gear-only=1, COMPACT and reconnect
+PASS initial read, event/getter race, retry, disconnect, reconnect, superseded reply, cancellation
+$ python3 kit/tools/check_taro_gearbox.py
+PASS de.bmw.powertrain.Powertrain 1 {'dataDisplayGearboxSecure': 's'}
+PASS de.bmw.infotainment.misc.MDrive 1 {'dataDisplayGearbox': 's', 'controlDisplayMSystems': 'rs'}
+PASS mgu manifest and CHECK files. Static ACL: False
+PASS tgz manifest and CHECK files. Static ACL: False
+PASS synthetic fit_to_unit: Powertrain missing, CTRL notifier only, FES unchanged
+NOT RUN: generated fields and vehicle ACL require the actual installation environment.
+$ python3 kit/tools/test_release.py
+  panel_icons.pack (committed)
+  assets/: 0.0 MB packed to 0.00 MB
+  panel_icons.pack (committed)
+  assets/: 0.0 MB packed to 0.00 MB
+PASS: external oap-sdk, no node_modules, 116 reviewed files
+SHA-256: cf48f01e21deb8325d1f360bcb59b7a6278331b14da2ec28c9c46c65e62d726a
+PASS: external oap-sdk, no node_modules, 116 reviewed files
+SHA-256: cf48f01e21deb8325d1f360bcb59b7a6278331b14da2ec28c9c46c65e62d726a
+  panel_icons.pack (committed)
+  assets/: 0.0 MB packed to 0.00 MB
+Node v22.24.0: /Users/taro/.nvm/versions/node/v22.24.0/bin/node
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:655: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/taro_drive_mode/app.json' mode='r' encoding='utf-8'>
+  spec = json.load(open(os.path.join(adir, 'app.json'), encoding='utf-8'))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:713: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/package.json' mode='w' encoding='utf-8'>
+  json.dump(pkg, open(os.path.join(src, 'package.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:714: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/manifest.json' mode='w' encoding='utf-8'>
+  json.dump(manifest, open(os.path.join(src, 'manifest.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:716: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/npm-shrinkwrap.json' mode='w' encoding='utf-8'>
+  json.dump({'name': app_id, 'version': ver, 'lockfileVersion': 1}, open(os.path.join(src, 'npm-shrinkwrap.json'), 'w', encoding='utf-8', newline='\n'))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:720: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/config/base.json' mode='w' encoding='utf-8'>
+  json.dump({'rhmiLoadingEnabled': True, 'entryPointLoadingEnabled': True, 'settings': {app_id: spec.get('config', {})}},
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:44: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpghs_hkf9/comfort.rgba'>
+  data = open(os.path.join(root, f), 'rb').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:44: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpghs_hkf9/eco.rgba'>
+  data = open(os.path.join(root, f), 'rb').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:44: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpghs_hkf9/sport.rgba'>
+  data = open(os.path.join(root, f), 'rb').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:44: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpghs_hkf9/sport_individual.rgba'>
+  data = open(os.path.join(root, f), 'rb').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:44: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpghs_hkf9/sport_plus.rgba'>
+  data = open(os.path.join(root, f), 'rb').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:36: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/taro_drive_mode/assets/.packignore' mode='r' encoding='utf-8'>
+  ignore += [l.strip() for l in open(pi, encoding='utf-8') if l.strip() and not l.startswith('#')]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:820: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/javascript/kit/app-spec.json' mode='w' encoding='utf-8'>
+  json.dump(rt_spec, open(os.path.join(src, 'javascript', 'kit', 'app-spec.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:831: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/javascript/kit/locale.json' mode='w' encoding='utf-8'>
+  json.dump(locale, open(os.path.join(src, 'javascript', 'kit', 'locale.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:865: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/application.json' mode='w' encoding='utf-8'>
+  json.dump(pj, open(os.path.join(pr, 'application.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:868: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/uiDescriptions/ID7/application.xml' mode='w' encoding='utf-8'>
+  open(os.path.join(pr, 'uiDescriptions', h, 'application.xml'), 'w', encoding='utf-8', newline='\n').write(x)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:869: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/uiDescriptions/ID7/uiDescription.json' mode='w' encoding='utf-8'>
+  json.dump(d, open(os.path.join(pr, 'uiDescriptions', h, 'uiDescription.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:868: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/uiDescriptions/ID8/application.xml' mode='w' encoding='utf-8'>
+  open(os.path.join(pr, 'uiDescriptions', h, 'application.xml'), 'w', encoding='utf-8', newline='\n').write(x)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:869: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/uiDescriptions/ID8/uiDescription.json' mode='w' encoding='utf-8'>
+  json.dump(d, open(os.path.join(pr, 'uiDescriptions', h, 'uiDescription.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/ar_AE.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/cs_CZ.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/da_DK.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/de_DE.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/el_GR.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/en_GB.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/en_US.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/es_ES.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/fi_FI.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/fr_FR.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/he_IL.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/hu_HU.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/id_ID.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/it_IT.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/ja_JP.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/ko_KR.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/nb_NO.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/nl_NL.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/no_NO.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/pl_PL.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/pt_BR.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/pt_PT.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/ro_RO.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/ru_RU.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/sk_SK.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/sl_SI.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/sv_SE.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/th_TH.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/tr_TR.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/uk_UA.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/vi_VN.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/zh_CN.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/zh_TW.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp_frw8ww1/dist/tmpwow_eepg/stage/source/rhmiData/variantGroups/Common/texts/zh_yue_Hans_CN.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:655: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/taro_drive_mode/app.json' mode='r' encoding='utf-8'>
+  spec = json.load(open(os.path.join(adir, 'app.json'), encoding='utf-8'))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:713: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/package.json' mode='w' encoding='utf-8'>
+  json.dump(pkg, open(os.path.join(src, 'package.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:714: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/manifest.json' mode='w' encoding='utf-8'>
+  json.dump(manifest, open(os.path.join(src, 'manifest.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:716: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/npm-shrinkwrap.json' mode='w' encoding='utf-8'>
+  json.dump({'name': app_id, 'version': ver, 'lockfileVersion': 1}, open(os.path.join(src, 'npm-shrinkwrap.json'), 'w', encoding='utf-8', newline='\n'))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:720: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/config/base.json' mode='w' encoding='utf-8'>
+  json.dump({'rhmiLoadingEnabled': True, 'entryPointLoadingEnabled': True, 'settings': {app_id: spec.get('config', {})}},
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:44: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmph_nk_jcj/comfort.rgba'>
+  data = open(os.path.join(root, f), 'rb').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:44: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmph_nk_jcj/eco.rgba'>
+  data = open(os.path.join(root, f), 'rb').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:44: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmph_nk_jcj/sport.rgba'>
+  data = open(os.path.join(root, f), 'rb').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:44: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmph_nk_jcj/sport_individual.rgba'>
+  data = open(os.path.join(root, f), 'rb').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:44: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmph_nk_jcj/sport_plus.rgba'>
+  data = open(os.path.join(root, f), 'rb').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:36: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/taro_drive_mode/assets/.packignore' mode='r' encoding='utf-8'>
+  ignore += [l.strip() for l in open(pi, encoding='utf-8') if l.strip() and not l.startswith('#')]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:820: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/javascript/kit/app-spec.json' mode='w' encoding='utf-8'>
+  json.dump(rt_spec, open(os.path.join(src, 'javascript', 'kit', 'app-spec.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:831: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/javascript/kit/locale.json' mode='w' encoding='utf-8'>
+  json.dump(locale, open(os.path.join(src, 'javascript', 'kit', 'locale.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:865: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/application.json' mode='w' encoding='utf-8'>
+  json.dump(pj, open(os.path.join(pr, 'application.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:868: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/uiDescriptions/ID7/application.xml' mode='w' encoding='utf-8'>
+  open(os.path.join(pr, 'uiDescriptions', h, 'application.xml'), 'w', encoding='utf-8', newline='\n').write(x)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:869: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/uiDescriptions/ID7/uiDescription.json' mode='w' encoding='utf-8'>
+  json.dump(d, open(os.path.join(pr, 'uiDescriptions', h, 'uiDescription.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:868: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/uiDescriptions/ID8/application.xml' mode='w' encoding='utf-8'>
+  open(os.path.join(pr, 'uiDescriptions', h, 'application.xml'), 'w', encoding='utf-8', newline='\n').write(x)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:869: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/uiDescriptions/ID8/uiDescription.json' mode='w' encoding='utf-8'>
+  json.dump(d, open(os.path.join(pr, 'uiDescriptions', h, 'uiDescription.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/ar_AE.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/cs_CZ.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/da_DK.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/de_DE.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/el_GR.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/en_GB.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/en_US.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/es_ES.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/fi_FI.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/fr_FR.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/he_IL.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/hu_HU.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/id_ID.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/it_IT.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/ja_JP.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/ko_KR.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/nb_NO.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/nl_NL.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/no_NO.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/pl_PL.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/pt_BR.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/pt_PT.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/ro_RO.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/ru_RU.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/sk_SK.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/sl_SI.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/sv_SE.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/th_TH.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/tr_TR.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/uk_UA.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/vi_VN.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/zh_CN.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/zh_TW.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpg2pou_5x/dist/tmp9hxw2pfp/stage/source/rhmiData/variantGroups/Common/texts/zh_yue_Hans_CN.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:655: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/taro_drive_mode/app.json' mode='r' encoding='utf-8'>
+  spec = json.load(open(os.path.join(adir, 'app.json'), encoding='utf-8'))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:713: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/package.json' mode='w' encoding='utf-8'>
+  json.dump(pkg, open(os.path.join(src, 'package.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:714: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/manifest.json' mode='w' encoding='utf-8'>
+  json.dump(manifest, open(os.path.join(src, 'manifest.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:716: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/npm-shrinkwrap.json' mode='w' encoding='utf-8'>
+  json.dump({'name': app_id, 'version': ver, 'lockfileVersion': 1}, open(os.path.join(src, 'npm-shrinkwrap.json'), 'w', encoding='utf-8', newline='\n'))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:720: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/config/base.json' mode='w' encoding='utf-8'>
+  json.dump({'rhmiLoadingEnabled': True, 'entryPointLoadingEnabled': True, 'settings': {app_id: spec.get('config', {})}},
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:44: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp99ni3pj0/comfort.rgba'>
+  data = open(os.path.join(root, f), 'rb').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:44: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp99ni3pj0/eco.rgba'>
+  data = open(os.path.join(root, f), 'rb').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:44: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp99ni3pj0/sport.rgba'>
+  data = open(os.path.join(root, f), 'rb').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:44: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp99ni3pj0/sport_individual.rgba'>
+  data = open(os.path.join(root, f), 'rb').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:44: ResourceWarning: unclosed file <_io.BufferedReader name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmp99ni3pj0/sport_plus.rgba'>
+  data = open(os.path.join(root, f), 'rb').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/pack_data.py:36: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/taro_drive_mode/assets/.packignore' mode='r' encoding='utf-8'>
+  ignore += [l.strip() for l in open(pi, encoding='utf-8') if l.strip() and not l.startswith('#')]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:820: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/javascript/kit/app-spec.json' mode='w' encoding='utf-8'>
+  json.dump(rt_spec, open(os.path.join(src, 'javascript', 'kit', 'app-spec.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:831: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/javascript/kit/locale.json' mode='w' encoding='utf-8'>
+  json.dump(locale, open(os.path.join(src, 'javascript', 'kit', 'locale.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:865: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/application.json' mode='w' encoding='utf-8'>
+  json.dump(pj, open(os.path.join(pr, 'application.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:868: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/uiDescriptions/ID7/application.xml' mode='w' encoding='utf-8'>
+  open(os.path.join(pr, 'uiDescriptions', h, 'application.xml'), 'w', encoding='utf-8', newline='\n').write(x)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:869: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/uiDescriptions/ID7/uiDescription.json' mode='w' encoding='utf-8'>
+  json.dump(d, open(os.path.join(pr, 'uiDescriptions', h, 'uiDescription.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:868: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/uiDescriptions/ID8/application.xml' mode='w' encoding='utf-8'>
+  open(os.path.join(pr, 'uiDescriptions', h, 'application.xml'), 'w', encoding='utf-8', newline='\n').write(x)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:869: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/uiDescriptions/ID8/uiDescription.json' mode='w' encoding='utf-8'>
+  json.dump(d, open(os.path.join(pr, 'uiDescriptions', h, 'uiDescription.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/ar_AE.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/cs_CZ.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/da_DK.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/de_DE.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/el_GR.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/en_GB.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/en_US.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/es_ES.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/fi_FI.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/fr_FR.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/he_IL.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/hu_HU.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/id_ID.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/it_IT.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/ja_JP.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/ko_KR.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/nb_NO.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/nl_NL.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/no_NO.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/pl_PL.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/pt_BR.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/pt_PT.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/ro_RO.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/ru_RU.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/sk_SK.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/sl_SI.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/sv_SE.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/th_TH.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/tr_TR.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/uk_UA.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/vi_VN.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/zh_CN.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/zh_TW.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/taro/source/mgu/idrive7-apps/kit/tools/build.py:876: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/93/ywzdc351289dtygwq0pkm67c0000gn/T/tmpjyjm9jh2/stage/source/rhmiData/variantGroups/Common/texts/zh_yue_Hans_CN.json' mode='w' encoding='utf-8'>
+  json.dump(bundle, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.
+----------------------------------------------------------------------
+Ran 3 tests in 1.165s
+
+OK
+$ node kit/tools/test_car_gear.js
+ok   manual: "R" shows R while reverse is in
+ok   manual: back to "no value" when out of reverse: no longer R, the gear from the rpm and speed
+ok   automatic: a gear from the gearbox stays through a "no value" selection
+ok   the learned gears are kept: next drive, 3rd reads 3 before 1st and 2nd were used
+ok   without them, 3rd driven first reads 1 (the ratios are numbered as seen)
+ok   a gear not used for 5 drives is dropped (a slipping clutch, a changed final drive)
+ok   a manual with a gear source (the engine unit's own, #209): that gear, not the guess
+ok   an automatic: the gearbox gear, the source never asked over it
+ok   reverse on a manual stays R, the source not asked
+ok   cluster gear: the values, names or wire numbers
+ok   manual: the cluster's gear shown, not the guess, the engine unit not asked
+ok   manual: the cluster blank (clutch in, neutral): back to the guess / the engine unit
+ok   automatic: the gearbox's own gear first, the cluster's not used
+ok   an app that doesn't ask for it: not watched (one watch per interface: Engine Config has its own)
+ok   display data: 3 = N, 100 = first gear ... 108 = ninth, others none
+ok   display data: a manual's gear (no gearbox signal), not marked as a guess
+ok   display data: an automatic's own gear wins
+ok   display data: not watched unless asked for
+ok   Redline asks for the display data gear and lists it (optional)
+ok   Redline asks for it, Engine Config (its own Powertrain watch) doesn't
+ok   the values' rates while driving: logged once a stretch over 10 km/h is measured, arrivals and changes a second
+car gear: all ok
+$ node kit/tools/test_signals_poll.js
+signals poll: ok

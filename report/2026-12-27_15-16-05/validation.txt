@@ -1,0 +1,18 @@
+PASS RGBA 14/14, 2 atlas round trips, original alpha and glyph margins, sprites 27 RGBA 467336 pack 10341
+pixel bytes per connection full cache 614288
+PASS mgu/tgz staged packs, JS and no source assets or host tests
+D4 MAP layers 10 [[309, 236, 470, 9], [442, 182, 45, 33], [498, 152, 95, 76], [604, 183, 42, 18], [604, 202, 42, 14], [604, 217, 42, 8]] 282956
+PASS 36 safe bounds, offset/reset, layers, refs, live, M8 hold >2s, D1-D3 sha/ref
+bytes D4 282956 M4 264248
+all 40 png
+P visible layers 9
+R visible layers 6
+N visible layers 6
+D-missing visible layers 9
+missing-dl visible layers 7
+P-blank visible layers 6
+md-down visible layers 5
+md-wait visible layers 5
+md-fresh visible layers 10
+PASS 8 D and 8 M gears, selectors, invalid DL, guidance, offline and fresh
+ID 7 10 menus, 101 shared labels each

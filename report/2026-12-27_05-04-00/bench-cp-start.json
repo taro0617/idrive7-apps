@@ -1,0 +1,54 @@
+[
+  {
+    "key": "1:1",
+    "conn": 1,
+    "ref": 1,
+    "app": "taro_drive_mode",
+    "kind": "image",
+    "target": "hud",
+    "class": "ambient",
+    "z": -1000,
+    "x": 182,
+    "y": 300,
+    "w": 128,
+    "h": 2,
+    "visible": 1,
+    "opacity": 1,
+    "exclusive": 0,
+    "iw": 1,
+    "ih": 1,
+    "uniforms": {},
+    "state": "shown",
+    "reason": "",
+    "warnings": [
+      "under BMW's own speed / Sport rev band x120-350 y235-380"
+    ],
+    "sha256": "f016a09f2b2b9da8ed5a561ca5670084b5f6054de8a0800a17ad2f42b80c9d96"
+  },
+  {
+    "key": "2:17",
+    "conn": 2,
+    "ref": 17,
+    "app": "taro_drive_mode",
+    "kind": "image",
+    "target": "map",
+    "class": "overlay",
+    "z": -1000,
+    "x": 309,
+    "y": 411,
+    "w": 51,
+    "h": 49,
+    "visible": 1,
+    "opacity": 1,
+    "exclusive": 0,
+    "iw": 51,
+    "ih": 49,
+    "uniforms": {},
+    "state": "shown",
+    "reason": "",
+    "warnings": [
+      "80 px outside the visible HUD window 120,100 560x280"
+    ],
+    "sha256": "51f7b2f050d27430e81a43841eb59f9967ad090f3eeddbe0bd47158e629a4096"
+  }
+]
