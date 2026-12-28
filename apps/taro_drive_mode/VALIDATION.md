@@ -1,3 +1,17 @@
+# Drive Mode 0.1.54 · HUD BENCH Preview
+
+./hud_run.sh를 새로 시작한다. HUD 메인과 두 Enable이 모두 꺼져 있고 Gear Position이 No sample인 상태에서 HUD P/R/N Preview → P, HUD Drive Logic Preview → DL3가 보이는지 확인한다. 마지막에 고른 Preview만 유지한다. D에서도 설정이 풀리지 않아야 한다. R/N에서 글자를, D의 유효한 단계에서 DL 1/2/3을 확인한다. 두 Preview를 모두 끄면 샘플은 사라진다. 실제 차량용 모의 Kit에서는 N에서 두 Preview를 각각 켜도 해제되고 실제 N만 유지되는지 확인한다. BENCH 전용 표시는 실차 수신 증거가 아니다.
+
+# Drive Mode 0.1.53 · HUD Small
+
+기본 gear X -80, DL X -120, Y 0에서 P/R/N 좌상단은 (273,249), DL 3·2·1의 좌상단은 (307,264), (307,274), (307,283)이다. 각 레이어는 34×16/13/7 원본 크기다. 1→2→3→1에서 아래 단계가 같은 위치에 있어야 한다. 위치와 단계만 바꾸면 기존 픽셀을 다시 올리지 않는다. 새 위치는 BENCH 순정 속도 예약 영역에 있어 실차 확인 전 임시 보정값으로 취급한다.
+
+# Drive Mode 0.1.52 · HUD Drive Logic / P/R/N
+
+./build.sh 실행 후 ./hud_run.sh를 시작한다. HUD 메인 출력과 HUD Drive Logic Enable / HUD Gear Display Enable을 켠다. Gear Position에서 P, R, N을 선택하면 글자 1개만 남아야 한다. D로 복귀한 뒤 Auto D, Sport S, Manual D와 DL 1~3을 조합한다. 1은 하단, 2는 하단과 중단, 3은 전체 점등이다. 기어 위치나 단계가 유효하지 않으면 해당 위젯이 사라져야 한다.
+
+P에서 두 미리보기를 번갈아 켜고 음수·양수 오프셋을 적용한다. 재시작 후 X/Y 유지와 미리보기 해제를 확인한다. Speed Camera 및 Shift Light 미리보기와 동시에 확인한다. HUD에 표출할 때 실제 가시창, 중앙 기어 숫자의 위치, OEM 경고 침범 여부를 정차 상태에서 확인해야 한다. 신호 입력과 BENCH 검증은 실차 수신 검증과 구분한다.
+
 # Drive Mode 0.1.51 · HUD Speed Camera
 
 HUD Settings → Speed Camera → HUD Enable / HUD Force Preview에서 57×57 크기와 왼쪽 끝 X, 중심 Y를 확인한다. 기본값 X 1, Y 200의 좌상단은 (120,272)이다. X 2에서 (121,272)가 된다. HUD Y -72/0/106/150/351에서 레이어 상단은 0/72/178/222/423이다. BENCH의 왼쪽 속도 영역은 절대 Y=235부터이며 새 기본값은 BENCH 순정 예약 영역과 겹친다. 정차 실차에서 순정 LIMIT과의 실제 간격, 주행 모드별 마스킹, 속도·기어·경고 가시성을 확인해야 한다.

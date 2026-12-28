@@ -84,6 +84,12 @@ def compile_sprites(app, store=False):
                 save('dl' + str(i), *read(root / ('gear_drive_logic_%d.png' % i)))
             save('bar', *read(root / 'bar.png'))
             save('exhaust', *read(root / 'exhaust.png'))
+            for stage, height in ((1, 7), (2, 13), (3, 16)):
+                file = root.parent.parent / 'hud' / 'drive_logic' / ('drive_logic_%d_hud.png' % stage)
+                tile = read(file)
+                if tile[:2] != (34, height):
+                    raise ValueError('Unexpected HUD Drive Logic size: ' + file.name)
+                save('hud_dl%d' % stage, *tile)
             hud = root.parent.parent / 'speed_limit' / 'hud'
             if not hud.is_dir():
                 hud = root.parent.parent / 'speedlimit' / 'hud'
@@ -141,6 +147,7 @@ def compile_sprites(app, store=False):
         expected = set('PRND0123456789-') | {'bar', 'exhaust'} | {'auto%d' % i for i in range(1, 9)} | {'dl1', 'dl2', 'dl3'}
         if not store:
             expected.add('background')
+            expected.update(('hud_dl1', 'hud_dl2', 'hud_dl3'))
             expected.update(stem + '_' + colour for stem, (_, colours) in speed.items() for colour in colours)
             expected.update('camera_' + name for name in (
                 'speed_background_hud_black', 'speed_background_hud_red',

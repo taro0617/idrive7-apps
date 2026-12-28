@@ -632,6 +632,28 @@ async function run() {
         }
     }
     shot('cluster');
+    for (const [title, prefix] of [['Drive Logic', 'hudDriveLogic'], ['Gear Display', 'hudGear']]) {
+        await hu.display.pageTargets.find((t) => t.key === 'hudSettings').run();
+        sheet.focus = sheet.rows().findIndex((r) => r.label === title);
+        assert(sheet.focus >= 0);
+        sheet.choose();
+        shot(prefix);
+        assert.strictEqual(sheet.rows().length, 4);
+        for (const [axis, value] of [['X', -23], ['Y', 17]]) {
+            const id = prefix + axis;
+            const spec = activeSpec.settings.find((s) => s.key === id);
+            sheet.focus = sheet.rows().findIndex((r) => r.label === spec.label);
+            assert(sheet.focus >= 0);
+            sheet.choose();
+            const initial = axis === 'Y' ? 0 : prefix === 'hudGear' ? -80 : -120;
+            assert.strictEqual(sheet.open.steps[sheet.sub], initial);
+            sheet.move(9);
+            assert.strictEqual(sheet.open.steps[sheet.sub], initial + 1);
+            sheet.sub = sheet.open.steps.indexOf(value);
+            sheet.choose();
+            assert.strictEqual(hu.settings.get(id), value);
+        }
+    }
     for (const target of ['hud', 'cluster']) {
         await hu.display.pageTargets.find((t) => t.key === target + 'Settings').run();
         sheet.focus = sheet.rows().findIndex((r) => r.label === 'Shift Light');
@@ -744,6 +766,10 @@ async function run() {
     hu.ctx.app.emit('shutdown');
     hu = start();
     await delay(120);
+    for (const prefix of ['hudGear', 'hudDriveLogic']) {
+        assert.strictEqual(hu.settings.get(prefix + 'X'), -23);
+        assert.strictEqual(hu.settings.get(prefix + 'Y'), 17);
+    }
     assert.strictEqual(watches[1].stops, 1);
     for (const k of keys) assert.strictEqual(hu.settings.get(k), -50);
     for (const item of tuning) assert.strictEqual(hu.settings.get(item.key), item.stepRange[1]);

@@ -3,8 +3,14 @@
 const { Widget } = require('./widget');
 const { layout, coordinate } = require('./layout');
 const { icons } = require('./panel');
+const { sprites, hudTiles } = require('./gear');
 const { ImageLayers, ShiftLights } = require('./detail');
 const openPack = require('./binary');
+
+function intersects(a, b) {
+    return b && a.x < b.x + b.w && b.x < a.x + a.w &&
+        a.y < b.y + b.h && b.y < a.y + a.h;
+}
 
 // Most frequent fully opaque RGB in the original Eco and Sport tiles.
 // A 1x1 straight-alpha texel fills the image quad at the requested size.
@@ -16,6 +22,8 @@ class Hud extends Widget {
         this.lights = lights || new ShiftLights(settings);
         this.strip = new ImageLayers('hud', settings, this.lights);
         this.frame = null;
+        this.mark = null;
+        this.markLayers = new Set();
         this.bar = null;
     }
 
@@ -37,17 +45,19 @@ class Hud extends Widget {
         this.render(color, this.frame);
     }
 
-    render(color, stage) {
+    render(color, stage, mark = this.mark) {
         const old = this.bar, previous = this.frame;
         this.bar = color;
         this.frame = stage;
-        const next = color || (stage !== null ? 'shift' : null);
+        const changed = this.mark !== mark;
+        this.mark = mark;
+        const next = color || (stage !== null ? 'shift' : mark ? 'gear' : null);
         if (this.value !== next) return this.setVisual(next);
-        if (old !== color || previous !== stage) this.present();
+        if (changed || old !== color || previous !== stage) this.present();
     }
 
-    setFrame(stage) {
-        if (this.frame !== stage) return this.render(this.bar, stage);
+    setFrame(stage, mark = this.mark) {
+        if (this.frame !== stage || mark !== this.mark) return this.render(this.bar, stage, mark);
         const cameras = this.lights.cameras;
         if (stage !== null && cameras && (this.lastCamera !== cameras.get('hud') ||
             this.cameraRevision !== cameras.revision)) this.present();
@@ -84,7 +94,73 @@ class Hud extends Widget {
 
     pauseLight() { this.strip.hideCamera(); this.strip.stopLight(this.client); }
     owns(ref) { return super.owns(ref) || this.strip.owns(ref); }
-    hasImage() { return !!this.ref || !!this.strip.light || !!(this.strip.camera && this.strip.camera.visible); }
+    hasImage() { return this.markLayers.size > 0 || !!this.ref || !!this.strip.light || !!(this.strip.camera && this.strip.camera.visible); }
+
+    place() {
+        super.place();
+        this.moveIndicator();
+    }
+
+    moveIndicator() {
+        this.drawnMark = null;
+        if (this.mark) this.present();
+    }
+
+    drawIndicator(cr) {
+        const surface = this.strip;
+        const light = surface.light && surface.lightBox;
+        const camera = surface.camera && surface.camera.visible && surface.camera.box;
+        const warning = camera ? this.cameraRevision : null;
+        if (this.drawnMark === this.mark && this.drawnLight === light &&
+            this.drawnCamera === warning && this.drawnBar === this.ref) return;
+        const hide = (id) => {
+            const cached = surface.layers.get(id);
+            if (cached && cached.visible) {
+                cr.set(cached.ref, { visible: false });
+                cached.visible = false;
+            }
+            this.markLayers.delete(id);
+        };
+        // A calibrated position may collide with a warning that appeared
+        // later. Suppress only our new mark, including the whole DL stack.
+        const tiles = [];
+        let blocked = false;
+        if (this.mark) {
+            try {
+                if (!this.tiles) this.tiles = sprites(true);
+                hudTiles(this.mark, this.tiles, this.settings, (key, x, y, w, h, opacity) => {
+                    const win = layout.hud.window;
+                    const box = { x: win.x + x, y: win.y + y, w, h, opacity };
+                    if (intersects(box, light) || intersects(box, camera) ||
+                        (this.ref && intersects(box, { x: this.lastX, y: this.lastY, w: this.width, h: this.lastH }))) {
+                        blocked = true;
+                    }
+                    tiles.push({ key, box });
+                });
+            } catch (err) {
+                this.markLayers.forEach(hide);
+                this.log.warn('HUD gear: ' + err);
+                return;
+            }
+        }
+        if (blocked) tiles.length = 0;
+        for (const id of this.markLayers) {
+            if (!tiles.some((tile) => tile.key === id)) hide(id);
+        }
+        for (const { key, box } of tiles) {
+            if (!surface.show(cr, key, box, this.tiles[key], key)) {
+                hide(key);
+                this.markLayers.forEach(hide);
+                this.log.warn('HUD gear: unavailable ' + key);
+                return;
+            }
+            this.markLayers.add(key);
+        }
+        this.drawnMark = this.mark;
+        this.drawnCamera = warning;
+        this.drawnLight = light;
+        this.drawnBar = this.ref;
+    }
 
     draw() {
         const cr = this.client;
@@ -93,6 +169,11 @@ class Hud extends Widget {
             super.draw();
             this.lastBar = this.bar;
         } else if (!this.bar && this.ref) super.drop();
+        this.drawLights(cr);
+        this.drawIndicator(cr);
+    }
+
+    drawLights(cr) {
         if (this.frame === null) return this.pauseLight();
         if (this.lastOutput !== this.frame) {
             if (this.frame === 'camera' || this.lastOutput === 'camera') this.trace('overlay ' + this.frame);
@@ -121,6 +202,9 @@ class Hud extends Widget {
     }
 
     drop() {
+        this.drawnMark = this.drawnCamera = this.drawnLight = this.drawnBar = null;
+        this.markLayers.clear();
+        this.lastBar = null;
         if (this.client) this.strip.drop(this.client);
         super.drop();
     }
@@ -128,6 +212,7 @@ class Hud extends Widget {
     dispose() {
         super.dispose();
         this.strip.sprites = null;
+        this.tiles = null;
     }
 
     // cluster-render expects target pixels. Both image() and set() go

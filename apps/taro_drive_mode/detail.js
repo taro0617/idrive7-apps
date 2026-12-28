@@ -135,6 +135,9 @@ class ImageLayers {
         const other = this.lights[this.target === 'map' ? 'hud' : 'map'];
         // The BENCH limit is 32 total, including the independent HUD line.
         // Prefer a hidden non-light layer from our own connection.
+        // A fully warmed HUD (bar + two warning phases + DL + RPM) must
+        // fit on the same connection. Only evict hidden cached refs.
+        if (this.target === 'hud' && this.layers.size >= 7 && this.reclaim(cr)) return true;
         if (this.layers.size + (other ? other.layers.size : 0) < 31 &&
             (this.target !== 'map' || this.layers.size < 30)) return true;
         if (this.reclaim(cr)) return true;

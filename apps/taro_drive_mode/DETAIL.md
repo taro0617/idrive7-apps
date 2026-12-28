@@ -1,3 +1,7 @@
+# HUD 기어 보정 · 0.1.52
+
+[HUD 설정](README.md)과 [Kit 테스트](../../kit/tools/test_taro_startup.js). VI와 MD의 기존 상태 판정 및 세션 정리 정책을 사용한다. P/R/N에서 프로그램 잔여값이 있어도 HUD는 단계 표시를 숨긴다. 무효 위치, stage 또는 서비스 단절 시 해당 오버레이를 해제한다. 실제 D 위치에서 유효한 S 프로그램과 명시적 _1/_2/_3이 같이 들어올 때만 S 단계로 처리한다. G02의 D/M 수신 관찰과 S 모의 시험을 구분한다. MAP의 S 단계 표시 제한과 기어 위치 정의는 유지한다.
+
 # MAP 상세 위젯 · 0.1.17
 
 G02 사용자 관측에서 D와 M 모두 _1·_2·_3을 수신했다. 순정 BC·미디어·안내와 기존 MAP 아이콘, HUD 색상·위치도 사용자 확인 범위다. Powertrain은 No sample이었다. MDrive는 정상 연결 중 같은 값의 재통지가 없어도 마지막 표본을 사용한다. 단절·종료 시 유효성을 버리며 새 세션에서는 재수신이 필요하다.
@@ -12,7 +16,7 @@ G02 사용자 관측에서 D와 M 모두 _1·_2·_3을 수신했다. 순정 BC·
 | Auto Compact on Guidance | ON | 안내 중 COMPACT로 전환한다. 끄면 안내 중 계기판 앱 출력을 숨긴다. |
 | Compact Engine | ON | COMPACT에서 유효한 FES에 대응하는 축소 Engine을 표시한다. 끄면 해당 레이어를 비운다. |
 
-축소 Engine만 사용하는 경우에는 안내 여부와 무관하게 축소 설정을 따른다. 안내 미확인 시 COMPACT로 제한한다. 상세 표시를 선택한 동안에는 COMPACT에서도 구독을 유지한다. HUD는 FES만 공유한다. 기존 clusterMap, clusterX/Y 저장값은 숨기고 panel은 열지 않는다.
+축소 Engine만 사용하는 경우에는 안내 여부와 무관하게 축소 설정을 따른다. 안내 미확인 시 COMPACT로 제한한다. 상세 표시를 선택한 동안에는 COMPACT에서도 구독을 유지한다. HUD P/R/N은 VI를, HUD Drive Logic은 VI와 MD를 기존 MAP·Shift Light 구독과 공유한다. HUD 전용일 때 NAV 또는 PT를 요구하지 않는다. 기존 clusterMap, clusterX/Y 저장값은 숨기고 panel은 열지 않는다.
 
 **CHECK → Summary → Next**에서 BMW 순정 guidanceState만 확인한다. INACTIVE(0)는 Idle, ACTIVE(2)는 Active이며 미수신·계산 중·알 수 없는 값은 Unknown이다. 스마트폰 투영 경로가 순정 안내를 바꾸지 않는 경우 상세 표시가 유지될 수 있다.
 

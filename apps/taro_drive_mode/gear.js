@@ -2,7 +2,7 @@
 
 const openPack = require('./binary');
 
-// All positions are MAP-local centre anchors. The three original steps
+// MAP layout uses local centre anchors. The three original steps
 // form one stack, widest edge at the bottom. Change placement here only.
 const geometry = {
     group: { x: 544, y: 190 },
@@ -30,12 +30,25 @@ function alphaBounds(rgba, width, height, threshold) {
     return { left, top, right, bottom };
 }
 
-function sprites() {
+// Share the P/R/N letters. Each display loads only its own DL textures.
+const stackKeys = ['dl3', 'dl2', 'dl1'];
+const hudStack = ['hud_dl3', 'hud_dl2', 'hud_dl1'];
+const hudOrigins = [0, 10, 19];
+const letters = ['P', 'R', 'N'];
+const hudKeys = letters.concat(hudStack);
+const common = Object.create(null);
+function sprites(hudOnly) {
+    if (hudOnly && hudKeys.every((key) => common[key])) return common;
     const read = openPack('gear');
     const sizes = JSON.parse(read('sizes.json').toString('utf8'));
     const images = {};
     Object.defineProperty(images, 'geometry', { value: {} });
-    Object.keys(sizes).forEach((key) => {
+    (hudOnly ? hudKeys : Object.keys(sizes)).forEach((key) => {
+        if (!hudOnly && key.startsWith('hud_dl')) return;
+        if (common[key]) {
+            images[key] = common[key];
+            return;
+        }
         if (key.indexOf('shift_light_hud_') === 0 || key.indexOf('camera_') === 0 || key.indexOf('speed_') === 0) return;
         const size = sizes[key], rgba = read(key + '.rgba');
         if (key === 'exhaust' && (!size[0] || !size[1] || rgba.length !== size[0] * size[1] * 4)) return;
@@ -46,7 +59,45 @@ function sprites() {
         const threshold = key.indexOf('auto') === 0 ? 64 : 128;
         if (key !== 'bar' && key !== 'background' && key.indexOf('shift_light_') !== 0) image.ink = alphaBounds(rgba, image.iw, image.ih, threshold);
     });
-    return images;
+    for (const key of hudOnly ? hudKeys : letters) common[key] = images[key];
+    return hudOnly ? common : images;
+}
+
+const origins = [0, 14, 27];
+function intensity(level, index) {
+    return level >= 3 - index ? 1 : 0.5;
+}
+
+function levelOf(step) {
+    return typeof step === 'string' && /^[123]$/.test(step) ? step : null;
+}
+
+function hudIndicator(view, settings) {
+    if (view.position === 'P' || view.position === 'R' || view.position === 'N') {
+        return settings.get('hudGearEnabled') ? view.position : null;
+    }
+    if (view.position !== 'D' || !settings.get('hudDriveLogicEnabled')) return null;
+    return levelOf(view.driveLogic);
+}
+
+// HUD centres in the 560x280 window. These are calibration anchors, not
+// OEM coordinates; use the settings offsets for each calibrated windshield.
+function hudTiles(symbol, images, settings, visit) {
+    const digit = Number(symbol);
+    const key = digit ? 'hudDriveLogic' : 'hudGear';
+    const x = (digit ? 324 : 260) + settings.get(key + 'X');
+    const y = (digit ? 177 : 170) + settings.get(key + 'Y');
+    if (!digit) {
+        const tile = images[symbol], h = 42, w = Math.round(tile.iw * h / tile.ih);
+        visit(symbol, x - Math.round(w / 2), y - Math.round(h / 2), w, h, 1);
+        return;
+    }
+    // Anchor the full transparent canvas, even with only the bottom step lit.
+    const left = x - 17, top = y - 13;
+    hudStack.forEach((name, i) => {
+        const src = images[name];
+        visit(name, left, top + hudOrigins[i], src.iw, src.ih, intensity(digit, i));
+    });
 }
 
 function plan(view, images) {
@@ -54,7 +105,7 @@ function plan(view, images) {
     const cx = spec.group.x, cy = spec.group.y;
     const mode = view.mode, auto = mode === 'D' || mode === 'Paddle';
     const digit = /^[1-8]$/.test(view.gear) && (auto || mode === 'M');
-    const dl = (auto || mode === 'M') && /^[123]$/.test(view.step) ? Number(view.step) : 0;
+    const dl = (auto || mode === 'M') ? Number(levelOf(view.step)) : 0;
     function size(key, box) {
         const src = images[key];
         const factor = box.width ? box.width / src.iw : box.h / src.ih;
@@ -92,7 +143,7 @@ function plan(view, images) {
     }
     if (!cache.frame) {
         const letter = measure('D', spec.mode);
-        const stack = ['dl3', 'dl2', 'dl1'].map((key) => measure(key, box));
+        const stack = stackKeys.map((key) => measure(key, box));
         const logicWidth = Math.max(...stack.map((s) => s.width));
         const width = cache.slot.width + digitGap + letter.width + autoGap + logicWidth;
         // Same integer origin as an automatic group, including its unused
@@ -138,11 +189,10 @@ function plan(view, images) {
     if (dl) {
         // Source canvas origins, not gaps between rectangular layers. The
         // sloping edges nest inside the transparent area of the next layer.
-        const origins = [0, 14, 27];
         const last = frame.stack[2];
         const y = bottom - origins[2] - last.top - last.height;
         frame.stack.forEach((step, i) => {
-            place(step, left - step.left + spec.logic.dx, y + origins[i] + spec.logic.dy, dl >= 3 - i ? 1 : 0.5);
+            place(step, left - step.left + spec.logic.dx, y + origins[i] + spec.logic.dy, intensity(dl, i));
         });
     }
     const bar = size('bar', spec.bar);
@@ -150,4 +200,4 @@ function plan(view, images) {
     return positions;
 }
 
-module.exports = { geometry, sprites, plan };
+module.exports = { geometry, sprites, plan, hudIndicator, hudTiles };

@@ -1,4 +1,4 @@
-# Drive Mode 0.1.51
+# Drive Mode 0.1.54
 
 `taro_drive_mode`는 iDrive 7의 읽기 전용 주행 모드 앱이다. 최초 설정은 둘 다 OFF다.
 
@@ -8,6 +8,32 @@
 | 계기판 드라이브 모드 | MAP 아이콘 또는 상세 위젯 |
 
 Runtime이 체크박스 두 개를 저장한다. 앱을 다시 시작하면 설정만 복구하고 새 FES 입력을 기다린다. CID의 Back/Home은 설정을 바꾸지 않는다. MainApp의 자동 시작과 백그라운드 실행이 허용되어야 화면을 닫은 상태에서도 동작한다. 앱 종료 및 Stop all은 두 표시를 정리한다. 렌더러는 별도 서비스이며 이 앱은 설치·재시작·차량 제어를 수행하지 않는다.
+
+## HUD Drive Logic · Gear Display
+
+HUD 메인 스위치를 켠 뒤 HUD Settings에서 두 기능을 각각 사용한다. 처음 설치하면 각 Enable과 Preview는 OFF다.
+
+| 메뉴 | 주행 중 표시 | 정차 위치 확인 |
+|---|---|---|
+| Drive Logic | HUD Drive Logic Enable · 유효한 전진 프로그램과 수신 단계 1~3 | HUD Drive Logic Preview · 3단계 견본 |
+| Gear Display | HUD Gear Display Enable · 명시적으로 확인한 P/R/N 한 글자 | HUD P/R/N Preview · P 견본 |
+
+HUD BENCH(./hud_run.sh)는 Gear Position 미선택 또는 D에서도 Preview를 켜면 P 또는 DL3를 표시한다. Gear Position에서 R/N을 선택하거나 D에서 Drive Logic 단계를 바꿔 보정한다. BENCH 견본은 HUD 메인 및 개별 Enable과 무관하다. 모의 수신 상태를 점검할 때는 Preview를 끄고 HUD 메인과 각 Enable을 켠다.
+
+두 Preview는 차량에서 P가 확인됐을 때 해당 Enable과 별개로 작동한다. 서로 전환하면 앞의 견본은 꺼진다. P 이탈, 위치 유효성 상실, 재시작, 절전 시 해제한다. 실제 P/R/N에서는 일반 DL 단계를 지운다. D/S/수동에서는 전진 단수와 프로그램 문자를 그리지 않는다. 차량의 순정 기어 레이어는 계속 차량이 관리한다.
+
+X/Y는 각각 기준점에서 ±120px의 정수 보정값이다. 음수는 왼쪽·위쪽이며 0은 원래 위치다. MGU 목록과 BENCH에서 변경하면 즉시 적용되며 저장된다. HUD Settings의 기본값 복원은 HUD 전체에 적용된다. 기어 X 기본값은 -80, Drive Logic X는 -120이고 Y는 모두 0이다. 저장값은 업그레이드할 때 유지한다.
+
+| 대상 | 가시창 기준 중심 | 800×480 기준 중심 | 레이어 |
+|---|---|---|---|
+| P/R/N | 180,170 | 300,270 | 53×42, 원본 98×78 |
+| Drive Logic | 204,177 | 324,277 | 34×26, 원본 상단부터 Y 0/10/19 |
+
+위치는 BENCH 예약 영역 오른쪽에서 시작하는 보정 후보이다. 정차 중 실제 순정 표시·미디어·경고·안내 영역을 확인하고 맞춘다. 카메라, RPM, 색상 바와 겹치는 새 기어 표시만 보류한다. 순정 레이어의 정확한 범위 및 지점별 마스킹은 실차에서 확인해야 한다.
+
+HUD Drive Logic은 assets/hud/drive_logic/drive_logic_{1,2,3}_hud.png를 1:1로 사용한다. 투명 캔버스를 유지하고 아래부터 1~3칸을 점등한다. 기본 위치는 BENCH의 순정 속도·RPM 예약 범위 안이다. 정차 중 점검 후 보정한다.
+
+HUD와 MAP은 같은 [VI/MD 스냅샷](vehicle.js), [P/R/N 타일 및 단계 밝기](gear.js)를 사용한다. 실제 프로그램 S의 명시적 DL 기호도 HUD에서만 허용한다. 단계가 없는 S나 단수 숫자로 단계를 합성하지 않는다. [확인 범위](DETAIL.md)와 [모의 검사](../../kit/tools/test_taro_startup.js)를 참고한다.
 
 ## Speed Camera
 

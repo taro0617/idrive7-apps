@@ -232,7 +232,7 @@ function mapPage(html) {
             '" value="' + [80, 84, 600][i] + '"></label>').join('') +
         '<button type="button" id="taro-reset" disabled>Reset Layout Defaults</button></div><div id="sliders">')
         .replace('>Manual</button>', '>Manual (RPM slider)</button>')
-        .replace("if (s.type === 'bool') {", "if (['clusterCameraPreviewDistance', 'clusterCameraX', 'clusterCameraY', 'hudCameraX', 'hudCameraY'].includes(s.key)) { ctl = taroFixtures.cameraInput(s, m.values); } else if (s.type === 'bool') {")
+        .replace("if (s.type === 'bool') {", "if (['clusterCameraPreviewDistance', 'clusterCameraX', 'clusterCameraY', 'hudCameraX', 'hudCameraY', 'hudDriveLogicX', 'hudDriveLogicY', 'hudGearX', 'hudGearY'].includes(s.key)) { ctl = taroFixtures.cameraInput(s, m.values); } else if (s.type === 'bool') {")
         .replace('m.schema.forEach((s) => {', 'taroFixtures.settings(m.schema).forEach((s) => {')
         .replace('<span id="fps">', '<label class="chk"><input id="taro-grid" type="checkbox"> MAP Grid</label><span id="fps">')
         .replace('</button></div>\n      <div id="taro-fixtures">', '</button><button data-v="3">SPORT IND</button><button data-v="9">ECO IND</button></div>\n      <div id="taro-fixtures">')
@@ -280,6 +280,13 @@ if (entry && path.basename(entry) === 'run-app.js' && path.basename(process.argv
         }
         const hu = create(stage, Object.assign({}, opts, { sets }));
         const bench = fixture(hu);
+        // Display-only samples for the HUD child. Keep VI/MD, MAP and CHECK intact.
+        if (process.env.BENCH_TARGET === 'hud') {
+            hu.ctx.signals.hudBenchSample = (gear, view) => {
+                if (gear) return ['P', 'R', 'N'].includes(view.position) ? view.position : 'P';
+                return view.driveLogic || '3';
+            };
+        }
         const { cameraFrame, cameraAxis } = require(path.join(stage, 'source/javascript/map_camera'));
         const { mapShiftLayout } = require(path.join(stage, 'source/javascript/layout'));
         // run-app serializes the schema with each settings snapshot.

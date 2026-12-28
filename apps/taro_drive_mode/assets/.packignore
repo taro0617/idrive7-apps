@@ -7,4 +7,5 @@ cluster/main/*.png
 cluster/drive_mode/*
 cluster/shift_light/*
 hud/shift_light/*
+hud/drive_logic/*
 cluster/speed_limit/*

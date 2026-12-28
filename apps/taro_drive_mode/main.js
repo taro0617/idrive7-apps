@@ -3,6 +3,7 @@
 const mgu = require('./kit/mgu');
 const { decode, iface, field, member } = require('./mode');
 const { Hud } = require('./hud');
+const { hudIndicator } = require('./gear');
 const { normalize, coordinate, modeOffsets } = require('./layout');
 const { Panel } = require('./panel');
 const { diagnostics, attach, raw } = require('./gearbox');
@@ -20,8 +21,7 @@ function background(ctx) {
     const init = (message) => ctx.log.info('[DriveInit] ' + Date.now() + ' ' + message);
     const { ShiftLights } = require('./detail');
     function stopCalibration() {
-        for (const target of ['cluster', 'hud']) {
-            const key = target + 'CameraPreview';
+        for (const key of ['clusterCameraPreview', 'hudCameraPreview', 'hudDriveLogicPreview', 'hudGearPreview']) {
             if (settings.get(key)) settings.set(key, false, 'app');
         }
     }
@@ -48,6 +48,9 @@ function background(ctx) {
     const liveSession = () => !stopped && !paused && !sleeping && !ignitionOff;
     const exhaustLive = () => liveSession() && !starting && (!nativeSignals || ignitionKnownOn);
     const enabled = (name) => settings.get(name) === true;
+    // Supplied only by the local HUD BENCH adapter, never by the vehicle SDK.
+    const benchSample = !nativeSignals && typeof ctx.signals.hudBenchSample === 'function' &&
+        ctx.signals.hudBenchSample;
     const detail = () => enabled('cluster') && (enabled('clusterDetail') || enabled('clusterShiftPreview'));
 
     let sleeping = false, ignitionOff = false, starting = false;
@@ -175,7 +178,23 @@ function background(ctx) {
         if (previous !== panel.value) init('MAP layout=' + panel.value + ' subscribed VI=' + active.has('VI') +
             ' MD=' + active.has('MD') + ' FES=' + active.has('FES'));
         diagnoseShift();
-        hud.setFrame(hudLight());
+        const hudOn = outputReady(hud) && enabled('hud');
+        let mark = null;
+        const letterPreview = enabled('hudGearPreview');
+        const calibrating = letterPreview || enabled('hudDriveLogicPreview');
+        if (!benchSample && view.position !== 'P' && calibrating) {
+            for (const key of ['hudDriveLogicPreview', 'hudGearPreview']) {
+                if (enabled(key)) settings.set(key, false, 'app');
+            }
+        }
+        if (benchSample && calibrating && outputReady(hud) && !starting) {
+            mark = benchSample(letterPreview, view);
+        } else if (hudOn && !starting) {
+            // Only a confirmed P permits a calibration sample on a vehicle.
+            if (view.position === 'P' && calibrating) mark = letterPreview ? 'P' : '3';
+            else mark = hudIndicator(view, settings);
+        }
+        hud.setFrame(hudLight(), mark);
         if (nativeSignals && on && !state && (detail() || enabled('clusterIcon'))) panel.prepare();
         if (!checkVisible) return;
         const rows = [];
@@ -336,6 +355,12 @@ function background(ctx) {
         cameras.start(ctx.signals, nativeSignals, live, needCamera);
         const expanded = live && detail();
         const hudRpm = live && enabled('hud') && enabled('hudShiftEnabled') && !enabled('hudShiftPreview');
+        const hudLive = live && enabled('hud');
+        const canPreview = live && (benchSample || hudLive);
+        const hudLogic = (hudLive && enabled('hudDriveLogicEnabled')) ||
+            (canPreview && benchSample && enabled('hudDriveLogicPreview'));
+        const hudPosition = (hudLive && enabled('hudGearEnabled')) ||
+            (canPreview && (enabled('hudGearPreview') || enabled('hudDriveLogicPreview')));
         const mapRpm = expanded && enabled('clusterShiftEnabled') && !enabled('clusterShiftPreview');
         const needRpm = (mapRpm || hudRpm) &&
             (enabled('clusterShiftAuto') || enabled('clusterShiftManual') || enabled('clusterShiftP'));
@@ -347,7 +372,8 @@ function background(ctx) {
             if (id === 'SPEED') wanted = needCamera;
             else if (id === 'NAV') wanted = wanted || needCamera;
             else if (id === 'RPM') wanted = needRpm;
-            else if (id === 'MD' || id === 'VI') wanted = wanted || hudRpm;
+            else if (id === 'MD') wanted = wanted || hudRpm || hudLogic;
+            else if (id === 'VI') wanted = wanted || hudRpm || hudLogic || hudPosition;
             else if (id === 'PT') wanted = checking;
             else if (id === 'FES') wanted = checking || (live && (enabled('hud') || enabled('cluster')));
             // Route and dart share one Guidance proxy. Rebind only when the
@@ -385,6 +411,15 @@ function background(ctx) {
 
     ctx.settings.onChange((key) => {
         if (!key || ['hud', 'cluster', 'clusterDetail', 'clusterIcon', 'clusterAuto'].includes(key)) return sync();
+        if (key.startsWith('hudGear') || key.startsWith('hudDriveLogic')) {
+            if (key.endsWith('Preview') && enabled(key)) {
+                const other = key === 'hudGearPreview' ? 'hudDriveLogicPreview' : 'hudGearPreview';
+                if (enabled(other)) return settings.set(other, false, 'app');
+            }
+            if (key.endsWith('Enabled') || key.endsWith('Preview')) return sync();
+            if (hud.mark && (key.startsWith('hudGear') === /^[PRN]$/.test(hud.mark))) hud.moveIndicator();
+            return;
+        }
         if (key.indexOf('Camera') >= 0) return sync();
         if (key.indexOf('clusterShift') === 0 || key.indexOf('hudShift') === 0) {
             if (/Shift(X|Y|Scale)$/.test(key)) {

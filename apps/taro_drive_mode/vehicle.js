@@ -151,6 +151,9 @@ function snapshot(model, state) {
     const guidance = route(native);
     const engine = settings.engine !== '--';
     return {
+        // MAP retains its program gate. A confirmed Sport program on HUD
+        // uses only the explicit MD enum, never the ratio or an S ordinal.
+        driveLogic: position === 'D' && gear.mode === 'S' ? step(md[logic]) : gear.step,
         selector, position, gear: gear.gear, shift: gear.shift, mode: gear.mode, step: gear.step, guidance, native,
         engineLabel: engine ? 'ENGINE' : 'FES',
         engine: engine ? settings.engine : (state && state.value) || '--',

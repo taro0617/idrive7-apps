@@ -42,7 +42,9 @@ class Renderer extends EventEmitter {
     }
     pixels(key, rect, rgba) {
         assert(this.layers.has(key) && rgba.length);
-        frames.push(this.layers.get(key).target);
+        const item = this.layers.get(key);
+        item.writes = (item.writes || 0) + 1;
+        frames.push(item.target);
         return true;
     }
     set(key, props) { Object.assign(this.layers.get(key), props); }
@@ -56,6 +58,7 @@ function createApp() {
     const service = (iface) => services.find((s) => s.iface === iface);
     Object.assign(hu.ctx.signals, {
         hasNative: () => true,
+        hudBenchSample: () => { throw new Error('native sessions must ignore BENCH samples'); },
         watch: async (iface, instance, handlers) => {
             const sub = { iface, instance, handlers, shutdown() { this.closed = true; } };
             watches.push(sub);
@@ -190,6 +193,36 @@ async function test() {
         l.visible !== false && l.iw === width && l.ih === height);
     assert(has(98, 78), 'real initial P notification not retained');
     assert(!has(48, 21));
+    const overlay = (width) => Array.from(hud.layers.values()).filter((l) => l.visible !== false && l.iw === width);
+    assert(!overlay(98).length && !overlay(34).length);
+    hu.settings.set('hudGearPreview', true);
+    assert.strictEqual(overlay(98).length, 1);
+    hu.settings.set('hudDriveLogicPreview', true);
+    assert(!hu.settings.get('hudGearPreview'));
+    assert.strictEqual(overlay(98).length, 0);
+    assert.strictEqual(overlay(34).length, 3);
+    hu.settings.set('hudDriveLogicPreview', false);
+    hu.settings.set('hudGearEnabled', true);
+    hu.settings.set('hudDriveLogicEnabled', true);
+    const letter = overlay(98)[0];
+    assert(letter && !overlay(34).length);
+    assert.deepStrictEqual([letter.x, letter.y], [273, 249]);
+    const hudSent = count('hud');
+    hu.settings.set('hudGearX', -9);
+    hu.settings.set('hudGearY', 5);
+    assert.deepStrictEqual([letter.x, letter.y], [344, 254]);
+    assert.strictEqual(count('hud'), hudSent);
+    for (const pos of ['R', 'N', 'P']) {
+        vi.handlers.statusGearboxDrive({ statusActualStageDrive: pos });
+        const letters = overlay(98);
+        assert.strictEqual(letters.length, 1);
+        assert.deepStrictEqual([letters[0].x, letters[0].y], [letter.x, letter.y]);
+        if (pos === 'P') assert.strictEqual(letters[0], letter);
+        assert(!overlay(34).length);
+    }
+    assert.strictEqual(count('hud'), hudSent + 2, 'only first R and N require pixel uploads');
+    hu.settings.set('hudGearX', 0);
+    hu.settings.set('hudGearY', 0);
     const rpm = only('RPM');
     const hudLight = () => Array.from(hud.layers.values()).find((l) => l.visible !== false && l.iw === 402 && l.ih === 35);
     const oldLine = hud.layers.get(1);
@@ -227,11 +260,71 @@ async function test() {
     hu.settings.set('clusterShiftP', false);
     vi.available(false);
     assert(!has(454, 56), 'no inferred P after position loss');
+    assert(!overlay(98).length && !overlay(34).length);
     assert(!has(98, 78));
     vi.available(true);
     vi.handlers.statusGearboxDrive({ statusActualStageDrive: 'D', statusActualGearDrive: 'G3' });
     md.handlers.dataDisplayGearbox({ [program]: 'DUNKELSCHALTUNG', [logic]: '_2' });
     assert(has(98, 78) && has(48, 21));
+    assert(!overlay(98).length);
+    assert.strictEqual(overlay(34).length, 3);
+    const beforeReplay = count('hud');
+    hud.emit('target', 'hud', 'unavailable');
+    assert.strictEqual(hud.layers.size, 0);
+    hud.emit('target', 'hud', 'shown');
+    assert.strictEqual(overlay(34).length, 3);
+    assert.strictEqual(count('hud'), beforeReplay + 4, 'bar and three DL tiles restored once');
+    const stackUploads = () => Array.from(hud.layers.values()).filter((tile) => tile.iw === 34).map((tile) => tile.writes);
+    const uploads = stackUploads();
+    assert.deepStrictEqual(uploads, [1, 1, 1]);
+    const changeProgram = (code, stage) => md.handlers.dataDisplayGearbox({ [program]: code, [logic]: stage });
+    for (const mode of ['DUNKELSCHALTUNG', 'S_MINUS_PROGRAMM', 'M_MINUS_PROGRAMM']) {
+        for (const level of [1, 2, 3]) {
+            changeProgram(mode, '_' + level);
+            const steps = overlay(34).sort((a, b) => a.y - b.y);
+            assert.deepStrictEqual(steps.map((s) => [s.x, s.y, s.iw, s.ih, s.w, s.h]), [
+                [307, 264, 34, 16, 34, 16],
+                [307, 274, 34, 13, 34, 13],
+                [307, 283, 34, 7, 34, 7],
+            ]);
+            assert.deepStrictEqual(steps.map((s) => s.opacity), [level === 3 ? 1 : 0.5, level >= 2 ? 1 : 0.5, 1]);
+            assert.strictEqual(overlay(98).length, 0);
+            assert.strictEqual(has(48, 21), mode !== 'S_MINUS_PROGRAMM');
+        }
+    }
+    const top = overlay(34).find((ref) => ref.ih === 16);
+    hu.settings.set('hudDriveLogicX', -11);
+    hu.settings.set('hudDriveLogicY', -7);
+    assert.deepStrictEqual([top.x, top.y], [416, 257]);
+    assert.deepStrictEqual(stackUploads(), uploads);
+    changeProgram('DUNKELSCHALTUNG', 'SIGNAL_UNGUELTIG');
+    assert(!overlay(34).length);
+    changeProgram('DUNKELSCHALTUNG', '_2');
+    assert(overlay(34).length === 3);
+    md.available(false);
+    assert(!overlay(34).length);
+    md.available(true);
+    changeProgram('DUNKELSCHALTUNG', '_2');
+    assert.strictEqual(vi.count, 2);
+    assert.strictEqual(md.count, 2);
+    hu.settings.set('hudDriveLogicX', 0);
+    hu.settings.set('hudDriveLogicY', 0);
+    hu.settings.set('hudCameraPreview', true);
+    assert.strictEqual(overlay(34).length, 3);
+    assert.strictEqual(overlay(57).length, 1);
+    hu.settings.set('hudCameraX', 301);
+    hu.settings.set('hudCameraY', 177);
+    assert.deepStrictEqual([overlay(57)[0].x, overlay(57)[0].y], [420, 249]);
+    assert.strictEqual(overlay(34).length, 0, 'calibration cannot paint on top of a warning');
+    assert.strictEqual(overlay(57).length, 1);
+    hu.settings.set('hudCameraPreview', false);
+    assert.strictEqual(overlay(34).length, 3);
+    hu.settings.set('hudCameraX', 1);
+    hu.settings.set('hudCameraY', 200);
+    hu.settings.set('hudDriveLogicEnabled', false);
+    hu.settings.set('hudGearEnabled', false);
+    assert(!overlay(34).length && !overlay(98).length);
+    console.log('PASS HUD P/R/N, D/S/M 1..3, preview switching, signed movement, stage-only alpha and disconnect');
     speed(10000);
     assert(!has(454, 56) && !hudLight(), 'Auto D must remain dark');
     hu.settings.set('clusterShiftAuto', true);
@@ -403,6 +496,45 @@ async function test() {
     console.log('PASS bounded silent notifier recovery, old token discarded, no synthetic position');
     assert.deepStrictEqual([hu.settings.get('cluster'), hu.settings.get('hud'), hu.settings.get('hudX')], [true, true, 67]);
     console.log('PASS ignition end -> starting -> ready, no new overlay during switch-on, settings intact');
+    // HUD-only, no MAP, no RPM gate, no diagnostic page.
+    hu.settings.set('hudShiftEnabled', false);
+    hu.settings.set('cluster', false);
+    await delay(40);
+    hu.settings.set('hudGearEnabled', true);
+    await delay(55);
+    const positionOnly = only('VI');
+    assert(!current('MD').length && !current('RPM').length);
+    positionOnly.handlers.statusGearboxDrive({ statusActualStageDrive: 'R' });
+    const carHud = clients.filter((r) => !r.closed && Array.from(r.layers.values()).some((v) => v.target === 'hud'));
+    assert.strictEqual(carHud.length, 1);
+    const output = carHud[0];
+    if (!output.ready) output.hello();
+    const hasHudImage = (w) => Array.from(output.layers.values()).some((v) => v.visible !== false && v.iw === w);
+    assert(hasHudImage(98), 'HUD-only R without FES colour or shift light');
+    hu.settings.set('hudDriveLogicEnabled', true);
+    await delay(50);
+    assert.strictEqual(only('VI'), positionOnly);
+    const programOnly = only('MD');
+    const stageOnly = () => programOnly.handlers.dataDisplayGearbox({ [program]: 'DUNKELSCHALTUNG', [logic]: '_1' });
+    stageOnly();
+    assert(hasHudImage(98) && !hasHudImage(34), 'R overrides MD');
+    positionOnly.handlers.statusGearboxDrive({ statusActualStageDrive: 'D', statusActualGearDrive: 'G2' });
+    assert(!hasHudImage(98) && hasHudImage(34));
+    positionOnly.handlers.statusGearboxDrive({ statusActualStageDrive: 'DUNKELSCHALTUNG' });
+    assert(!hasHudImage(98) && !hasHudImage(34), 'no fabricated stage');
+    positionOnly.handlers.statusGearboxDrive({ statusActualStageDrive: 'P' });
+    hu.settings.set('hudDriveLogicPreview', true);
+    assert(hasHudImage(34));
+    positionOnly.handlers.statusGearboxDrive({ statusActualStageDrive: 'N' });
+    assert(!hu.settings.get('hudDriveLogicPreview') && hasHudImage(98) && !hasHudImage(34));
+    for (const flag of ['hudGearPreview', 'hudDriveLogicPreview']) {
+        hu.settings.set(flag, true);
+        assert.strictEqual(hu.settings.get(flag), false, 'native N must reject a calibration request');
+        assert(hasHudImage(98) && !hasHudImage(34), 'actual N only');
+    }
+    assert.strictEqual(current('VI').length, 1);
+    assert.strictEqual(current('MD').length, 1);
+    console.log('PASS HUD-only VI/MD, no extra RPM, position precedence, session cleanup');
     hu.ctx.app.emit('shutdown');
     await settle();
     assert(watches.every((w) => w.closed));
