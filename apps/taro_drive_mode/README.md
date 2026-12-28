@@ -1,4 +1,4 @@
-# Drive Mode 0.1.48
+# Drive Mode 0.1.51
 
 `taro_drive_mode`는 iDrive 7의 읽기 전용 주행 모드 앱이다. 최초 설정은 둘 다 OFF다.
 
@@ -11,11 +11,11 @@ Runtime이 체크박스 두 개를 저장한다. 앱을 다시 시작하면 설�
 
 ## Speed Camera
 
-- 출력할 계기판 또는 HUD의 메인 스위치를 켠 뒤 각 Settings → Speed Camera에서 해당 화면을 활성화한다. 초기값은 둘 다 OFF다. MAP은 600m 이내에서 제한속도 +4km/h부터 정상(흰색)과 경고(빨간색)를 500ms 간격으로 전환한다. HUD는 기존 제한속도 원형과 별도 거리 숫자 구성, 사용자 거리·초과 속도·점멸 설정을 유지한다.
-- MAP과 HUD의 X는 표시 그룹 오른쪽 끝, Y는 원 중심이며 0은 해당 화면의 Shift Light 기준을 사용한다. MAP은 오른쪽 기준으로 기본 100%에서 300×62 전체를 배치하며 좌표·숫자 보정과 미리보기를 유지한다. BENCH의 MAP X/Y는 현재 표시 좌표에서 방향키로 1px씩 조정하며, 0을 입력하면 Shift Light 위치를 다시 따른다. MAP Force Preview에서 Preview Distance (m)를 0~600으로 지정한다. 0m는 최대 길이, 600m는 최소 길이다. BENCH에서는 숫자를 입력하고 Enter로 적용한다. MAP Scale은 50~150%이며 레이어 크기로 조정한다. MAP 기본 X는 695, Distance Y는 -1, m 보정은 Y +3, 간격 4px이다. 기존 MAP 높이 설정은 보존만 한다. HUD는 기존 크기 보정을 따른다.
+- 출력할 계기판 또는 HUD의 메인 스위치를 켠 뒤 각 Settings → Speed Camera에서 해당 화면을 활성화한다. 초기값은 둘 다 OFF다. MAP은 600m 이내에서 제한속도 +4km/h부터 정상(흰색)과 경고(빨간색)를 500ms 간격으로 전환한다. HUD는 57×57 원본 크기로 1~600m에서 표시하고 +4km/h부터 500ms마다 기본/경고 색상을 교대한다. 5~160km/h의 5단위 셀만 사용한다.
+- MAP X/Y에서 0은 Shift Light를 따른다. HUD Settings → Speed Camera에서 X(왼쪽 끝, 1~504)와 Y(중심)를 저장한다. X 1은 가시창의 첫 픽셀이며 1칸은 1px이다. 기본 X 1, Y 200은 전체 타깃의 좌상단 (120,272)에 해당한다. 구버전의 오른쪽 끝 X 57 이상은 56을 빼면 같은 위치다. Y -72~351은 480px 전체 타깃에서 57px 레이어가 잘리지 않는 범위다. BENCH 가시창 안에 완전히 들어오는 Y는 28~251이다. 왼쪽에서 Y 107 이상은 순정 속도 영역과 겹칠 수 있어 정차 상태에서 Force Preview로 확인한다. MAP은 오른쪽 기준으로 기본 100%에서 300×62 전체를 배치하며 좌표·숫자 보정과 미리보기를 유지한다. BENCH의 MAP X/Y는 현재 표시 좌표에서 방향키로 1px씩 조정하며, 0을 입력하면 Shift Light 위치를 다시 따른다. MAP Force Preview에서 Preview Distance (m)를 0~600으로 지정한다. 0m는 최대 길이, 600m는 최소 길이다. BENCH에서는 숫자를 입력하고 Enter로 적용한다. MAP Scale은 50~150%이며 레이어 크기로 조정한다. MAP 기본 X는 695, Distance Y는 -1, m 보정은 Y +3, 간격 4px이다. 기존 MAP 높이 설정은 보존만 한다. HUD는 assets/speedlimit/hud의 PNG 또는 WebP 및 JSON cell을 빌드 시 패킹한다. 기본/경고 57px 레이어를 캐시하고 점멸 시 가시성만 바꾼다.
 - MAP [렌더러](map_camera.js)는 assets/cluster/speed_limit의 12개 원본을 [빌드](../../kit/tools/pack_gear.py) 시 RGBA8로 패킹한다. sample.png는 빌드 대상에서 제외한다. 1234567890 순서의 제한속도 148×22, 거리 100×17 시트를 각각 통째로 보존한다. 기본 배치는 배경 좌상단에서 바 (57,13), 아이콘 (70,21), 거리 (106,25), m (140,27), 제한속도 중심 (31,31)이다. 거리 600/450/300/150/0m의 너비는 119/149/179/209/239px다. 0m 명시 수신 시에만 마지막 단계를 표시하며 종료·만료 시 감춘다.
 - 렌더러에 각 색상별로 바, 전경, 표지 숫자 레이어를 한 번씩 등록한다. 거리 갱신은 바 끝과 숫자 영역만 전송한다. 점멸은 가시성만 변경한다. 1:1 출력 기준이며 런타임에 비트맵 크기를 바꾸거나 폰트를 사용하지 않는다.
-- Force Preview는 해당 화면의 보정용 예시(80, 600m)다. 예시 표시를 끄면 수신된 데이터로 복귀한다. 시동 시 예시는 복구하지 않는다. Speed Camera가 점멸 양쪽 위상 및 미리보기에서 우선한다. 안내가 끝나면 각 화면은 최신 RPM과 모드로 Shift Light를 복원한다.
+- Force Preview는 해당 화면의 보정용 예시(80, 600m)다. 예시 표시를 끄면 수신된 데이터로 복귀한다. 시동 시 예시는 복구하지 않는다. MAP은 Speed Camera를 우선하며 HUD에서는 Shift Light와 카메라가 독립적으로 동작한다.
 - BENCH에서 Speed Camera → Point / Section Start / Section End / OFF를 선택한다. Limit 80, Speed 83→84, Distance 601→600→99→0으로 확인한다. Shift Light ON/OFF, Navigation Route Guidance OFF/ON로 화면 전환을 확인한다. 고정 표본은 BENCH 전용 어댑터가 전달한다.
 - 신호와 실차 확인 범위는 [읽기 계약](../../docs/INTERFACES.md#speed-camera)을 참고한다. BASE 빌드 후 node kit/tools/test_taro_camera.js로 검증한다.
 

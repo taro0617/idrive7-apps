@@ -169,6 +169,7 @@ async function run() {
         pixels: (ref, rects, buf) => {
             const pixels = rects ? rects.reduce((sum, r) => sum + r.w * r.h, 0) : ref.iw * ref.ih;
             assert(Buffer.isBuffer(buf) && buf.length === pixels * 4);
+            if (ref.target === 'hud') ref.snapshot = Buffer.from(buf);
             ref.uploads = (ref.uploads || 0) + 1;
             return true;
         },
@@ -195,7 +196,60 @@ async function run() {
     try {
         send(fixture('point', 601, 83));
         assert.strictEqual(model.live, null);
+        const hud = surfaces[1].surface;
+        const atlas = require(path.join(root, 'binary'))('gear')('camera_speed_meter_number_hud_black.rgba');
+        const origins = [71, 0, 7, 15, 23, 31, 39, 47, 55, 63];
+        for (let limit = 5; limit <= 160; limit += 5) {
+            surfaces[1].widget.draw(cr, surfaces[1].anchor, { limit, distance: 600, flash: false });
+            assert(surfaces[1].widget.visible);
+        }
+        send(fixture('point', 600, 80, 81));
+        assert.strictEqual(model.live, null);
+        assert.strictEqual(model.mapLive.limit, 81);
+        for (const d of [600, 123, 456, 111, 78, 99, 9, 1]) {
+            surfaces[1].widget.draw(cr, surfaces[1].anchor, { limit: 80, distance: d, flash: false });
+            const layer = hud.layers.get('camera_off').ref;
+            assert.deepStrictEqual([layer.x, layer.y, layer.w, layer.h], [120, 272, 57, 57]);
+            const run = String(d);
+            const width = run.length * 8 + 10 - 2 * (run.split('1').length - 1);
+            let x = Math.floor((57 - width) / 2);
+            for (const digit of run) {
+                const w = digit === '1' ? 5 : 7;
+                for (let row = 0; row < 11; row++) {
+                    const src = (78 * row + origins[Number(digit)]) * 4;
+                    const dst = ((44 + row) * 57 + x) * 4;
+                    for (let i = 0; i < w * 4; i += 4) {
+                        if (atlas[src + i + 3] === 255) assert.strictEqual(layer.snapshot[dst + i], atlas[src + i]);
+                        if (!atlas[src + i + 3]) assert.strictEqual(layer.snapshot[dst + i], 255);
+                    }
+                }
+                x += w + 1;
+            }
+        }
+        const sign = hud.layers.get('camera_off').ref;
+        const uploads = sign.uploads;
+        for (const x of [1, 2, 3, 57, 58, 504, 1]) {
+            values.hudCameraX = x;
+            model.revision++;
+            surfaces[1].widget.draw(cr, surfaces[1].anchor, { limit: 80, distance: 1, flash: false });
+            assert.strictEqual(sign.x, 120 + x - 1);
+            assert.strictEqual(sign.y, 272);
+            assert.strictEqual(sign.uploads, uploads);
+        }
+        for (const y of [-72, -1, 0, 106, 150, 280, 351]) {
+            values.hudCameraY = y;
+            model.revision++;
+            surfaces[1].widget.draw(cr, surfaces[1].anchor, { limit: 80, distance: 1, flash: false });
+            assert.strictEqual(sign.y, 100 + y - 28);
+            assert.strictEqual(sign.uploads, uploads);
+        }
+        values.hudCameraY = 200;
+        model.revision++;
         send(point);
+        const cached = new Map();
+        for (const { surface } of surfaces) {
+            for (const layer of surface.layers.values()) cached.set(layer, layer.ref.uploads);
+        }
         assert.strictEqual(model.live.flash, false);
         assert(!model.timer);
         const rings = surfaces.map((s) => s.widget.box.x);
@@ -211,8 +265,14 @@ async function run() {
         await wait(500);
         for (const { surface } of surfaces) {
             assert(surface.layers.get(face(surface) + 'on').visible);
-            for (const layer of surface.layers.values()) assert.strictEqual(layer.ref.uploads, 1);
+            for (const layer of surface.layers.values()) {
+                assert.strictEqual(layer.ref.uploads, cached.get(layer) || 1);
+            }
         }
+        const warning = hud.layers.get('camera_on').ref;
+        const steady = hud.layers.get('camera_off').ref;
+        assert.deepStrictEqual(warning.snapshot.slice(44 * 57 * 4), steady.snapshot.slice(44 * 57 * 4));
+        assert(!warning.snapshot.equals(steady.snapshot));
         const currentTimer = model.timer;
         for (const d of [101, 99, 9, 1]) {
             send(fixture('point', d, 84));
@@ -223,11 +283,11 @@ async function run() {
         for (const stage of [0, 'flash', 'red', null]) {
             lamps.stage = stage;
             for (const prefix of ['hud', 'cluster']) {
-                assert.strictEqual(lamps.display(prefix), 'camera');
+                assert.strictEqual(lamps.display(prefix), prefix === 'hud' && stage !== null ? stage : 'camera');
                 values[prefix + 'CameraEnabled'] = false;
                 assert.strictEqual(lamps.display(prefix), stage);
                 values[prefix + 'CameraPreview'] = true;
-                assert.strictEqual(lamps.display(prefix), 'camera');
+                assert.strictEqual(lamps.display(prefix), prefix === 'hud' && stage !== null ? stage : 'camera');
                 values[prefix + 'CameraPreview'] = false;
                 values[prefix + 'CameraEnabled'] = true;
             }
@@ -246,7 +306,7 @@ async function run() {
         assert.strictEqual(model.mapLive.distance, 0);
         send(fixture('off', 0, 0));
         assert.strictEqual(model.mapLive, null);
-        console.log('PASS 601/600m, +3/+4, 500ms phases, one clock, fixed origin, camera priority and no redundant uploads');
+        console.log('PASS 601/600m, +3/+4, 500ms phases, one clock, fixed origin, HUD 32 cells and all distance glyphs, concurrent HUD shift and no redundant uploads');
 
         let calls = 0, closed = 0, release, availability;
         const signals = {

@@ -69,7 +69,9 @@ class ShiftLights {
     }
 
     display(prefix) {
-        return this.cameras && this.cameras.get(prefix) ? 'camera' : this.output(prefix);
+        const stage = this.output(prefix);
+        if (prefix === 'hud' && stage !== null) return stage;
+        return this.cameras && this.cameras.get(prefix) ? 'camera' : stage;
     }
 
     leave(strip) {
@@ -96,7 +98,7 @@ function zOrder(key) {
     if (key === 'background') return -1000;
     if (key.startsWith('camera_bar_')) return -998;
     if (key.startsWith('camera_digits_')) return -996;
-    if (key === 'camera_on' || key === 'camera_off') return -998;
+    if (key === 'camera_on' || key === 'camera_off') return -1000;
     if (key.startsWith('camera_')) return -997;
     return -999;
 }

@@ -2,7 +2,7 @@
 
 // App-only decoder: no provider names, values or units are inferred from the
 // current FES, phone, speed-limit sign, average speed, guide icon or route.
-const { Canvas } = require('./kit/canvas');
+const { layout } = require('./layout');
 const openPack = require('./binary');
 const names = {
     dart: 'conclusiveDart',
@@ -305,10 +305,9 @@ class Cameras {
         const validSpeed = Number.isFinite(this.speed) && now - this.speedAt < 1500;
         const excess = data && validSpeed ? this.speed - data.limit : null;
         const old = this.live, oldMap = this.mapLive;
-        // HUD retains its own distance filter and user thresholds. A measured
-        // zero is a final MAP sample only, never a fabricated arrival.
-        this.live = this.sample(old, data, data && data.distance > 0 &&
-            data.distance <= this.settings.get('CameraWarning'), excess !== null && excess >= this.settings.get('CameraThreshold'));
+        // Only use labelled HUD cells. Never round an unsupported limit.
+        this.live = this.sample(old, data, data && data.distance > 0 && data.distance <= 600 &&
+            data.limit >= 5 && data.limit <= 160 && data.limit % 5 === 0, excess !== null && excess >= 4);
         this.mapLive = this.sample(oldMap, data, data && data.distance <= 600, excess !== null && excess >= 4);
         const changed = old !== this.live || oldMap !== this.mapLive;
         const flash = (this.live && this.live.flash) || (this.mapLive && this.mapLive.flash);
@@ -341,8 +340,8 @@ class Cameras {
     }
 
     join(surface) {
-        const period = surface.prefix === 'cluster' ? 500 : this.settings.get('CameraInterval');
-        if (this.outputs.has(surface) && surface.period === period) return;
+        if (this.outputs.has(surface)) return;
+        const period = 500;
         const now = Date.now();
         surface.period = period;
         surface.next = now + period;
@@ -351,8 +350,7 @@ class Cameras {
         this.scheduleFlash(now);
     }
 
-    // One deadline for both targets. The normal HUD setting is 500 ms,
-    // but a saved HUD rate must not change the MAP cadence.
+    // Share one clock while allowing either display to join mid-cycle.
     scheduleFlash(now) {
         let next = Infinity;
         for (const surface of this.outputs) next = Math.min(next, surface.next);
@@ -390,70 +388,65 @@ class Cameras {
     }
 }
 
-// Cache only the small source sprites. Compose changed digit runs into two
-// independent textures. The two ring textures never contain the numbers.
+// The packed HUD sheets are straight RGBA8. Coordinates refer to the
+// untrimmed 42px cells, including their original transparent margins.
+const SIZE = 57;
+const phases = ['camera_off', 'camera_on'];
 let sprites;
-function assets() {
-    if (sprites !== undefined) return sprites;
-    const load = openPack('gear'), sizes = JSON.parse(load('sizes.json').toString());
-    const out = {};
-    for (const id of Object.keys(sizes)) {
-        if (!id.startsWith('camera_')) continue;
-        const size = sizes[id];
-        const rgba = load(id + '.rgba');
-        const image = { iw: size[0], ih: size[1], rgba };
-        if (/\d$/.test(id)) {
-            image.alpha = new Uint8Array(size[0] * size[1]);
-            image.atlasW = size[0];
-            for (let i = 0; i < image.alpha.length; i++) image.alpha[i] = rgba[i * 4 + 3];
-        }
-        out[id.slice(7)] = image;
-    }
-    sprites = out.on && out.off && Object.keys(out).length === 22 ? out : null;
-    return sprites;
-}
-
-function digits(images, key, number, h, gap, maxWidth) {
-    const glyphs = String(number).split('').map((n) => images[key + n]);
-    const ratio = glyphs.reduce((w, g) => w + g.iw / g.ih, 0);
-    const spaces = gap * (glyphs.length - 1);
-    h = Math.max(1, Math.min(h, Math.floor((maxWidth - spaces) / ratio)));
-    const widths = glyphs.map((g) => Math.max(1, Math.round(g.iw * h / g.ih)));
-    return {
-        width: widths.reduce((w, v) => w + v, spaces),
-        paint(cv, x, y) {
-            glyphs.forEach((g, i) => {
-                const ink = key === 'limit' ? [0, 0, 0, 255] : [255, 255, 255, 255];
-                cv._blit(g, 0, 0, g.iw, g.ih, Math.round(x), Math.round(y - h / 2), h / g.ih, ink);
-                x += widths[i] + gap;
-            });
-        },
+function hudAssets() {
+    if (sprites) return;
+    const read = openPack('gear');
+    const image = (name) => read('camera_speed_' + name + '.rgba');
+    sprites = {
+        cells: JSON.parse(read('hud_cells.json').toString()),
+        backgrounds: [image('background_hud_black'), image('background_hud_red')],
+        limits: [image('number_hud_black'), image('number_hud_white')],
+        digits: image('meter_number_hud_black'), unit: image('meter_m_hud_black'),
     };
 }
 
-const ids = ['camera_on', 'camera_off', 'camera_limit', 'camera_distance'];
+function over(dst, src, stride, sx, sy, w, h, dx, dy) {
+    for (let row = 0; row < h; row++) {
+        let i = ((row + sy) * stride + sx) * 4, j = ((row + dy) * SIZE + dx) * 4;
+        for (let col = 0; col < w; col++, i += 4, j += 4) {
+            const alpha = src[i + 3];
+            if (!alpha) continue;
+            const under = dst[j + 3] * (255 - alpha) / 255;
+            const total = alpha + under;
+            for (let c = 0; c < 3; c++) dst[j + c] = Math.round((src[i + c] * alpha + dst[j + c] * under) / total);
+            dst[j + 3] = Math.round(total);
+        }
+    }
+}
+
+// 0..9, in the supplied 1234567890 sheet. The 1 has a narrower cell.
+const digitX = [71, 0, 7, 15, 23, 31, 39, 47, 55, 63];
+function distanceLine(dst, img, metres) {
+    const run = String(metres);
+    let width = 11 + run.length - 1; // 1px before the 10px unit
+    for (let i = 0; i < run.length; i++) width += run[i] === '1' ? 5 : 7;
+    let x = Math.floor((SIZE - width) / 2);
+    for (let i = 0; i < run.length; i++) {
+        const digit = Number(run[i]), w = digit === 1 ? 5 : 7;
+        over(dst, img.digits, 78, digitX[digit], 0, w, 11, x, 44);
+        x += w + 1;
+    }
+    over(dst, img.unit, 10, 0, 0, 10, 8, x, 47);
+}
+
 class Widget {
     constructor(surface) {
         if (surface.target === 'map') return new (require('./map_camera').MapCamera)(surface);
         this.surface = surface;
         this.model = surface.lights.cameras;
-        this.prefix = 'hud';
         this.visible = false;
-    }
-
-    show(key, box, source, token) {
-        const s = this.surface, old = s.layers.get(key);
-        if (old && (old.w !== box.w || old.h !== box.h)) {
-            this.cr.drop(old.ref);
-            s.layers.delete(key);
-        }
-        if (!source && !s.layers.has(key)) return false;
-        return s.show(this.cr, key, Object.assign({ opacity: 1 }, box), source, token);
+        this.frames = [];
+        this.box = { w: SIZE, h: SIZE, opacity: 1 };
     }
 
     conceal(key) {
         const layer = this.surface.layers.get(key);
-        if (layer && layer.visible && this.cr) {
+        if (layer && layer.visible) {
             this.cr.set(layer.ref, { visible: false });
             layer.visible = false;
         }
@@ -461,92 +454,71 @@ class Widget {
 
     hide() {
         this.model.leave(this);
-        if (this.visible) ids.forEach((id) => this.conceal(id));
+        if (this.visible) phases.forEach((id) => this.conceal(id));
         this.visible = false;
-        this.last = null;
     }
 
     ring(red) {
-        const key = red ? ids[0] : ids[1];
-        if (!this.show(key, this.box, red ? sprites.on : sprites.off, key)) {
-            this.model.note(this.prefix + ' layer', 'ring upload failed');
+        const index = red ? 1 : 0;
+        let frame = this.frames[index];
+        if (!frame) {
+            frame = this.frames[index] = { iw: SIZE, ih: SIZE, rgba: Buffer.alloc(SIZE * SIZE * 4) };
+        }
+        const img = sprites, data = this.data;
+        if (frame.limit !== data.limit || frame.distance !== data.distance) {
+            const cell = img.cells[data.limit / 5 - 1];
+            img.backgrounds[index].copy(frame.rgba);
+            over(frame.rgba, img.limits[index], 504, cell[0], cell[1], 42, 42, 7, 7);
+            distanceLine(frame.rgba, img, data.distance);
+            frame.limit = data.limit;
+            frame.distance = data.distance;
+            frame.token = data.limit * 1000 + data.distance;
+        }
+        if (!this.surface.show(this.cr, phases[index], this.box, frame, frame.token)) {
+            this.model.note('hud layer', 'camera upload failed');
             return this.hide();
         }
-        this.conceal(red ? ids[1] : ids[0]);
+        this.conceal(phases[1-index]);
+        this.visible = true;
     }
 
     draw(cr, anchor, data) {
-        if (!data || !anchor) return this.hide();
-        if (this.last === data && this.anchor === anchor && this.revision === this.model.revision &&
-            this.cr === cr && this.surface.layers.has(ids[2]) && this.surface.layers.has(ids[3])) return;
-        const hud = this.prefix === 'hud';
-        const opt = (key) => this.surface.settings.get(this.prefix + 'Camera' + key);
-        let img;
-        try { img = assets(); }
-        catch (err) { this.model.note(this.prefix + ' assets', String(err)); return this.hide(); }
-        if (!img) { this.model.note(this.prefix + ' assets', 'incomplete pack'); return this.hide(); }
+        if (!data) return this.hide();
+        if (this.visible && this.cr === cr && this.anchor === anchor &&
+            this.data === data && this.revision === this.model.revision) return;
+        try { hudAssets(); }
+        catch (err) {
+            this.model.note('hud assets', String(err));
+            return this.hide();
+        }
+        const settings = this.surface.settings;
+        const left = settings.get('hudCameraX');
+        const centre = settings.get('hudCameraY');
+        const win = layout.hud.window;
+        // The first selectable pixel is the window's left edge.
+        this.box.x = win.x + Math.max(0, Math.min(win.width - SIZE, left - 1));
+        // Y is local to the visible window. Allow signed calibration on the
+        // full HUD target; visibility on the windshield varies by vehicle.
+        const bottom = 480;
+        this.box.y = win.y + (Number.isInteger(centre) ? centre : 200) - Math.floor(SIZE / 2);
+        // Prefer the requested location. When a calibrated shift strip crosses it,
+        // keep the sign below that strip or alongside it inside the HUD window.
+        if (anchor && this.box.x < anchor.x + anchor.w && this.box.x + SIZE > anchor.x &&
+            this.box.y < anchor.y + anchor.h && this.box.y + SIZE > anchor.y) {
+            if (anchor.y + anchor.h + SIZE <= bottom) this.box.y = anchor.y + anchor.h;
+            else if (anchor.y >= SIZE) this.box.y = anchor.y - SIZE;
+            else if (anchor.x - SIZE >= win.x) this.box.x = anchor.x - SIZE;
+            else if (anchor.x + anchor.w + SIZE <= win.x + win.width) this.box.x = anchor.x + anchor.w;
+            else return this.hide();
+        }
         this.cr = cr;
-        const h = opt('Height') || anchor.h;
-        const dh = Math.round(h * opt('DistanceHeight') / 100);
-        const uh = Math.round(dh * opt('UnitHeight') / 100);
-        const gap = opt('DistanceGap');
-        const count = Math.max(3, String(this.surface.settings.get('CameraWarning')).length);
-        const cell = Math.max.apply(null, Array.from('0123456789', (i) => {
-            const g = img['metres' + i];
-            return Math.round(dh * g.iw / g.ih);
-        }));
-        const area = count * cell + gap * (count - 1);
-        const unit = Math.ceil(Math.max(uh, new Canvas(1, 1).textWidth('m', uh)));
-        const width = area + opt('UnitGap') + unit;
-        const total = h + opt('IconGap') + width;
-        const left = hud ? 120 : 286, right = hud ? 680 : 790;
-        const top = hud ? 100 : 72;
-        const edge = opt('X') ? opt('X') + (hud ? left : 0) : anchor.x + anchor.w;
-        const x = Math.max(left, Math.min(right, edge) - total);
-        const bottom = hud ? (x < 350 ? 235 : 380) : 440;
-        const cy = opt('Y') ? opt('Y') + (hud ? top : 0) : anchor.y + anchor.h / 2;
-        const half = Math.max(h / 2, dh / 2 + Math.abs(opt('DistanceY')), uh / 2 + Math.abs(opt('UnitY')));
-        if (total > right - left || half * 2 > bottom - top) {
-            this.model.note(this.prefix + ' layout', 'outside viewport');
-            return this.hide();
-        }
-        const y = Math.round(Math.max(top + half, Math.min(bottom - half, cy)));
-        this.box = { x, y: y - Math.floor(h / 2), w: h, h };
-        const layer = (id, box, key, paint) => {
-            const old = this.surface.layers.get(id);
-            const token = key.join('/');
-            if (old && old.w === box.w && old.h === box.h && old.token === token) return this.show(id, box, null, token);
-            const cv = new Canvas(box.w, box.h);
-            paint(cv);
-            return this.show(id, box, { iw: box.w, ih: box.h, rgba: Buffer.from(cv.d.buffer) }, token);
-        };
-        this.visible = true;
-        const lh = Math.round(h * opt('LimitHeight') / 100);
-        const lg = opt('LimitGap');
-        const sign = Object.assign({}, this.box, {
-            x: Math.max(left, Math.min(right - h, x + opt('LimitX'))),
-            y: Math.max(top, Math.min(bottom - h, this.box.y + opt('LimitY'))),
-        });
-        const line = { x: x + h + opt('IconGap'), y: y - Math.floor(half), w: width, h: Math.ceil(half * 2) };
-        if (!layer(ids[2], sign, [data.limit,h,lh,lg], (cv) => {
-            const run = digits(img, 'limit', data.limit, lh, lg, h * 0.64);
-            run.paint(cv, (h - run.width) / 2, h / 2);
-        }) || !layer(ids[3], line, [data.distance,width,line.h,dh,gap,uh,opt('UnitGap'),opt('DistanceY'),opt('UnitY')], (cv) => {
-            const run = digits(img, 'metres', data.distance, dh, gap, area);
-            run.paint(cv, area - run.width, Math.floor(half) + opt('DistanceY'));
-            cv.text('m', width, Math.floor(half) + Math.round(uh * 0.3) + opt('UnitY'), uh, '#ffffff',
-                { align: 'right', font: 'label', literal: true });
-        })) {
-            this.model.note(this.prefix + ' layer', 'digit upload failed');
-            return this.hide();
-        }
-        this.last = data;
         this.anchor = anchor;
+        this.data = data;
         this.revision = this.model.revision;
         if (data.flash) this.model.join(this);
         else this.model.leave(this);
-        this.ring(!data.flash || this.red);
-        this.model.note(this.prefix + ' layer', this.visible ? 'queued ' + data.kind : 'ring upload failed');
+        this.ring(data.flash && this.red);
     }
 }
+
 module.exports = { Cameras, Widget, nearest, event, metres, readSpeed, speedInput, names, query };

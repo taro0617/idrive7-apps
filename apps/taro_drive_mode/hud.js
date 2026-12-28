@@ -47,7 +47,10 @@ class Hud extends Widget {
     }
 
     setFrame(stage) {
-        if (this.frame !== stage) this.render(this.bar, stage);
+        if (this.frame !== stage) return this.render(this.bar, stage);
+        const cameras = this.lights.cameras;
+        if (stage !== null && cameras && (this.lastCamera !== cameras.get('hud') ||
+            this.cameraRevision !== cameras.revision)) this.present();
     }
 
     loadStrip() {
@@ -95,12 +98,13 @@ class Hud extends Widget {
             if (this.frame === 'camera' || this.lastOutput === 'camera') this.trace('overlay ' + this.frame);
             this.lastOutput = this.frame;
         }
-        if (this.frame === 'camera') {
-            if (this.strip.light) this.strip.stopLight(cr);
-            if (!this.strip.lightLayout) this.placeLight();
-            return this.strip.drawCamera(cr);
-        }
-        this.strip.hideCamera();
+        const cameras = this.lights.cameras;
+        this.lastCamera = cameras && cameras.get('hud');
+        this.cameraRevision = cameras && cameras.revision;
+        if (this.lastCamera && !this.strip.lightLayout) this.placeLight();
+        if (this.lastCamera) this.strip.drawCamera(cr);
+        else this.strip.hideCamera();
+        if (this.frame === 'camera') return this.strip.stopLight(cr);
         if (!this.strip.sprites) {
             try { this.strip.sprites = this.loadStrip(); }
             catch (e) {
@@ -110,7 +114,7 @@ class Hud extends Widget {
         }
         if (!this.strip.sprites.shift_light_hud_red) {
             if (this.lights.cameras) this.lights.cameras.note('hud shift layer', 'missing pack');
-            return this.pauseLight();
+            return this.strip.stopLight(cr);
         }
         if (!this.strip.lightLayout) this.placeLight();
         this.strip.displayLight(cr, this.frame);

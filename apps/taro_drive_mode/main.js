@@ -175,9 +175,7 @@ function background(ctx) {
         if (previous !== panel.value) init('MAP layout=' + panel.value + ' subscribed VI=' + active.has('VI') +
             ' MD=' + active.has('MD') + ' FES=' + active.has('FES'));
         diagnoseShift();
-        const unchangedCamera = hud.frame === 'camera';
         hud.setFrame(hudLight());
-        if (unchangedCamera && hud.frame === 'camera') hud.present();
         if (nativeSignals && on && !state && (detail() || enabled('clusterIcon'))) panel.prepare();
         if (!checkVisible) return;
         const rows = [];

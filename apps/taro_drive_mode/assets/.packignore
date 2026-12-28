@@ -1,5 +1,7 @@
 *.webp
 speedlimit/*.png
+speedlimit/hud/*
+speed_limit/hud/*
 .DS_Store
 cluster/main/*.png
 cluster/drive_mode/*

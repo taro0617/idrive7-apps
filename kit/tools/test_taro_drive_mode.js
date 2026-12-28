@@ -712,21 +712,21 @@ async function run() {
         assert(sheet.focus >= 0);
         sheet.choose();
         const rows = sheet.rows();
-        assert.strictEqual(rows.length, target === 'hud' ? 19 : 14);
+        assert.strictEqual(rows.length, target === 'hud' ? 4 : 14);
         shot(target + '-camera');
-        for (const [key, value, end] of [['X', target === 'hud' ? 481 : 731, target === 'hud' ? 560 : 790],
-            ['Y', 151, target === 'hud' ? 280 : 440]]) {
+        for (const [key, value, end] of [['X', target === 'hud' ? 2 : 731, target === 'hud' ? 504 : 790],
+            ['Y', target === 'hud' ? -1 : 151, target === 'hud' ? 351 : 440]]) {
             const axis = target + 'Camera' + key;
             const item = activeSpec.settings.find((s) => s.key === axis);
-            assert.deepStrictEqual(item.sheetSteps, Array.from({ length: end + 1 }, (_, i) => i));
+            const start = axis === 'hudCameraY' ? -72 : axis === 'hudCameraX' ? 1 : 0;
+            assert.deepStrictEqual(item.sheetSteps, Array.from({ length: end - start + 1 }, (_, i) => start + i));
             sheet.focus = sheet.rows().findIndex((r) => r.label === item.label);
             assert(sheet.focus >= 0);
             sheet.choose();
-            if (target === 'cluster') {
-                const current = sheet.open.steps[sheet.sub];
-                sheet.move(-10);
-                assert.strictEqual(sheet.open.steps[sheet.sub], current - 1);
-            }
+            const current = sheet.open.steps[sheet.sub];
+            const step = axis === 'hudCameraX' ? 1 : -1;
+            sheet.move(10 * step);
+            assert.strictEqual(sheet.open.steps[sheet.sub], current + step);
             sheet.sub = sheet.open.steps.indexOf(value);
             sheet.choose();
             assert.strictEqual(hu.settings.get(axis), value);

@@ -244,16 +244,17 @@ async function test() {
     for (const target of ['hud', 'cluster']) {
         hu.settings.set(target + 'CameraPreview', true);
         const ring = () => Array.from((target === 'hud' ? hud : map).layers.values()).some((l) =>
-            l.visible !== false && (target === 'hud' ? l.iw === 62 && l.ih === 62 && l.z === -998 :
+            l.visible !== false && (target === 'hud' ? l.iw === 57 && l.ih === 57 && l.z === -1000 :
                     l.iw === 300 && l.ih === 62 && l.z === -997));
         assert(ring(), target + ' camera missing over shift');
         speed(22000);
-        assert(ring() && !(target === 'hud' ? hudLight() : has(454, 56)));
+        assert(ring() && hudLight(), 'HUD Shift Light must stay visible for both camera targets');
+        assert.strictEqual(has(454, 56), target === 'hud', 'MAP camera alone suppresses the MAP shift strip');
         speed(10000);
         hu.settings.set(target + 'CameraPreview', false);
         assert(!ring() && hudLight() && has(454, 56), target + ' release must restore both shift lights');
     }
-    console.log('PASS two independent camera previews over live shift, release restores latest RPM');
+    console.log('PASS HUD camera and live Shift Light coexist, MAP priority and latest RPM restored');
     md.handlers.dataDisplayGearbox({ [program]: 'DUNKELSCHALTUNG', [logic]: '_2' });
     const guide = only('NAV');
     const guidance = guide.handlers[services.find((s) => s.id === 'NAV').fields[0]];

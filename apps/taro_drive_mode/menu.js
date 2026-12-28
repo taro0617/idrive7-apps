@@ -77,7 +77,7 @@ module.exports = function menu(ctx, drive) {
         group.fields = ctx.spec.settings.filter((s) => {
             if (s.group === 'Speed Camera') {
                 if (group.id === 'cluster') return s.key.startsWith('clusterCamera') && !s.key.endsWith('Height');
-                return s.key.startsWith('Camera') || s.key.startsWith(group.id);
+                return s.key.startsWith(group.id);
             }
             if (s.hidden || s.key === group.id) return false;
             if (['clusterShiftTest', 'clusterShiftAuto', 'clusterShiftManual', 'clusterShiftP', 'clusterShiftStart',
@@ -111,9 +111,14 @@ module.exports = function menu(ctx, drive) {
                 return actions;
             },
         });
+        const move = sheet.move;
+        sheet.move = function (delta) {
+            const fine = this.open && /^(cluster|hud)Camera[XY]$/.test(this.open.key);
+            return move.call(this, fine ? Math.sign(delta) : delta);
+        };
         if (group.id === 'cluster') {
             // Start at the visible pixel even when the stored zero follows Shift Light.
-            const choose = sheet.choose, move = sheet.move;
+            const choose = sheet.choose;
             const axis = () => sheet.open && (sheet.open.key === 'clusterCameraX' || sheet.open.key === 'clusterCameraY');
             sheet.choose = function () {
                 const result = choose.call(this);
@@ -124,9 +129,6 @@ module.exports = function menu(ctx, drive) {
                     this.sub = axis.current - axis.min + 1;
                 }
                 return result;
-            };
-            sheet.move = function (delta) {
-                return move.call(this, axis() ? Math.sign(delta) : delta);
             };
         }
         if (ctx.sheet && ctx.sheet(sheet)) return;

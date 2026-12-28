@@ -181,7 +181,7 @@ function driveControls() {
     function cameraInput(s, values) {
         const input = document.createElement('input');
         input.type = 'number';
-        input.min = 0;
+        input.min = s.steps[0];
         input.max = s.steps[s.steps.length - 1];
         input.step = 1;
         // Zero follows Shift Light. Begin stepping at the resolved pixel.
@@ -232,7 +232,7 @@ function mapPage(html) {
             '" value="' + [80, 84, 600][i] + '"></label>').join('') +
         '<button type="button" id="taro-reset" disabled>Reset Layout Defaults</button></div><div id="sliders">')
         .replace('>Manual</button>', '>Manual (RPM slider)</button>')
-        .replace("if (s.type === 'bool') {", "if (['clusterCameraPreviewDistance', 'clusterCameraX', 'clusterCameraY'].includes(s.key)) { ctl = taroFixtures.cameraInput(s, m.values); } else if (s.type === 'bool') {")
+        .replace("if (s.type === 'bool') {", "if (['clusterCameraPreviewDistance', 'clusterCameraX', 'clusterCameraY', 'hudCameraX', 'hudCameraY'].includes(s.key)) { ctl = taroFixtures.cameraInput(s, m.values); } else if (s.type === 'bool') {")
         .replace('m.schema.forEach((s) => {', 'taroFixtures.settings(m.schema).forEach((s) => {')
         .replace('<span id="fps">', '<label class="chk"><input id="taro-grid" type="checkbox"> MAP Grid</label><span id="fps">')
         .replace('</button></div>\n      <div id="taro-fixtures">', '</button><button data-v="3">SPORT IND</button><button data-v="9">ECO IND</button></div>\n      <div id="taro-fixtures">')

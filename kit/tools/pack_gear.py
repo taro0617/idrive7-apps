@@ -84,33 +84,39 @@ def compile_sprites(app, store=False):
                 save('dl' + str(i), *read(root / ('gear_drive_logic_%d.png' % i)))
             save('bar', *read(root / 'bar.png'))
             save('exhaust', *read(root / 'exhaust.png'))
-            icons = root.parent.parent / 'speedlimit'
-            for part in ('on', 'off'):
-                file = next(icons.glob('*limit_' + part + '.png'))
-                ring = read(file)
-                if ring[:2] != (62, 62):
-                    raise ValueError('Invalid speed limit sprite')
-                save('camera_' + part, *ring)
-            # Opaque black matte, not a 10-cell atlas. Isolate the ten white
-            # glyphs in reading order and store both ink colours at build time.
-            width, height, data = read(icons / 'speed_digits.png')
-            mask = data[::4]
-            occupied = [max(mask[x::width]) >= 128 for x in range(width)]
-            runs = []
-            for x, on in enumerate(occupied):
-                if on and (x == 0 or not occupied[x - 1]):
-                    runs.append([x, x])
-                if on:
-                    runs[-1][1] = x + 1
-            if len(runs) < 10:
-                raise ValueError('Missing digit in speed_digits.png')
-            for n, (left, right) in enumerate(runs[:10]):
-                ys = [y for y in range(height) if max(mask[y*width+left:y*width+right]) >= 128]
-                top, bottom = min(ys), max(ys) + 1
-                indices = [y*width+x for y in range(top,bottom) for x in range(left,right)]
-                for label, rgb in [('limit', bytes(3)), ('metres', bytes([255]*3))]:
-                    glyph = b''.join(rgb + bytes([mask[i]]) for i in indices)
-                    save('camera_' + label + str(n), right-left, bottom-top, glyph)
+            hud = root.parent.parent / 'speed_limit' / 'hud'
+            if not hud.is_dir():
+                hud = root.parent.parent / 'speedlimit' / 'hud'
+            coords = json.loads((hud / 'speed_number_hud_coords.json').read_text())['labels']
+            cells = []
+            for limit in range(5, 161, 5):
+                cell = coords[str(limit)]['cell']
+                x, y = cell['x'], cell['y']
+                if (cell['w'], cell['h']) != (42, 42) or not (0 <= x <= 462 and 0 <= y <= 84):
+                    raise ValueError('Invalid HUD speed cell: %d' % limit)
+                cells.append((x, y))
+            (folder / 'hud_cells.json').write_text(json.dumps(cells))
+
+            def hud_image(name, size):
+                # Local exports may be WebP or RGBA PNG. The atlas filename is metadata only.
+                file = hud / (name + '.webp')
+                if file.exists():
+                    dims = subprocess.check_output(['magick', 'identify', '-format', '%w %h', str(file)])
+                    if tuple(map(int, dims.split())) != size:
+                        raise ValueError('Unexpected HUD dimensions: ' + name)
+                    pixels = subprocess.check_output(['magick', str(file), '-depth', '8', 'rgba:-'])
+                else:
+                    w, h, pixels = read(hud / (name + '.png'))
+                    if (w, h) != size:
+                        raise ValueError('Unexpected HUD dimensions: ' + name)
+                save('camera_' + name, *size, pixels)
+
+            for colour in ('black', 'red'):
+                hud_image('speed_background_hud_' + colour, (57, 57))
+            for colour in ('black', 'white'):
+                hud_image('speed_number_hud_' + colour, (504, 126))
+            hud_image('speed_meter_number_hud_black', (78, 11))
+            hud_image('speed_meter_m_hud_black', (10, 8))
 
             background = read(root / 'cluster_background.png')
             if background[:2] != (1088, 480):
@@ -136,8 +142,10 @@ def compile_sprites(app, store=False):
         if not store:
             expected.add('background')
             expected.update(stem + '_' + colour for stem, (_, colours) in speed.items() for colour in colours)
-            expected.update(('camera_on','camera_off'))
-            expected.update('camera_' + part + str(i) for part in ('limit','metres') for i in range(10))
+            expected.update('camera_' + name for name in (
+                'speed_background_hud_black', 'speed_background_hud_red',
+                'speed_number_hud_black', 'speed_number_hud_white',
+                'speed_meter_number_hud_black', 'speed_meter_m_hud_black'))
             expected.update('shift_light_hud_' + str(i) for i in list(range(9)) + ['red'])
             expected.update('shift_light_' + str(i) for i in list(range(9)) + ['red'])
         expected.update('mode_' + key for key in mode_names())
