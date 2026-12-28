@@ -76,7 +76,8 @@ function hudIndicator(view, settings) {
     if (view.position === 'P' || view.position === 'R' || view.position === 'N') {
         return settings.get('hudGearEnabled') ? view.position : null;
     }
-    if (view.position !== 'D' || !settings.get('hudDriveLogicEnabled')) return null;
+    // driveLogic has already been qualified by the shared VI/MD decoder.
+    if (!settings.get('hudDriveLogicEnabled') || (view.position !== 'D' && !/^[1-8]$/.test(view.gear))) return null;
     return levelOf(view.driveLogic);
 }
 
@@ -106,7 +107,7 @@ function plan(view, images) {
     const mode = view.mode, auto = mode === 'D' || mode === 'Paddle';
     // The actual gear remains useful even when MD has not supplied a
     // program. Leave the program slot empty rather than inventing a D.
-    const numberOnly = mode === 'S' || (mode === 'Unknown' && view.position === 'D');
+    const numberOnly = mode === 'S' || (mode === 'Unknown' && (view.position === 'D' || /^[1-8]$/.test(view.gear)));
     const digit = /^[1-8]$/.test(view.gear) && (auto || numberOnly || mode === 'M');
     const dl = (auto || numberOnly || mode === 'M') ? Number(levelOf(view.step)) : 0;
     function size(key, box) {
@@ -184,7 +185,7 @@ function plan(view, images) {
             const ny = y + letter.top + Math.round((letter.height - num.height) / 2) - num.top;
             place(num, nx + spec.mode.baselineX + spec.manual.dx, ny + spec.mode.baselineY + spec.manual.dy, 1);
         }
-    } else if (mode === 'P' || mode === 'R' || mode === 'N') {
+    } else if (!view.letterPending && (mode === 'P' || mode === 'R' || mode === 'N')) {
         const tile = measure(mode, spec.mode);
         const px = Math.round(cx - tile.width / 2);
         place(tile, px - tile.left + spec.mode.baselineX, Math.round(cy - tile.h / 2) + spec.mode.baselineY, 1);

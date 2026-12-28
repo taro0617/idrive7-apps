@@ -93,7 +93,7 @@ const server = net.createServer((sock) => {
                     assert.strictEqual(packet.length, 14 + 4 * src.iw * src.ih);
                     panelFrames.push(packet.slice(14));
                 } else {
-                    assert.strictEqual(packet.length, 14 + 36 * 4 * 4);
+                    assert.strictEqual(packet.length, 14 + 40 * 5 * 4);
                     hudFrames.push(packet.slice(14).toString('hex'));
                 }
                 continue;
@@ -121,8 +121,8 @@ const server = net.createServer((sock) => {
                 } else if (m.target === 'map') {
                     assert(m.x >= 309 && m.x + m.w <= 631 && m.y >= 403 && m.y + m.h <= 460);
                 } else {
-                    assert.deepStrictEqual([m.w, m.iw, m.ih], [36, 36, 4]);
-                    assert(m.x >= 0 && m.y >= 0 && m.h === 4);
+                    assert.deepStrictEqual([m.w, m.iw, m.ih], [40, 40, 5]);
+                    assert(m.x >= 0 && m.y >= 0 && m.h === 5);
                 }
                 const klass = m.target === 'hud' ? 'ambient' : 'overlay';
                 assert.deepStrictEqual([m.class, m.z, m.opacity], [klass, m.target === 'map' ? -999 : -1000, exhaustIcon || (m.iw === 86 && m.opacity === 0.5) ? 0.5 : 1]);
@@ -177,7 +177,7 @@ function start(dir = tmp) {
 async function run() {
     enums();
     const idle = new Hud({ warn() {} }, {});
-    for (const n of [4, 5, 6, 19, 10, 61, null]) idle.update(decode(n));
+    for (const n of [10, 61, null]) idle.update(decode(n));
     assert.strictEqual(idle.cache.size, 0);
     assert.strictEqual(idle.client, null);
     assert.strictEqual(idle.ref, 0);
@@ -266,7 +266,7 @@ async function run() {
     }
     const viewport = layout.hud.window;
     assert.deepStrictEqual(viewport, { x: 120, y: 100, width: 560, height: 280 });
-    assert.strictEqual(layout.hud.width, 36);
+    assert.strictEqual(layout.hud.width, 40);
     assert(!unit.settings.some((s) => s.key === 'hudWidth'));
     let writes = 0;
     settings.set = (k, v) => { writes++; saved[k] = v; };
@@ -280,7 +280,7 @@ async function run() {
             const first = writes;
             normalize(settings);
             assert.strictEqual(writes, first);
-            assert(x + 36 <= viewport.width && y <= viewport.height);
+            assert(x + 40 <= viewport.width && y <= viewport.height);
         }
     }
     for (const [x, y, dx, dy] of [[175, 227, 55, 227], [55, 327, 55, 227], [149, 351, 149, 200],
@@ -422,35 +422,36 @@ async function run() {
     await expect('');
     emit(4);
     await delay(120);
-    await expect('');
+    await expect('hud');
     const comfort = await capture('comfort');
     select('hudX', 30);
     select('hudY', 250);
     await delay(100);
-    assert.strictEqual(creates.length, 0);
-    assert.strictEqual(moves.length, 0);
-    assert.strictEqual(frames, 0);
+    assert.strictEqual(creates.length, 1);
+    assert.strictEqual(frames, 1);
+    assert.deepStrictEqual(moves.map((m) => [m.x, m.y]), [[150, undefined], [undefined, 345]]);
+    assert.strictEqual(hudFrames[0], modePixels('comfort'));
     await press('CLUSTER');
-    await expect('map');
+    await expect('hud,map');
     await delay(120);
     hu.settings.set('clusterY', 676, 'app');
     assert.strictEqual(hu.settings.get('clusterY'), 672);
     await delay(90);
     const first = layers.get('map');
-    assert.deepStrictEqual([creates[0].x, creates[0].y], [309, 403]);
+    assert.deepStrictEqual([creates.find(m => m.target === 'map').x, creates.find(m => m.target === 'map').y], [309, 403]);
     assert.strictEqual(panelFrames[0].length, 62 * 57 * 4);
     for (const v of [4, 'COMFORT', 5, 6, 'COMFORT_INDIVIDUAL', 19]) emit(v);
     await delay(120);
-    assert.strictEqual(frames, 6);
+    assert.strictEqual(frames, 7);
     select('clusterX', 750);
     select('clusterY', 675);
     await delay(100);
     assert.strictEqual(layers.get('map'), first);
-    assert.strictEqual(moves.length, 0);
-    assert.strictEqual(frames, 6);
+    assert.strictEqual(moves.length, 2);
+    assert.strictEqual(frames, 7);
     for (const raw of [1, 2, 3, 4, 7, 9, 10, 61]) {
         emit(raw);
-        await expect(raw === 61 || raw === 10 ? '' : raw === 4 ? 'map' : 'hud,map');
+        await expect(raw === 61 || raw === 10 ? '' : 'hud,map');
         const image = await capture(String(raw));
         assert(!image.equals(comfort));
         if (icons[decode(raw).name]) {
@@ -459,9 +460,9 @@ async function run() {
             assert(shown.some((m) => m.iw === widths[raw] && m.ih === 36));
         }
     }
-    assert.deepStrictEqual(hudFrames, ['sport', 'sport_plus', 'sport_individual', 'eco'].map(modePixels));
+    assert.deepStrictEqual(hudFrames, ['comfort', 'sport', 'sport_plus', 'sport_individual', 'comfort', 'eco'].map(modePixels));
     assert.deepStrictEqual(creates.filter((m) => m.target === 'hud').map((m) => [m.x, m.y, m.w, m.h]),
-        Array(2).fill([150, 346, 36, 4]));
+        [[182, 295, 40, 5]]);
     emit(7);
     await expect('hud,map');
     await delay(100);
@@ -475,7 +476,7 @@ async function run() {
     await delay(100);
     assert.strictEqual(frames, count);
     assert.deepStrictEqual(moves.filter((m) => m.target === 'hud').map((m) => [m.x, m.y]), [
-        [200, undefined], [undefined, 296]]);
+        [150, undefined], [undefined, 345], [200, undefined], [undefined, 295]]);
     emit(1);
     await delay(100);
     emit('2');
@@ -571,7 +572,7 @@ async function run() {
     await expect('hud,map');
     assert.strictEqual(previousPanel, layers.get('map'));
     assert.deepStrictEqual([creates[creates.length - 1].x, creates[creates.length - 1].y, creates[creates.length - 1].h],
-        [200, 296, 4]);
+        [200, 295, 5]);
     emit(61);
     await expect('');
     emit(3);
@@ -582,7 +583,7 @@ async function run() {
     await delay(300);
     await expect('');
     emit(4);
-    await expect('map');
+    await expect('hud,map');
     sub.available = false;
     await expect('');
     sub.available = true;
@@ -809,7 +810,7 @@ async function run() {
     assert.deepStrictEqual(values(), [700, 625, 62, 200]);
     assert(hu.settings.get('hud') && hu.settings.get('cluster'));
     watches[2].send({ [member]: 'COMFORT' });
-    await expect('map');
+    await expect('hud,map');
     await reset('CLUSTER');
     assert.deepStrictEqual(values(), [703, 672, 62, 200]);
     watches[2].send({ [member]: 8 });
@@ -818,24 +819,24 @@ async function run() {
     assert.strictEqual(hu.settings.get("hudX"), 62);
     assert.strictEqual(hu.settings.get("hudY"), 200);
     const line = creates.filter((m) => m.target === 'hud').pop();
-    assert.deepStrictEqual([line.target, line.x, line.y, line.w, line.h], ['hud', 182, 296, 36, 4]);
+    assert.deepStrictEqual([line.target, line.x, line.y, line.w, line.h], ['hud', 182, 295, 40, 5]);
     watches[2].send({ [member]: 4 });
-    await expect('map');
+    await expect('hud,map');
     watches[2].send({ [member]: 1 });
     await expect('hud,map');
+    await delay(90);
+    assert.strictEqual(hudFrames[hudFrames.length - 1], modePixels('sport'));
     const sent = hudFrames.length;
     hu.settings.set('hudModePreview', 'sport', 'user');
     await delay(80);
     assert.strictEqual(hudFrames.length, sent);
-    hu.settings.set('hudModePreview', 'eco', 'user');
-    await delay(80);
-    assert.strictEqual(hudFrames[sent], modePixels('eco'));
-    hu.settings.set('hudModePreview', 'comfort', 'user');
-    await expect('map');
-    hu.settings.set('hudModePreview', 'off', 'user');
-    await expect('hud,map');
-    await delay(80);
-    assert.strictEqual(hudFrames[sent + 1], modePixels('sport'));
+    const previews = ['eco', 'sport_plus', 'sport_individual', 'comfort', 'off'];
+    for (const [index, key] of previews.entries()) {
+        hu.settings.set('hudModePreview', key, 'user');
+        await expect('hud,map');
+        await delay(80);
+        assert.strictEqual(hudFrames[sent + index], modePixels(key === 'off' ? 'sport' : key));
+    }
     console.log('HUD mode sprites, preview, geometry-only updates, independent resets, reconnect and HUD release OK');
     await press('CLUSTER');
     await expect('hud');

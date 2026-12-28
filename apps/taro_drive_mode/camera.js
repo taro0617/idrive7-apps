@@ -496,12 +496,12 @@ class Widget {
         const centre = settings.get('hudCameraY');
         const win = layout.hud.window;
         // Keep the saved one-based origin; 0 is one pixel left of the window.
-        const offset = Number.isInteger(left) ? left - 1 : 0;
+        const offset = Number.isInteger(left) ? left - 1 : 2;
         this.box.x = Math.max(0, win.x + Math.min(win.width - SIGN_W, offset));
         // Y is local to the visible window. Allow signed calibration on the
         // full HUD target; visibility on the windshield varies by vehicle.
         const bottom = 480;
-        this.box.y = win.y + (Number.isInteger(centre) ? centre : 251) - Math.floor(SIGN_H / 2);
+        this.box.y = win.y + (Number.isInteger(centre) ? centre : 253) - Math.floor(SIGN_H / 2);
         // Prefer the requested location. When a calibrated shift strip crosses it,
         // keep the sign below that strip or alongside it inside the HUD window.
         if (anchor && this.box.x < anchor.x + anchor.w && this.box.x + SIGN_W > anchor.x &&

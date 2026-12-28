@@ -72,10 +72,30 @@ function decoding() {
     for (const x of [null, undefined, 0, 5, 6, 7, '1', '4', 'NP', 'G1', 'SIGNAL_UNBEFUELLT', ['D'], {}]) {
         eq(confirmedPosition(vi(x, 'G1'), null), undefined);
     }
-    for (const x of ['_1', '_7', 5, 12, 4, 'NP', 0, 15, 'D']) {
+    for (const x of [4, 'NP', 0, 15, 'D']) {
         eq(confirmedPosition(null, selected(x)), undefined);
         eq(gearInfo(null, selected(x), programState(blank, '_1')).mode, 'Unknown');
     }
+    for (let i = 1; i <= 8; i++) {
+        const forward = gearInfo(null, selected('_' + i), programState(blank, '_1'));
+        eq(confirmedPosition(null, selected('_' + i)), undefined);
+        eq(gearInfo(null, selected(i + 4), programState(blank, '_1')).mode, 'D');
+        const actualOnly = gearInfo({ statusActualGearDrive: 'G' + i }, null, programState(blank, '_1'));
+        eq(actualOnly.gear, String(i));
+        eq(actualOnly.mode, 'D');
+        eq(forward.gear, String(i));
+        eq(forward.mode, 'D');
+        eq(forward.shift, 'D1');
+        eq(forward.step, '1');
+    }
+    eq(gearInfo({ statusActualGearDrive: 'G2' }, selected('N'), programState(blank, '_1')).gear, '--');
+    eq(gearInfo({ statusActualGearDrive: 'G2' }, selected('_3'), programState(blank, '_1')).mode, 'Unknown');
+    eq(gearInfo(null, selected('_3'), null).mode, 'Unknown');
+    eq(gearInfo(null, selected('_3'), programState('S_MINUS_PROGRAMM', '_2')).mode, 'S');
+    eq(gearInfo(null, selected('_3'), programState(invalid, '_1')).step, '');
+    eq(gearInfo(vi('D', 'G1'), selected('R'), programState(blank, '_1')).step, '');
+    eq(gearInfo(null, null, programState(blank, '_1')).step, '');
+    eq(gearInfo(null, selected('_9'), programState(blank, '_1')).step, '');
     eq(confirmedPosition(vi('P', null), selected('R')), undefined);
     eq(confirmedPosition(vi('D', 'G1'), selected('P')), undefined);
     eq(confirmedPosition(vi('D', null), selected('P')), undefined);
@@ -122,7 +142,7 @@ function decoding() {
     eq(gearInfo(vi('D', 'G2'), null, programState(manual, invalid)).shift, 'M');
     eq(gearInfo(null, null, programState(blank, '_2')).shift, '');
     eq(gearInfo(vi('D', 'G2'), null, programState(invalid, '_2')).shift, '');
-    eq(gearInfo(null, { statusGearSelectionDrive: '_4' }, programState(manual, '_2')).mode, 'Unknown');
+    eq(gearInfo(null, { statusGearSelectionDrive: '_4' }, programState(manual, '_2')).mode, 'M');
     eq(gearInfo(vi('D', 'G2'), null, programState('S_MINUS_PROGRAMM', '_2')).shift, 'S');
     eq(gearInfo(vi('D', 'G3'), null, null).gear, '3');
     eq(gearInfo(null, null, null).gear, '--');

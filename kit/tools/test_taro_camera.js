@@ -101,7 +101,7 @@ function clusterPixels() {
                 render(limit, d, false);
                 assert(view.visible, 'MAP image pack missing');
                 const body = ref('face_off'), bar = ref('bar_off'), digits = ref('digits_off');
-                assert.deepStrictEqual([body.x, body.y, body.iw, body.ih], [395,49,300,62]);
+                assert.deepStrictEqual([body.x, body.y, body.iw, body.ih], [390,49,300,62]);
                 assert.deepStrictEqual([bar.x - body.x, bar.y - body.y], [57,13]);
                 for (const tile of [body, bar, digits]) {
                     assert.deepStrictEqual([tile.w, tile.h], [tile.iw, tile.ih]);
@@ -141,7 +141,7 @@ function clusterPixels() {
         render(80, 599, true);
         assert.strictEqual(bytes - before, 2 * 32 * 17 * 4);
         for (const phase of ['on', 'off']) {
-            assert.strictEqual(ref('face_' + phase).x, 395);
+            assert.strictEqual(ref('face_' + phase).x, 390);
             assert.strictEqual(ref('digits_' + phase).y, 69);
         }
         model.session = values.clusterCameraPreview = values.hudCameraPreview = true;
@@ -238,7 +238,7 @@ async function run() {
         for (const d of [600, 123, 456, 111, 78, 99, 9, 1]) {
             surfaces[1].widget.draw(cr, surfaces[1].anchor, { limit: 80, distance: d, flash: false });
             const layer = hud.layers.get('camera_off').ref;
-            assert.deepStrictEqual([layer.x, layer.y, layer.w, layer.h], [120, 325, 51, 53]);
+            assert.deepStrictEqual([layer.x, layer.y, layer.w, layer.h], [122, 327, 51, 53]);
             const run = String(d);
             const width = run.length * 8 + 10 - 2 * (run.split('1').length - 1);
             let x = Math.floor((51 - width) / 2);
@@ -269,7 +269,7 @@ async function run() {
             model.revision++;
             surfaces[1].widget.draw(cr, surfaces[1].anchor, { limit: 80, distance: 1, flash: false });
             assert.strictEqual(sign.x, 120 + x - 1);
-            assert.strictEqual(sign.y, 325);
+            assert.strictEqual(sign.y, 327);
             assert.strictEqual(sign.uploads, uploads);
         }
         for (const y of [-72, -1, 0, 106, 150, 280, 351]) {

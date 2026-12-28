@@ -82,17 +82,24 @@ function confirmedPosition(actual, backup) {
 }
 
 function gearInfo(actual, backup, md, selector, position = confirmedPosition(actual, backup)) {
-    const n = actual && Car.gearOf(actual.statusActualGearDrive);
+    const n = actual ? Car.gearOf(actual.statusActualGearDrive) : undefined;
     const code = md && md[program];
     const stage = md && !invalid(code) ? step(md[logic]) : '';
     if (position === 'P' || position === 'R' || position === 'N') {
-        return { gear: position, mode: position, shift: '', program: '', step: position === 'P' ? stage : '' };
+        return { gear: position, mode: position, shift: '', program: '', step: '' };
     }
     const forward = backup && Car.selectionOf(backup.statusGearSelectionDrive);
-    const number = n === undefined && position === 'D' && forward && forward.stage === 'D' ? forward.gear : n;
-    const gear = position === 'D' && Number.isInteger(number) && number > 0 && number <= 8 ? String(number) : '--';
+    // A VI selection is evidence of a forward gear, not a selector position.
+    // Keep it out of position-dependent controls, previews and shift lights.
+    const primaryNumberOnly = actual && actual.statusActualStageDrive === undefined &&
+        n > 0 && (!backup || (forward && forward.gear === n));
+    const allowNumber = !actual || position === 'D' || primaryNumberOnly;
+    const number = n === undefined && forward ? forward.gear : n;
+    const gear = allowNumber && Number.isInteger(number) &&
+        number > 0 && number <= 8 ? String(number) : '--';
+    const forwardSample = position === 'D' || gear !== '--';
     let drive = '';
-    if (position === 'D') {
+    if (forwardSample) {
         if (code === 'M_MINUS_PROGRAMM') drive = 'M';
         if (code === 'S_MINUS_PROGRAMM') drive = 'S';
         if (code === 'DUNKELSCHALTUNG') drive = 'D';
@@ -104,9 +111,8 @@ function gearInfo(actual, backup, md, selector, position = confirmedPosition(act
         if (selector === 'D') mode = 'Paddle';
         else if (selector !== 'MS') mode = 'Unknown';
     }
-    // A missing display program cannot prove automatic/manual. A known
-    // stage has its own validity and can still be shown in confirmed D.
-    const dl = position === 'D' && (mode !== 'Unknown' || code === undefined) ? stage : '';
+    // Program and DL validity are independent of the PT comparison feed.
+    const dl = forwardSample && (mode !== 'Unknown' || code === undefined) ? stage : '';
     const shift = mode === 'Unknown' ? '' : drive + (mode === 'S' ? '' : dl);
     return { gear, mode, shift, program: drive, step: dl };
 }

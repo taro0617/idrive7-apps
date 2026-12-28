@@ -164,11 +164,11 @@ function background(ctx) {
         if (listener) listener(current);
     }
 
-    // Delay only the HUD letter. Repeated frames for the same position
-    // must not postpone its deadline. No vehicle reads in this callback.
+    // A single deadline gates both custom letters. Other signals, including
+    // the program and DL, never wait for or extend this transition.
     let pendingLetter = null, letterTimer = null;
-    function stableLetter(next) {
-        const letter = /^[PRN]$/.test(next) ? next : null;
+    function settleLetter(position) {
+        const letter = /^[PRN]$/.test(position) ? position : null;
         if (pendingLetter !== letter) {
             clearTimeout(letterTimer);
             letterTimer = null;
@@ -176,17 +176,17 @@ function background(ctx) {
             if (letter) {
                 letterTimer = setTimeout(() => {
                     letterTimer = null;
-                    if (liveSession() && !starting && enabled('hud') && enabled('hudGearEnabled')) {
-                        hud.setFrame(hudLight(), letter);
-                    }
-                }, 200);
+                    if (liveSession() && !starting && pendingLetter === letter) cluster();
+                }, 500);
             }
         }
-        return letterTimer ? null : next;
+        return !!letterTimer;
     }
 
     function cluster() {
         const view = snapshot(model, state);
+        const showLetters = detail() || (enabled('hud') && enabled('hudGearEnabled'));
+        view.letterPending = settleLetter(showLetters && liveSession() && !starting ? view.position : null);
         if (panel.view && panel.view.guidance !== view.guidance) {
             init('MAP guidance=' + view.guidance + ' VI=' + (view.position || '?') +
                 ' gear=' + view.gear + ' program=' + view.mode + ' DL=' + (view.step || '-') +
@@ -218,8 +218,7 @@ function background(ctx) {
             if (view.position === 'P' && calibrating) mark = letterPreview ? 'P' : '3';
             else mark = hudIndicator(view, settings);
         }
-        if (calibrating && (benchSample || view.position === 'P')) stableLetter(null);
-        else mark = stableLetter(mark);
+        if (view.letterPending && !(calibrating && benchSample) && mark === view.position) mark = null;
         hud.setFrame(hudLight(), mark);
         if (nativeSignals && on && !state && (detail() || enabled('clusterIcon'))) panel.prepare();
         if (!checkVisible) return;
@@ -231,11 +230,10 @@ function background(ctx) {
             cameras.live && cameras.live.distance].map((v) => v == null ? '--' : Math.round(v)).join(' / ')]);
         rows.push(['Guidance / BMW', view.guidance + '   ' + (view.native === undefined ? '?' : String(view.native))]);
         rows.push(['Gear   /   Program + DL', view.gear + '   /   ' + (view.shift || '--')]);
-        rows.push(['VI position / actual / selection', (view.position || '--') + ' / ' +
-            [0, 1].map((i) => {
-                const f = model.VI.fields[i];
-                return f.live && f.sample ? raw(i ? f.sample.statusGearSelectionDrive : f.sample.statusActualStageDrive) : '--';
-            }).join(' / ')]);
+        const actual = model.VI.fields[0], backup = model.VI.fields[1];
+        const vi = (f, key) => f.live && f.sample ? raw(f.sample[key]) : 'No sample';
+        rows.push(['VI stage / gear / selection', [vi(actual, 'statusActualStageDrive'),
+            vi(actual, 'statusActualGearDrive'), vi(backup, 'statusGearSelectionDrive')].join(' / ')]);
         rows.push(['Lever gate / display', (view.selector === undefined ? 'No field' : view.selector || '?') + ' / ' +
             (view.mode === 'Paddle' ? 'Paddle' : view.mode)]);
         rows.push([view.engineLabel + ' / STEERING / SUSPENSION',
@@ -245,7 +243,7 @@ function background(ctx) {
             const status = svc.fields.map((r) => r.status + ' / ' + (r.sync || '-')).join('    ');
             rows.push([def.id + '    ' + svc.availability, status]);
         });
-        model.cluster = { mode: view.mode, rows };
+        model.cluster = { mode: view.mode, position: view.position, rows };
     }
 
     function fes(payload, issue) {
@@ -424,7 +422,7 @@ function background(ctx) {
     }
 
     function stop() {
-        stableLetter(null);
+        settleLetter(null);
         if (stopped) return;
         stopped = true;
         clearTests();

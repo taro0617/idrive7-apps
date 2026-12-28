@@ -160,7 +160,7 @@ async function test() {
     await settle();
     assert.deepStrictEqual(frames, ['hud']);
     assert.strictEqual(hud.layers.get(1).x, 187);
-    assert.strictEqual(hud.layers.get(1).h, 4);
+    assert.strictEqual(hud.layers.get(1).h, 5);
     map.hello();
     assert.strictEqual(count('map'), 6);
     const off = Array.from(map.layers.values()).find((l) => l.iw === 84 && l.ih === 72);
@@ -187,7 +187,7 @@ async function test() {
     console.log('PASS socket and target recovery from cache, no duplicate reads or frames');
 
     hu.settings.set('clusterDetail', true);
-    await delay(70);
+    await delay(540);
     const vi = only('VI'), md = only('MD');
     assert.deepStrictEqual(vi.reads, []);
     assert.deepStrictEqual(md.reads, ['controlDisplayMSystems']);
@@ -206,7 +206,7 @@ async function test() {
     hu.settings.set('hudDriveLogicPreview', false);
     hu.settings.set('hudGearEnabled', true);
     hu.settings.set('hudDriveLogicEnabled', true);
-    await delay(220);
+    await delay(520);
     const letter = overlay(98)[0];
     assert(letter && !overlay(34).length);
     assert.deepStrictEqual([letter.x, letter.y], [238, 274]);
@@ -218,8 +218,12 @@ async function test() {
     for (const pos of ['R', 'N', 'P']) {
         vi.handlers.statusGearboxDrive({ statusActualStageDrive: pos });
         assert.strictEqual(overlay(98).length, 0);
-        assert(has(98, 78), 'MAP letter is immediate');
-        await delay(215);
+        assert(!has(98, 78), 'MAP and HUD letters share the hold');
+        await delay(320);
+        assert(!has(98, 78) && !overlay(98).length);
+        vi.handlers.statusGearboxDrive({ statusActualStageDrive: pos });
+        await delay(220);
+        assert(has(98, 78), 'repeat must not extend the hold');
         const letters = overlay(98);
         assert.strictEqual(letters.length, 1);
         assert.deepStrictEqual([letters[0].x, letters[0].y], [letter.x, letter.y]);
@@ -273,6 +277,14 @@ async function test() {
     // previously blanked both outputs until a second selector movement.
     const primary = vi.handlers.statusGearboxDrive;
     const selection = vi.handlers.DataPowerTrain2;
+    md.handlers.dataDisplayGearbox({ [program]: 'DUNKELSCHALTUNG', [logic]: '_1' });
+    assert(!overlay(34).length && !has(98, 78), 'MD alone cannot prove a forward gear');
+    selection({ statusGearSelectionDrive: '_3' });
+    assert(has(48, 21) && overlay(34).length === 3 && has(98, 78), 'selection + MD without PT restores D + DL');
+    vi.available(false);
+    assert(!has(48, 21) && !overlay(34).length);
+    vi.available(true);
+    await delay(40);
     selection({ statusGearSelectionDrive: 'P' });
     primary({ statusActualStageDrive: 'D', statusActualGearDrive: 'G3' });
     md.handlers.dataDisplayGearbox({ [program]: 'DUNKELSCHALTUNG', [logic]: '_2' });
@@ -299,28 +311,40 @@ async function test() {
     selection({ statusGearSelectionDrive: 'P' });
     await delay(150);
     assert(!overlay(98).length, 'no late N after N -> P');
-    await delay(80);
+    assert(!has(98, 78));
+    await delay(380);
     assert.strictEqual(overlay(98).length, 1);
+    assert(has(98, 78));
     primary({ statusActualStageDrive: 'D', statusActualGearDrive: 'G3' });
     assert(!overlay(98).length && overlay(34).length, 'D clears P immediately');
     selection({ statusGearSelectionDrive: '_3' });
-    console.log('PASS VI/MD events, stale secondary P, fresh conflict, D-N-P debounce, navigation restore');
+    primary({ statusActualStageDrive: 'N' });
+    selection({ statusGearSelectionDrive: 'N' });
+    await delay(100);
+    primary({ statusActualStageDrive: 'D', statusActualGearDrive: 'G3' });
+    selection({ statusGearSelectionDrive: '_3' });
+    assert(has(98, 78) && has(48, 21) && !overlay(98).length && overlay(34).length);
+    await delay(430);
+    assert(has(98, 78) && !overlay(98).length && overlay(34).length, 'cancel transient N');
+    assert.deepStrictEqual([vi.count, md.count], bound);
+    console.log('PASS VI/MD without PT, secondary-only forward gear, stale P, conflict, D-N-P, D-N-D, navigation restore');
     fes.handlers[field](mode(1));
     const stableMode = count('hud');
     for (const code of [1, 2, 3, 7, 8, 9, 18, 15, 23, 16, 1]) {
         fes.handlers[field](mode(code));
-        assert.strictEqual(overlay(36).length, 1, 'HUD mode ' + code);
+        assert.strictEqual(overlay(40).length, 1, 'HUD mode ' + code);
         assert.strictEqual(overlay(34).length, 3);
     }
     // Plus, Individual, Eco, PHEV Sport, PHEV Plus, Individual, Sport.
     assert.strictEqual(count('hud') - stableMode, 7);
     for (const code of [4, 5, 6, 19]) {
         fes.handlers[field](mode(code));
-        assert.strictEqual(overlay(36).length, 0);
+        assert.strictEqual(overlay(40).length, 1);
         assert.strictEqual(overlay(34).length, 3);
     }
+    assert.strictEqual(count('hud') - stableMode, 8, 'one upload across COMFORT variants');
     fes.handlers[field](mode({ name: 'SPORT_DYNAMIC' }));
-    assert.strictEqual(overlay(36).length, 1);
+    assert.strictEqual(overlay(40).length, 1);
     console.log('PASS rapid FES switch, all ECO, COMFORT, SPORT variants with live DL');
     const beforeReplay = count('hud');
     hud.emit('target', 'hud', 'unavailable');
@@ -551,6 +575,8 @@ async function test() {
     replaced({ statusActualStageDrive: 'P' });
     assert.strictEqual(frames.length, total);
     silent.handlers[key]({ statusActualStageDrive: 'R' });
+    assert.strictEqual(frames.length, total);
+    await delay(530);
     assert(frames.length > total);
     console.log('PASS bounded silent notifier recovery, old token discarded, no synthetic position');
     assert.deepStrictEqual([hu.settings.get('cluster'), hu.settings.get('hud'), hu.settings.get('hudX')], [true, true, 67]);
@@ -569,7 +595,7 @@ async function test() {
     const output = carHud[0];
     if (!output.ready) output.hello();
     const hasHudImage = (w) => Array.from(output.layers.values()).some((v) => v.visible !== false && v.iw === w);
-    await delay(215);
+    await delay(520);
     assert(hasHudImage(98), 'HUD-only R without FES colour or shift light');
     hu.settings.set('hudDriveLogicEnabled', true);
     await delay(50);
@@ -587,7 +613,7 @@ async function test() {
     assert(hasHudImage(34));
     positionOnly.handlers.statusGearboxDrive({ statusActualStageDrive: 'N' });
     assert(!hasHudImage(98));
-    await delay(215);
+    await delay(520);
     assert(!hu.settings.get('hudDriveLogicPreview') && hasHudImage(98) && !hasHudImage(34));
     for (const flag of ['hudGearPreview', 'hudDriveLogicPreview']) {
         hu.settings.set(flag, true);

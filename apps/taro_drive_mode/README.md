@@ -4,7 +4,7 @@
 
 | MAIN 체크박스 | 출력 |
 |---|---|
-| HUD 드라이브 모드 | ECO, SPORT, SPORT PLUS, SPORT INDIVIDUAL 전용 PNG. COMFORT는 숨김 |
+| HUD 드라이브 모드 | COMFORT(흰색 사선), ECO, SPORT, SPORT PLUS, SPORT INDIVIDUAL 전용 PNG |
 | 계기판 드라이브 모드 | MAP 아이콘 또는 상세 위젯 |
 
 Runtime이 체크박스 두 개를 저장한다. 앱을 다시 시작하면 설정만 복구하고 새 FES 입력을 기다린다. CID의 Back/Home은 설정을 바꾸지 않는다. MainApp의 자동 시작과 백그라운드 실행이 허용되어야 화면을 닫은 상태에서도 동작한다. 앱 종료 및 Stop all은 두 표시를 정리한다. 렌더러는 별도 서비스이며 이 앱은 설치·재시작·차량 제어를 수행하지 않는다.
@@ -22,7 +22,7 @@ HUD BENCH(./hud_run.sh)는 Gear Position 미선택 또는 D에서도 Preview를 
 
 두 Preview는 차량에서 P가 확인됐을 때 해당 Enable과 별개로 작동한다. 서로 전환하면 앞의 견본은 꺼진다. P 이탈, 위치 유효성 상실, 재시작, 절전 시 해제한다. 실제 P/R/N에서는 일반 DL 단계를 지운다. D/S/수동에서는 전진 단수와 프로그램 문자를 그리지 않는다. 차량의 순정 기어 레이어는 계속 차량이 관리한다.
 
-X/Y는 각각 기준점에서 ±120px의 정수 보정값이다. 음수는 왼쪽·위쪽이며 0은 원래 위치다. MGU 목록과 BENCH에서 변경하면 즉시 적용되며 저장된다. HUD Settings의 기본값 복원은 HUD 전체에 적용된다. 기어 X/Y 기본값은 -115/+25, Drive Logic은 -120/0이다. HUD 문자만 동일한 P/R/N이 200ms 지속된 뒤 표시하며 D·미확인·해제 시 즉시 숨긴다. MAP은 지연하지 않는다. 저장값은 업그레이드할 때 유지한다.
+X/Y는 각각 기준점에서 ±120px의 정수 보정값이다. 음수는 왼쪽·위쪽이며 0은 원래 위치다. MGU 목록과 BENCH에서 변경하면 즉시 적용되며 저장된다. HUD Settings의 기본값 복원은 HUD 전체에 적용된다. 기어 X/Y 기본값은 -115/+25, Drive Logic은 -120/0이다. HUD와 MAP은 P/R/N이 500ms 지속된 뒤 문자를 표시하고 전진·미확인·해제 시 즉시 숨긴다. 저장값은 업그레이드할 때 유지한다.
 
 | 대상 | 가시창 기준 중심 | 800×480 기준 중심 | 레이어 |
 |---|---|---|---|
@@ -40,7 +40,7 @@ HUD와 MAP은 같은 [VI/MD 스냅샷](vehicle.js), [P/R/N 타일 및 단계 밝
 - 출력할 계기판 또는 HUD의 메인 스위치를 켠 뒤 각 Settings → Speed Camera에서 해당 화면을 활성화한다. 초기값은 둘 다 OFF다. MAP은 600m 이내에서 제한속도 +4km/h부터 정상(흰색)과 경고(빨간색)를 500ms 간격으로 전환한다. HUD는 51×53 원본 크기로 1~600m에서 표시하고 +4km/h부터 500ms마다 기본/경고 색상을 교대한다. 5~160km/h의 5단위 셀만 사용한다.
 - Cluster Settings → Speed Camera → MAP Scale (%)의 기본값 100은 전체 표지와 거리, 아이콘, 진행 바를 300×62 원본 좌표에 1:1로 합성한다. 이전에 저장한 배율은 이 항목에서 100으로 맞춘다.
 - HUD의 제한속도는 (4,5)에 42×42 원본 셀을 배치한다. 거리와 m은 1px 간격으로 묶고 X=floor((51−전체 폭)/2)로 중앙 정렬한다. 거리 숫자 Y=40, m Y=43으로 하단을 Y=50에 맞춘다.
-- MAP X/Y에서 0은 Shift Light를 따른다. HUD Settings → Speed Camera에서 X(왼쪽 끝, -119~504)와 Y(중심)를 저장한다. X 1은 가시창의 첫 픽셀이며 1칸은 1px이다. X 0은 왼쪽 1px, X -1은 왼쪽 2px다. 기본 X 1, Y 251은 전체 타깃의 좌상단 (120,325)에 해당한다. 구버전의 오른쪽 끝 X 57 이상은 56을 빼면 같은 위치다. Y -72~351은 480px 전체 타깃에서 53px 레이어가 잘리지 않는 범위다. BENCH 가시창 안에 완전히 들어오는 Y는 26~253이다. 왼쪽에서 Y 109 이상은 순정 속도 영역과 겹칠 수 있어 정차 상태에서 Force Preview로 확인한다. MAP은 오른쪽 기준으로 기본 100%에서 300×62 전체를 배치하며 좌표·숫자 보정과 미리보기를 유지한다. BENCH의 MAP X/Y는 현재 표시 좌표에서 방향키로 1px씩 조정하며, 0을 입력하면 Shift Light 위치를 다시 따른다. MAP Force Preview에서 Preview Distance (m)를 0~600으로 지정한다. 0m는 최대 길이, 600m는 최소 길이다. BENCH에서는 숫자를 입력하고 Enter로 적용한다. MAP Scale은 50~150%이며 레이어 크기로 조정한다. MAP 기본 X는 695, Distance Y는 -1, m 보정은 Y +3, 간격 4px이다. 기존 MAP 높이 설정은 보존만 한다. HUD는 assets/speedlimit/hud의 PNG 또는 WebP 및 JSON cell을 빌드 시 패킹한다. 기본/경고 53px 레이어를 캐시하고 점멸 시 가시성만 바꾼다.
+- MAP X/Y에서 0은 Shift Light를 따른다. HUD Settings → Speed Camera에서 X(왼쪽 끝, -119~504)와 Y(중심)를 저장한다. X 1은 가시창의 첫 픽셀이며 1칸은 1px이다. X 0은 왼쪽 1px, X -1은 왼쪽 2px다. 기본 X 3, Y 253은 전체 타깃의 좌상단 (122,327)에 해당한다. 구버전의 오른쪽 끝 X 57 이상은 56을 빼면 같은 위치다. Y -72~351은 480px 전체 타깃에서 53px 레이어가 잘리지 않는 범위다. BENCH 가시창 안에 완전히 들어오는 Y는 26~253이다. 왼쪽에서 Y 109 이상은 순정 속도 영역과 겹칠 수 있어 정차 상태에서 Force Preview로 확인한다. MAP은 오른쪽 X 690 기준으로 기본 100%에서 300×62 전체를 배치하며 좌표·숫자 보정과 미리보기를 유지한다. BENCH의 MAP X/Y는 현재 표시 좌표에서 방향키로 1px씩 조정하며, 0을 입력하면 Shift Light 위치를 다시 따른다. MAP Force Preview에서 Preview Distance (m)를 0~600으로 지정한다. 0m는 최대 길이, 600m는 최소 길이다. BENCH에서는 숫자를 입력하고 Enter로 적용한다. MAP Scale은 50~150%이며 레이어 크기로 조정한다. MAP 기본 X는 695, Distance Y는 -1, m 보정은 Y +3, 간격 4px이다. 기존 MAP 높이 설정은 보존만 한다. HUD는 assets/speedlimit/hud의 PNG 또는 WebP 및 JSON cell을 빌드 시 패킹한다. 기본/경고 53px 레이어를 캐시하고 점멸 시 가시성만 바꾼다.
 - MAP [렌더러](map_camera.js)는 assets/cluster/speed_limit의 12개 원본을 [빌드](../../kit/tools/pack_gear.py) 시 RGBA8로 패킹한다. sample.png는 빌드 대상에서 제외한다. 1234567890 순서의 제한속도 148×22, 거리 100×17 시트를 각각 통째로 보존한다. 기본 배치는 배경 좌상단에서 바 (57,13), 아이콘 (70,21), 거리 (106,25), m (140,27), 제한속도 중심 (31,31)이다. 거리 600/450/300/150/0m의 너비는 119/149/179/209/239px다. 0m 명시 수신 시에만 마지막 단계를 표시하며 종료·만료 시 감춘다.
 - 렌더러에 각 색상별로 바, 전경, 표지 숫자 레이어를 한 번씩 등록한다. 거리 갱신은 바 끝과 숫자 영역만 전송한다. 점멸은 가시성만 변경한다. 1:1 출력 기준이며 런타임에 비트맵 크기를 바꾸거나 폰트를 사용하지 않는다.
 - Force Preview는 해당 화면의 보정용 예시(80, 600m)다. 예시 표시를 끄면 수신된 데이터로 복귀한다. 시동 시 예시는 복구하지 않는다. MAP은 Speed Camera를 우선하며 HUD에서는 Shift Light와 카메라가 독립적으로 동작한다.
@@ -112,7 +112,7 @@ OPEN과 OEM은 BENCH 모의 상태로 확인한다. 아이콘을 숨기는 기�
 
 저장 설정을 먼저 읽고 켜진 출력만 연결한다. Redline의 차량 종료 구간 처리와 Kit의 전원 감시를 사용한다. 절전과 차량 종료 시 출력과 세션 값을 비우고 복귀하면 다시 구독한다. 렌더러만 재연결되면 현재 세션에서 수신한 유효값을 재사용한다. [DriveInit]의 ready, first=getter 또는 first=notification, first frame queued로 두 경로의 순서를 구분한다. 전송 기록만으로 실제 화면 표시를 확정할 수 없다.
 
-기어 위치는 VehicleInformation의 명시적인 statusActualStageDrive를 사용한다. 보조 statusGearSelectionDrive의 단독 P/R/N만 대체할 수 있다. NP, 전진 단수만 있는 경우, 위치 충돌, 주 신호 무효 시 위치 문자를 숨긴다. [명시적 D와 전진 단수를 함께 수신한 경우](DETAIL.md)는 먼저 도착한 보조 위치만 배제한다. 단수, DL, 변속 프로그램, RPM, 직전 시동 값으로 위치를 만들지 않는다. CHECK의 VI 원문을 함께 확인한다.
+기어 위치는 VehicleInformation의 명시적인 statusActualStageDrive를 사용한다. 보조 statusGearSelectionDrive의 P/R/N은 위치를 제공한다. 위치 필드가 생략된 경우 실단수, 주 표본 미수신 시 보조 전진 1~8단을 MD 표시 프로그램과 함께 사용해 단수·프로그램·DL을 복원한다. 기어 레버 위치는 별도로 관리한다. CHECK의 VI stage / gear / selection과 MD 원문을 함께 확인한다. [표시 조건](DETAIL.md)
 
 ## Gear Program
 
@@ -129,7 +129,7 @@ MAP BENCH에서 Vehicle signals → Manual → Gear Position D → Gear Program�
 - P/R/N과 D의 위치, 자동 단수 슬롯, 수동 숫자와 DL 및 구분선은 [gear.js](gear.js)에 고정한다.
 - 일반은 하단 바 아래 13px를 배치 기준으로 쓴다. 기존 대비 -4px를 한 번만 적용한다. 중심 X427/544/667, 아이콘과 문구는 원본 PNG 폭·높이 100%, Icon to Text 기본 16px다.
 - 경로 안내 중에는 엔진 아이콘 62×57과 가로 문구 6종을 원본 100%로 표시한다. 아이콘의 가시 오른쪽 끝에서 문구와 블록을 정렬하며, 블록 86×8 및 겹침 5px를 유지한다. Compact Text X/Y는 +2/-4다. 일반용 배율과 위치를 더하지 않는다.
-- HUD 기준점 (62,200)에서 이미지 좌상단은 (182,296)이며 크기는 36×4px이다.
+- HUD 기준점 (62,200)에서 이미지 좌상단은 (182,295)이며 크기는 40×5px이다.
 
 [기어 배치](gear.js)는 자동 1~8단 공용 슬롯과 D의 기준점을 사용한다. 수동 숫자는 D를 대신하며 DL은 같은 자리에 남는다. [리소스와 신호](GEAR.md)를 참고한다.
 
@@ -164,9 +164,9 @@ Drive Mode Position에서는 축소 모드의 Compact Mode X/Y만 1px 단위 ±5
 
 ## 모드별 HUD
 
-[hud.js](hud.js)는 [panel.js](panel.js)의 분류를 공유한다. assets/hud/drive_mode/drive_mode_<mode>_hud.png의 eco, sport, sport_plus, sport_individual 네 장을 로컬 빌드에서 gear.pack에 담는다. 일반 SPORT는 sport를 쓴다. COMFORT, 미확인, 신호 무효 시 모드 이미지를 숨긴다.
+[hud.js](hud.js)는 [panel.js](panel.js)의 분류를 공유한다. assets/hud/drive_mode/drive_mode_<mode>_hud.png의 comfort, eco, sport, sport_plus, sport_individual 다섯 장을 로컬 빌드에서 gear.pack에 담는다. 일반 SPORT는 sport를 쓴다. COMFORT는 흰색 사선을 쓴다. 미확인 또는 신호 무효 시 모드 이미지를 숨긴다.
 
-최초 표시 때 RGBA8 네 장을 캐시한다. 각 이미지의 36×4px 크기와 알파를 그대로 유지하고 모드가 달라지면 같은 레이어의 픽셀을 교체한다. HUD Settings → HUD Drive Mode Preview에서 모드를 선택하고 OFF로 돌리면 최신 FES 상태가 적용된다. 시작 및 절전 복귀 시 Preview는 OFF다.
+최초 표시 때 RGBA8 다섯 장을 캐시한다. 각 이미지의 40×5px 크기와 알파를 그대로 유지하고 모드가 달라지면 같은 레이어의 픽셀을 교체한다. HUD Settings → HUD Drive Mode Preview에서 모드를 선택하고 OFF로 돌리면 최신 FES 상태가 적용된다. 시작 및 절전 복귀 시 Preview는 OFF다.
 
 ## MGU 미세 조정
 
@@ -185,7 +185,7 @@ MAIN의 왼쪽은 각 표시의 독립 토글, 오른쪽은 대상별 설정이�
 
 - 이전 clusterMap과 panel 좌표는 저장 호환용 숨김 설정이다. Reset은 표시 중인 설정만 복구한다.
 - HUD 가시 창의 왼쪽 위를 원점으로 흰 선 왼쪽 끝을 지정한다. 음수는 가시 창 바깥을 향하므로 실차에서 잘릴 수 있다.
-- [Hud.x/y](hud.js)에서 (120+X, 100+Y−4)으로 변환해 기준선 바로 위에 배치한다. 1px 단위로 조정한다.
+- [Hud.x/y](hud.js)에서 (120+X, 100+Y−5)으로 변환해 기준선 바로 위에 배치한다. 1px 단위로 조정한다.
 - [layout.js](layout.js)는 0.1.3 절대 X 150–200, Y 300–350을 축별 상대 좌표로 이관한다.
 - HUD 조정 범위는 속도·Sport RPM 예약 구역과 겹친다. 순정선과 실제 겹치는지, 속도·경고를 가리지 않는지는 차종과 표시 레이어 순서에 따라 달라진다. 경고 우선권을 해제하지 않는다. 승인된 정차 확인 전에는 HUD를 OFF로 유지한다.
 

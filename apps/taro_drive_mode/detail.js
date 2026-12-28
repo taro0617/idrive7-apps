@@ -278,7 +278,7 @@ class Detail extends ImageLayers {
 
     changed(view, engine, compact) {
         const old = this.previous;
-        if (old && this.compact === compact && this.engine === engine && this.flap === view.flap && old.flapPreview === view.flapPreview && (compact || (old.position === view.position && old.mode === view.mode && old.gear === view.gear && old.step === view.step))) return false;
+        if (old && this.compact === compact && this.engine === engine && this.flap === view.flap && old.flapPreview === view.flapPreview && (compact || (old.letterPending === view.letterPending && old.position === view.position && old.mode === view.mode && old.gear === view.gear && old.step === view.step))) return false;
         this.flap = view.flap;
         this.compact = compact;
         this.previous = view;

@@ -48,7 +48,7 @@ function lines(view, tab, now, sources) {
     if (tab === 0) {
         const picked = sources ? sources.mode : mode(fresh(pt, now) ? power : {}, fresh(md, now) ? drive : {});
         row('Drive Mode  /  FES', view.fes || 'Unknown');
-        row('Gearbox Mode', picked + '     Position ' + raw(power.dummy4) + '     PT ' + raw(power.dummy2) + '     MD ' + raw(drive[program]));
+        row('Gearbox Mode', picked + '    VI ' + (sources && sources.position || '--') + '    PT pos ' + raw(power.dummy4) + '     PT ' + raw(power.dummy2) + '     MD ' + raw(drive[program]));
         row('Drivelogic Raw Value', raw(drive[logic]));
         row('Drivelogic Status', dlStatus(md, now) + '     MD ' + view.MD.availability + ' / ' + md.status);
         row('Last Changed', view.history.length ? '#' + view.count + '   ' + clock(view.history[0].time) + '   ' + view.history[0].source : '-');

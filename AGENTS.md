@@ -301,7 +301,7 @@ CLUSTER는 실제 DKOMBI/HUD 출력에 사용하는 cluster-render 구현과 프
 
 ### 7.2 MAP 상세 위젯 0.1.13
 
-- [입력 계약 및 시험 순서](apps/taro_drive_mode/DETAIL.md)를 읽는다. G02의 MD 변경 알림 _1/_2/_3만 DL 1/2/3이다. 원본 숫자를 순번으로 추정하지 않는다. DUNKELSCHALTUNG은 표시 생략이다. VI 전진 위치와 결합할 때만 D로 표시한다. M_MINUS_PROGRAMM은 M, S_MINUS_PROGRAMM은 S 후보다. P/R/N, 무효 및 미수신 시 단계는 숨긴다. PT의 1.5초 비교 정책을 MD에 적용하지 않는다.
+- [입력 계약 및 시험 순서](apps/taro_drive_mode/DETAIL.md)를 읽는다. G02의 MD 변경 알림 _1/_2/_3만 DL 1/2/3이다. 원본 숫자를 순번으로 추정하지 않는다. DUNKELSCHALTUNG은 표시 생략이다. VI의 명시적 D, 위치 필드 생략 시 실단수 G1~G8 또는 주 표본 미수신 시 보조 전진 1~8단과 결합할 때만 D 프로그램을 표시한다. 보조 단수로 기어봉 위치를 만들지 않는다. M_MINUS_PROGRAMM은 M, S_MINUS_PROGRAMM은 S 후보다. P/R/N, 무효 및 미수신 시 단계는 숨긴다. PT의 1.5초 비교 정책을 MD에 적용하지 않는다.
 - [subscription.js](apps/taro_drive_mode/subscription.js)에서 수신 등록 후 온라인 시 지원 getter를 읽는다. 최초 실패 뒤 최대 2회 재시도한다. 새 이벤트와 세션 변경은 이전 응답·재시도를 폐기한다. 알림 전용 필드는 첫 통지 전 미확인이다. 연결 중 변경형 상태는 나이로 폐기하지 않는다. 무효·서비스 단절·종료 시 현재 표시에 쓰지 않으며 복귀 시 새로 동기화한다. 상시 조회 금지.
 - MAP 1088×480, 중심 (544,240), 주요 콘텐츠 기준 (286,72,504,368). COMPACT는 (309,411)부터 가로형 Engine을 배치한다. 옛 panel 설정은 보존만 한다. BC 보존을 위해 panel 획득·대체 출력 금지. HUD는 독립 처리한다.
 - 상세 설정이 켜지고 순정 INACTIVE와 CarPlay·Android Auto false가 모두 확인되어야 DETAIL이다. 안내 시작·미확인·단절은 상세를 즉시 해제한다. 안내 중 자동 전환 OFF는 상세를 강제하지 않고 계기판 표시를 쉰다. COMPACT에서도 입력을 유지한다.
@@ -343,15 +343,15 @@ CLUSTER는 실제 DKOMBI/HUD 출력에 사용하는 cluster-render 구현과 프
 | DKOMBI map 1088×480 | MAP Icon | (309,411) | 51×49 고정 |
 | HUD 가시 창 560×280 | Drive Mode Position X | 62 | -120–149, 1px |
 | 순정선 왼쪽 끝 기준 | Drive Mode Position Y | 200 | -97–280, 1px |
-| 36×4 RGBA8 | HUD Drive Mode Preview | OFF | ECO, SPORT, SPORT PLUS, SPORT INDIVIDUAL, COMFORT |
+| 40×5 RGBA8 | HUD Drive Mode Preview | OFF | ECO, SPORT, SPORT PLUS, SPORT INDIVIDUAL, COMFORT |
 
 - HUD_WINDOW 원점 (120,100)을 기준으로 상대 좌표를 저장한다. 음수는 창 바깥이므로 가시성을 확인한다.
-- [Hud.x/y](apps/taro_drive_mode/hud.js)는 (120+X,100+Y−4)에 원본 이미지를 표시한다. 순정선은 차량이 그린다.
+- [Hud.x/y](apps/taro_drive_mode/hud.js)는 (120+X,100+Y−5)에 원본 이미지를 표시한다. 순정선은 차량이 그린다.
 - [저장값 이관](apps/taro_drive_mode/layout.js)은 시작 시 0.1.3 절대 좌표인 hudX 150–200에서 120, hudY 300–350에서 100을 빼고 기존 키에 저장한다. 축마다 판정하며 새 범위와 겹치지 않아 재시작해도 중복 차감되지 않는다. 부분 이관·한 축 누락·잘못된 값·다른 설정 보존과 재시작을 시험한다. 새 규격이 과거 범위와 겹치게 되면 별도 데이터 버전을 도입한다.
-- BENCH에서 기본 영역 [182,218)×[296,300)의 RGBA를 원본 PNG와 비교하고 1px 이동과 재접속을 검증한다.
+- BENCH에서 기본 영역 [182,222)×[295,300)의 RGBA를 원본 PNG와 비교하고 1px 이동과 재접속을 검증한다.
 - HUD 가시 창과 속도, RPM, 안내, 경고 영역을 정차 상태에서 확인한다. ambient 비독점 레이어를 유지한다.
 - [mode.js](apps/taro_drive_mode/mode.js)가 FES raw를 해석한다. [panel.js](apps/taro_drive_mode/panel.js)는 확인된 Comfort 전체를 comfort, Eco 전체를 eco로 묶고 Sport, Sport+, Sport Individual을 sport, sport_plus, sport_individual로 구분한다. 확인된 PHEV 세부 모드만 포함한다. 원본 이름과 표시 이름을 보존한다. 확인되지 않은 계열, 무효·미수신에는 타일을 만들지 않는다.
-- [hud.js](apps/taro_drive_mode/hud.js)는 assets/hud/drive_mode의 eco, sport, sport_plus, sport_individual 전용 PNG를 로컬 gear.pack에서 읽는다. COMFORT와 무효 상태는 해당 모드 이미지를 숨긴다.
+- [hud.js](apps/taro_drive_mode/hud.js)는 assets/hud/drive_mode의 comfort, eco, sport, sport_plus, sport_individual 전용 PNG를 로컬 gear.pack에서 읽는다. COMFORT는 흰색 사선을 표시하고 무효 상태에서는 모드 이미지를 숨긴다.
 - 사용자 제공 또는 권리가 확인된 무손실 WebP를 assets/에 보존한다. BASE build.py의 panelIcons 경로로 dwebp, pack_data를 사용한다. 51×49 straight RGBA8, R/G/B/A 순서, 무헤더 .rgba 한 장 9,996바이트다. 크기·색·알파를 유지한다. .packignore로 원본의 중복 배포를 방지한다. 생성 .rgba, panel_icons.pack, 빌드 폴더와 SDK 포함 패키지를 Git에서 제외한다. 원본과 빌드 선언을 관리한다. [리소스 계약](docs/APP_DEVELOPMENT.md#panel-icons)
 - UI에서 기존 Kit 숫자 목록과 Native dropDownMenu를 쓴다. 대상별 Reset to Default는 해당 메뉴의 보이는 항목만 복구한다. 유효했던 설정과 ON/OFF를 유지하고 범위 밖·비정수 저장값은 그 항목의 기본값으로 복구한다. ID7 Native 선택 action.row는 Kit만 처리한다. 현재 화면의 변경은 즉시 반영하며 다른 타깃과 공유 구독을 다시 만들지 않는다.
 - HUD 모드 이미지를 캐시하고 동일 이미지 전송을 생략한다. 설정 좌표는 기존 ref에 반영한다. OFF, 신호 소실, 종료 시 해당 레이어를 정리하고 재연결 시 유효한 상태를 복원한다.

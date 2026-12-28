@@ -29,11 +29,11 @@ class Hud extends Widget {
     }
 
     modeSprite(mode) {
-        if (!mode || mode === 'comfort') return null;
+        if (!mode) return null;
         if (!this.cache.size) {
             try {
                 const read = openPack('gear');
-                for (const key of ['eco', 'sport', 'sport_plus', 'sport_individual']) {
+                for (const key of ['comfort', 'eco', 'sport', 'sport_plus', 'sport_individual']) {
                     const pixels = read('hud_mode_' + key + '.rgba');
                     if (pixels.length !== this.iw * this.ih * 4) throw new Error(key);
                     this.cache.set(key, pixels);
