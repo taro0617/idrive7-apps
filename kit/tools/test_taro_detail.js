@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, '../..');
 const js = path.join(root, 'dist/taro_drive_mode/source/javascript');
 const { Panel } = require(path.join(js, 'panel'));
 const { decode, member } = require(path.join(js, 'mode'));
-const { step, gearInfo, leverGate, confirmedPosition, route, snapshot, setup, sources, definitions } = require(path.join(js, 'vehicle'));
+const { displaySample, step, gearInfo, leverGate, confirmedPosition, route, snapshot, setup, sources, definitions } = require(path.join(js, 'vehicle'));
 const { Detail, blocks } = require(path.join(js, 'detail'));
 const { diagnostics, attach, program, logic, services } = require(path.join(js, 'gearbox'));
 const { layout } = require(path.join(js, 'layout'));
@@ -23,8 +23,19 @@ const vi = (stage, number) => ({ statusActualStageDrive: stage, statusActualGear
 const out = process.env.DRIVE_MODE_FRAMES;
 
 function decoding() {
+    const table = { e: [
+        { t: 'Enum', n: program, e: { [blank]: 0, [manual]: 2 } },
+        { t: 'Enum', n: logic, e: { _2: 2 } },
+    ] };
+    const wire = programState(0, 2);
+    const decoded = displaySample(wire, table);
+    eq(gearInfo(vi('D', 'G4'), null, decoded).shift, 'D2');
+    eq(wire[program], 0);
+    eq(displaySample(wire, null), wire);
     const all = definitions();
-    eq(all.length, 8);
+    eq(all.length, 6);
+    assert(!all.some((s) => s.id === 'CP' || s.id === 'AA'));
+    assert(!JSON.stringify(app.signals).includes('projectedGuidanceActive'));
     for (const svc of all) {
         const binding = app.signals[svc.iface];
         assert(binding, svc.iface);
@@ -105,19 +116,71 @@ function decoding() {
     eq(gearInfo(vi('D', 'G2'), null, programState('S_MINUS_PROGRAMM', '_2')).shift, 'S');
     eq(gearInfo(vi('D', 'G3'), null, null).gear, '3');
     eq(gearInfo(null, null, null).gear, '--');
-    eq(route('INACTIVE', false, false), 'Idle');
-    eq(route('INACTIVE', true, false), 'Active');
-    eq(route('ACTIVE', false, false), 'Active');
-    eq(route(2, false, false), 'Active');
-    eq(route('INACTIVE', false, true), 'Active');
-    eq(route('INACTIVE', undefined, false), 'Unknown');
-    eq(route(undefined, false, false), 'Unknown');
-    eq(route('UNKNOWN', false, false), 'Unknown');
+    eq(route('INACTIVE'), 'Idle');
+    eq(route(0), 'Idle');
+    eq(route('ACTIVE'), 'Active');
+    eq(route(2), 'Active');
+    eq(route('CALCULATING_ROUTE'), 'Unknown');
+    eq(route(undefined), 'Unknown');
+    eq(route('UNKNOWN'), 'Unknown');
     eq(setup({ controlDisplayEngineMode: 3 }).engine, 'SPORT+');
     eq(setup({ controlDisplayEngineMode: invalid }).engine, '--');
     eq(setup({ controlDisplaySteeringMode: 2 }).steering, '--');
     eq(setup({ controlDisplaySuspensionMode: 1 }).suspension, '--');
-    console.log('PASS bindings, actual stages, D1 D2 D3 M3 M2 M1 D, unknown/invalid, sources and active projection');
+    console.log('PASS bindings, actual stages, D1 D2 D3 M3 M2 M1 D, unknown/invalid, native-only guidance');
+}
+
+async function recoveryBudget() {
+    const clock = new Map(), waits = [], samples = [];
+    const real = global.setTimeout, cancel = global.clearTimeout;
+    const flush = () => new Promise((done) => setImmediate(done));
+    let send, reads = 0, close;
+    try {
+        global.setTimeout = (fn, ms) => { clock.set(fn, ms); return fn; };
+        global.clearTimeout = (fn) => clock.delete(fn);
+        const p = {
+            getValue() { reads++; return Promise.reject(new Error('mock unavailable')); },
+            shutdown() {},
+        };
+        const signals = {
+            loadConfig: () => ({fields:{mode:{getter:{id: 1},event:{id:32769}}}}),
+            proxy: async () => p,
+            on: async (proxy, field, fn) => { send = fn; return 42; },
+            onAvailable: async (proxy, fn) => { p.edge = fn; fn(true); },
+        };
+        const meta = { model:{ test:{ fields:[{}] } }, availability() {}, data(id, i, v) { samples.push(v); } };
+        close = attach(signals, meta, { id:'test', iface:'mock', fields:['mode'], validSample: (v) => v === 'ok' });
+        await flush();
+        for (let n = 0; n < 9; n++) {
+            eq(clock.size, 1);
+            const [fn, delay] = clock.entries().next().value;
+            clock.delete(fn);
+            waits.push(delay);
+            await fn();
+            await flush();
+        }
+        eq(reads, 10);
+        eq(clock.size, 0);
+        assert.deepStrictEqual(waits, [3000,3000,3000,180000,3000,3000,180000,3000,3000]);
+        send('ok');
+        send(null);
+        send(null);
+        eq(clock.size, 1);
+        send('ok');
+        eq(clock.size, 0);
+        p.edge(false);
+        p.edge(true);
+        await flush();
+        eq(clock.size, 1);
+        close();
+        eq(clock.size, 0);
+        assert.deepStrictEqual(samples, ['ok', null, null, 'ok']);
+        console.log('PASS bounded 3x3 recovery, invalid burst, immediate cancellation, reconnect and shutdown');
+    } finally {
+        if (close) close();
+        global.setTimeout = real;
+        global.clearTimeout = cancel;
+    }
 }
 
 async function sessions() {
@@ -202,7 +265,7 @@ async function sessions() {
     engine.available(true);
     await wait();
     current(fes)[1].fail(new Error('startup'));
-    await sleep(450);
+    await sleep(3150);
     eq(current(fes).length, 3);
     current(fes)[2].ok({ [member]: 4 });
     await wait();
@@ -211,7 +274,7 @@ async function sessions() {
     engine.available(true);
     await wait();
     current(fes)[3].ok({});
-    await sleep(425);
+    await sleep(3100);
     eq(current(fes).length, 5);
     current(fes)[4].ok({ [member]: 1 });
     await wait();
@@ -228,7 +291,8 @@ function render() {
     const cr = { ready: true, targets: 'map:1088x480', image(m) {
         eq(m.target, 'map');
         assert(!m.exclusive && !m.contend && m.yield && !m.guide_hold);
-        const safe = m.iw === 1088 ? { x: 0, y: 0, width: 1088, height: 480 } : widget.value === 'compact' && ![56, 84].includes(m.iw) ? { x: 258, y: 360, width: 420, height: 120 } : [56, 84].includes(m.iw) && m.y >= 360 ? { x: 286, y: 360, width: 504, height: 120 } : layout.map.safe;
+        const safe = m.iw === 454 && m.ih === 56 ? { x: 0, y: 0, width: 1088, height: 156 } :
+            m.iw === 1088 ? { x: 0, y: 0, width: 1088, height: 480 } : widget.value === 'compact' && ![56, 84].includes(m.iw) ? { x: 258, y: 360, width: 420, height: 120 } : [56, 84].includes(m.iw) && m.y >= 360 ? { x: 286, y: 360, width: 504, height: 120 } : layout.map.safe;
         assert(m.x >= safe.x && m.y >= safe.y && m.x + m.w <= safe.x + safe.width && m.y + m.h <= safe.y + safe.height);
         assert(refs.size < 30);
         refs.set(++seq, m);
@@ -297,8 +361,8 @@ function render() {
     eq(refs.get(widget.detail.layers.get('5').ref).opacity, 1);
     programView('D', '5');
     assert(widget.detail.active.has('D') && widget.detail.active.has('auto5'));
-    prefs.clusterGearNumberX = app.settings.find((s) => s.key === 'clusterGearNumberX').default;
-    prefs.clusterGearNumberY = app.settings.find((s) => s.key === 'clusterGearNumberY').default;
+    delete prefs.clusterGearNumberX;
+    delete prefs.clusterGearNumberY;
     draw({});
     console.log('PASS Auto/Paddle/Manual, warmed paddle-only transitions = 1 opacity edit, 0 uploads');
     const uploads = calls.length;
@@ -339,6 +403,15 @@ function render() {
     cr.image = image;
     draw({});
     eq(refs.size, total);
+    const lost = widget.detail.active.values().next().value;
+    cr.drop(widget.detail.layers.get(lost).ref);
+    widget.detail.layers.delete(lost);
+    const cached = calls.length;
+    draw({});
+    eq(refs.size, total);
+    eq(calls.length, cached + 1);
+    draw({});
+    eq(calls.length, cached + 1);
     widget.drop();
     eq(refs.size, 0);
     widget.draw();
@@ -353,41 +426,25 @@ function render() {
     draw({});
     eq(refs.size, total);
     const { plan } = require(path.join(js, 'gear'));
-    for (const mode of ['D', 'M']) {
-        for (let gear = 1; gear <= 8; gear++) {
-            for (const space of [0, 2, 20]) {
-                const prefs = { clusterGearModeX: 0, clusterGearNumberX: 0, clusterDrivelogicX: 0, driveLogicSegmentGap: space, autoGearDigitGap: 5,
-                    manualDriveLogicGap: 3, autoDriveLogicGap: 7 };
-                const items = plan({ mode, gear: String(gear), step: '2' }, widget.detail.sprites, { get: (k) => prefs[k] });
-                const digit = items.get(mode === 'D' ? 'auto' + gear : String(gear));
-                const main = mode === 'D' ? items.get('D') : digit;
-                eq(digit.opacity, mode === 'D' ? 0.5 : 1);
-                eq(items.has('D'), mode === 'D');
-                if (mode === 'D') eq(main.x - (digit.x + digit.w), 1);
-                const bottom = items.get('dl1');
-                eq(bottom.x - main.x - main.w, mode === 'D' ? 11 : 17);
-                eq(bottom.y + bottom.h - 1, main.y + main.h + (mode === 'D' ? -5 : -3));
-                if (mode === 'D') eq(digit.y + digit.h - 1, main.y + main.h - 5);
-                const anchor = plan({ mode: 'D', gear: '8', step: '1' }, widget.detail.sprites, { get: (k) => prefs[k] }).get('D');
-                assert(Math.abs(main.x + main.w / 2 + (mode === 'M' ? 2 : 0) - anchor.x - anchor.w / 2) <= 0.5);
-                eq(main.y + main.h / 2, anchor.y + anchor.h / 2 + (mode === 'M' ? 4 : 0));
-                const top = items.get('dl3'), mid = items.get('dl2');
-                eq(mid.y - top.y, Math.max(13, 14 + space - 2));
-                eq(bottom.y - mid.y, Math.max(12, 13 + space - 2));
-                eq(top.x, mid.x);
-                eq(mid.x, bottom.x);
-                assert.deepStrictEqual([top.w, top.h, mid.w, mid.h, bottom.w, bottom.h], [48, 21, 48, 16, 48, 9]);
-            }
-        }
+    const fixed = plan({ mode: 'D', gear: '8', step: '2' }, widget.detail.sprites);
+    for (const [id, x, y, w, h] of [
+        ['D',509,157,95,76], ['auto8',448,183,50,42], ['dl3',596,189,48,21],
+        ['dl2',596,203,48,16], ['dl1',596,216,48,9], ['bar',309,241,470,9],
+    ]) {
+        const layer = fixed.get(id);
+        assert.deepStrictEqual([layer.x, layer.y, layer.w, layer.h], [x, y, w, h]);
     }
     // Measure the complete number quad, including its transparent padding.
     // The only permitted per-gear motion is inside the automatic slot.
-    for (let height = 24; height <= 42; height++) {
-        const tuning = { clusterAutoDigitHeight: height, clusterGearModeX: 0, clusterGearNumberX: 0, clusterDrivelogicX: 0 };
-        const spec = { get: (k) => tuning[k] };
-        const grid = (mode, gear, step) => plan({ mode, gear: String(gear), step: String(step) }, widget.detail.sprites, spec);
+    {
+        const height = 42;
+        const grid = (mode, gear, step) => plan({ mode, gear: String(gear), step: String(step) }, widget.detail.sprites);
         const firstD = grid('D', 8, 1), anchor = firstD.get('D'), bar = firstD.get('bar');
-        const right = anchor.x + 4 - 12;
+        // Use the white D's ink edges, excluding transparent atlas margins.
+        const d = widget.detail.sprites.D;
+        const edge = (x) => anchor.x + Math.round(x * anchor.w / d.iw);
+        const right = edge(d.ink.left) - 12;
+        const centre = (edge(d.ink.left) + edge(d.ink.right)) / 2;
         let widest = 0;
         const reference = {};
         for (const mode of ['D', 'M']) {
@@ -406,9 +463,9 @@ function render() {
                         eq(digit.w, Math.round(height * sprite.iw / sprite.ih));
                         widest = Math.max(widest, digit.w);
                     } else {
-                        assert(Math.abs(digit.x + digit.w / 2 + 2 - anchor.x - anchor.w / 2) <= 0.5);
+                        assert(Math.abs(digit.x + digit.w / 2 + 2 - centre) <= 0.5);
                         eq(digit.y + digit.h / 2, anchor.y + anchor.h / 2 + 4);
-                        eq(group.get('dl1').x - digit.x - digit.w, 16);
+                        eq(group.get('dl1').x - digit.x - digit.w, 4);
                         assert(!group.has('auto' + n));
                     }
                     const refs = ['dl1', 'dl2', 'dl3'].map((key) => {
@@ -422,36 +479,19 @@ function render() {
                 }
             }
         }
-        assert(Math.abs(right - widest + firstD.get('dl1').x + firstD.get('dl1').w - 1 - 1088) <= 1);
-        if (height === 42) eq(widest, 58);
+        eq(widest, 58);
         assert.deepStrictEqual(grid('D', '--', '').get('D'), anchor);
     }
-    console.log('PASS 19 digit heights x D/M 1..8 x DL1..3, unmoving slot and main anchor');
-    // Deliberately different offsets and a legacy saved gap must not
-    // displace the main slot on program changes, even without a digit.
-    const custom = { clusterGearModeY: 11, clusterGearModeX: -8, clusterGearNumberX: 17,
-        clusterGearNumberY: -13, clusterDrivelogicX: 18, clusterDrivelogicY: 7,
-        clusterGearGroupX: 3, clusterGearGroupY: 4, manualDriveLogicGap: 20 };
-    const shifted = (mode, gear) => plan({ mode, gear, step: '2' }, widget.detail.sprites, { get: (k) => custom[k] });
+    console.log('PASS fixed automatic slot, D/M 1..8 x DL1..3');
+    const shifted = (mode, gear) => plan({ mode, gear, step: '2' }, widget.detail.sprites);
     const origin = shifted('D', '1');
-    for (const mode of ['D', 'M', 'P']) {
-        const initial = shifted(mode, '1');
-        custom.clusterGearModeY++;
-        const moved = shifted(mode, '1');
-        custom.clusterGearModeY--;
-        const mainKey = mode === 'M' ? '1' : mode;
-        initial.forEach((layer, key) => {
-            const dy = key === mainKey ? 1 : 0;
-            assert.deepStrictEqual(moved.get(key), Object.assign({}, layer, { y: layer.y + dy }));
-        });
-    }
     for (const name of ['D', 'M']) {
         for (const number of ['1', '4', '8', '--']) {
             const set = shifted(name, number);
             for (const id of ['dl1', 'dl2', 'dl3', 'bar']) assert.deepStrictEqual(set.get(id), origin.get(id));
             if (name === 'M' && number !== '--') {
                 const d = origin.get('D'), m = set.get(number);
-                eq(Math.round(d.x + d.w / 2) - 2, m.x + m.w / 2);
+                eq(m.x + m.w / 2, 549);
                 eq(d.y + d.h / 2 + 4, m.y + m.h / 2);
             }
         }
@@ -465,7 +505,7 @@ function render() {
     for (const mode of ['P', 'N', 'R']) {
         for (const step of ['', '1', '2', '3']) {
             const items = shifted(mode, '4');
-            const layers = plan({ mode, gear: '4', step }, widget.detail.sprites, { get: (k) => custom[k] });
+            const layers = plan({ mode, gear: '4', step }, widget.detail.sprites);
             assert.deepStrictEqual(Array.from(layers.keys()), [mode, 'bar']);
             assert.deepStrictEqual(layers.get(mode), items.get(mode));
         }
@@ -487,46 +527,23 @@ function render() {
     const originalSteps = stack().map((l) => l.y);
     eq(originalSteps[1] - originalSteps[0], 14);
     eq(originalSteps[2] - originalSteps[0], 27);
-    for (const [key, value, reset] of [
-        ['driveLogicSegmentGap', 6, 2], ['clusterLogicWidth', 42, 48],
-        ['clusterLogic3Y', -1, 0], ['clusterLogic2Y', 1, 0], ['clusterLogic1Y', 2, 0],
-        ['clusterAutoDigitHeight', 37, 42], ['clusterAutoDigitX', 4, 0], ['clusterAutoDigitY', -1, 0],
-    ]) {
-        const beforeEdit = edits.length;
-        prefs[key] = value;
-        widget.reposition();
-        assert(edits.length > beforeEdit, key);
-        if (key === 'clusterLogicWidth') {
-            assert.deepStrictEqual(stack().map((l) => l.w), [42, 42, 42]);
-            eq(stack()[1].y - stack()[0].y, 12);
-            eq(stack()[2].y - stack()[0].y, 24);
-        }
-        prefs[key] = reset;
-        widget.reposition();
-        eq(calls.length, afterCycle);
-        assert.deepStrictEqual(stack().map((l) => l.y), originalSteps);
-    }
+    // Obsolete saved values must not move fixed artwork or trigger an upload.
+    const beforeFixed = edits.length;
+    Object.assign(prefs, { clusterLogicWidth: 42, clusterLogic1Y: -4, clusterAutoDigitHeight: 35 });
+    widget.reposition();
+    assert.deepStrictEqual(stack().map((l) => l.y), originalSteps);
+    eq(edits.length, beforeFixed);
     const bar = Array.from(refs.values()).find((l) => l.iw === 510);
     const stage = Array.from(refs.values()).find((l) => l.visible !== false && l.iw === 98);
     const x = stage.x, y = stage.y, bx = bar.x, by = bar.y;
     prefs.clusterGearGroupX = 50;
     prefs.clusterGearGroupY = -50;
     widget.reposition();
-    assert.deepStrictEqual([stage.x, stage.y, bar.x, bar.y], [x + 50, y - 50, bx + 50, by - 50]);
-    prefs.clusterGearModeY = 50;
-    prefs.clusterBottomBarX = -50;
-    widget.reposition();
-    assert.deepStrictEqual([stage.x, stage.y, bar.x, bar.y], [x + 50, y - 5, bx, by - 50]);
+    assert.deepStrictEqual([stage.x, stage.y, bar.x, bar.y], [x, y, bx, by]);
     eq(calls.length, afterCycle);
-    console.log('PASS bounded PRN cache, warmed D1..8/M1..8; offset-only=0 pixels');
-    // Exercise all 6 label cells and verify that no signal from MDrive
-    // can override the two fixed preview columns.
+    console.log('PASS legacy gear settings ignored, warmed D1..8/M1..8');
     prefs.clusterAuto = true;
     prefs.clusterIcon = true;
-    prefs.clusterGearGroupX = prefs.clusterGearGroupY = 0;
-    prefs.clusterBottomBarX = 0;
-    prefs.clusterGearModeY = 5;
-    widget.reposition();
     const drawMode = (n, guidance) => widget.render(true, decode(n), Object.assign({}, view, { guidance }));
     const active = () => Array.from(widget.detail.active).filter((id) => id.includes(':mode_'));
     const rect = (key) => refs.get(widget.detail.layers.get(key).ref);
@@ -593,7 +610,7 @@ function render() {
                 const begin = edits.length;
                 prefs[key] = -1;
                 widget.reposition();
-                eq(edits.length - begin, compact ? 5 : part === 'ModeGroup' ? 6 : 2);
+                eq(edits.length - begin, compact ? 5 : 0);
                 prefs[key] = 0;
                 widget.reposition();
                 eq(calls.length, start);
@@ -699,6 +716,10 @@ function render() {
     };
     const uploaded = calls.length;
     checkLight(2499, null);
+    const mapAxis = (axis) => app.settings.find((s) => s.key === 'clusterShift' + axis);
+    eq(mapAxis('Scale').default, 100);
+    eq(mapAxis('Scale').steps.slice(-1)[0], 200);
+    assert.deepStrictEqual(mapAxis('Y').stepRange, [0, 156]);
     for (let i = 0; i < 9; i++) {
         const first = 2500 + Math.ceil(i * 2500 / 9);
         checkLight(first, i);
@@ -706,9 +727,35 @@ function render() {
         checkLight(2500 + Math.ceil((i + 1) * 2500 / 9) - 1, i);
         eq(edits.length, count);
     }
+    const defaults = rect(light.light);
+    assert.deepStrictEqual([defaults.x, defaults.y, defaults.w, defaults.h], [317, 52, 454, 56]);
+    for (const backend of ['bench', 'id7', 'id8', '']) {
+        cr.backend = backend;
+        for (const factor of mapAxis('Scale').steps) {
+            prefs.clusterShiftScale = factor;
+            const actual = backend === 'id7' || backend === 'id8';
+            const scale = Math.min(factor / (actual ? 65 : 100), 1088 / 454);
+            for (const x of mapAxis('X').steps) {
+                prefs.clusterShiftX = x;
+                for (let cy = 0; cy <= 156; cy++) {
+                    prefs.clusterShiftY = cy;
+                    widget.adjustLight();
+                    const box = rect(light.light);
+                    eq(box.w, Math.round(454 * scale));
+                    eq(box.h, Math.round(56 * scale));
+                    assert(box.x >= 0 && box.x + box.w <= 1088);
+                    assert(box.y >= 0 && box.y + box.h <= 156);
+                    eq(light.layers.get('logo').visible, box.y >= 116 || box.y + box.h <= 72);
+                }
+            }
+        }
+    }
+    for (const field of ['X', 'Y', 'Scale']) prefs['clusterShift' + field] = mapAxis(field).default;
+    widget.adjustLight();
     checkLight(5000, 'red');
     checkLight(5199, 'red');
     eq(calls.length, uploaded + 10);
+    console.log('PASS MAP Shift Light 40–200%, Y 0–156, fixed gear and cached layers');
     checkLight(2500, 0);
     checkLight(4999, 8);
     checkLight(2600, 0);
@@ -717,6 +764,24 @@ function render() {
     try {
         global.setInterval = (fn, ms) => { assert(!tick); tick = fn; period = ms; return fn; };
         global.clearInterval = (fn) => { eq(fn, tick); tick = null; };
+        prefs.clusterShiftTest = true;
+        checkLight(499, null);
+        checkLight(500, 0);
+        checkLight(999, 8);
+        checkLight(1000, 'red');
+        checkLight(1199, 'red');
+        checkLight(1200, 'red');
+        redrawHud();
+        eq(widget.lights.clients.size, 2);
+        tick();
+        eq(hud.strip.light, 'shift_light_hud_0');
+        eq(light.light, 'shift_light_0');
+        checkLight(1199, 'red');
+        redrawHud();
+        eq(tick, null);
+        prefs.clusterShiftTest = false;
+        checkLight(1200, null);
+        console.log('PASS Shift Light Test Mode: 500/1000/1200, synchronized MAP/HUD and restore');
         checkLight(5200, 'red');
         eq(period, 100);
         redrawHud();
@@ -742,6 +807,8 @@ function render() {
         assert.deepStrictEqual([axis('X').default, axis('Y').default], [370, 7]);
         const xs = axis('X').steps, ys = axis('Y').steps;
         assert.deepStrictEqual([xs[0], xs[xs.length - 1], ys[0], ys[ys.length - 1]], [81, 480, 7, 263]);
+        eq(axis('Scale').default, 100);
+        eq(axis('Scale').steps.slice(-1)[0], 100);
         for (const factor of axis('Scale').steps) {
             prefs.hudShiftScale = factor;
             for (const x of xs) for (const y of ys) {
@@ -749,6 +816,8 @@ function render() {
                 prefs.hudShiftY = y;
                 hud.placeLight();
                 const rect = hud.strip.lightLayout;
+                eq(rect.w, Math.round(402 * factor / 100));
+                eq(rect.h, Math.round(35 * factor / 100));
                 assert(rect.x >= 120 && rect.x + rect.w <= 680);
                 assert(rect.y >= 100 && rect.y + rect.h <= 380);
                 assert(rect.x >= 350 || rect.y + rect.h <= 235);
@@ -810,8 +879,8 @@ function render() {
         const frame = rect(light.light);
         eq(frame.w, 227);
         eq(frame.h, 28);
-        eq(frame.y, 116 + prefs.clusterGearGroupY);
-        eq(frame.x, 534 + prefs.clusterGearGroupX - 114);
+        eq(frame.y, 116);
+        eq(frame.x, 534 - 114);
         prefs.clusterShiftEnabled = false;
         draw({});
         eq(light.light, null);
@@ -842,6 +911,7 @@ function render() {
 async function run() {
     decoding();
     render();
+    await recoveryBudget();
     await sessions();
 }
 run().catch((e) => { console.error(e.stack); process.exitCode = 1; });

@@ -1,4 +1,4 @@
-# Drive Mode 0.1.36
+# Drive Mode 0.1.48
 
 `taro_drive_mode`는 iDrive 7의 읽기 전용 주행 모드 앱이다. 최초 설정은 둘 다 OFF다.
 
@@ -8,6 +8,16 @@
 | 계기판 드라이브 모드 | MAP 아이콘 또는 상세 위젯 |
 
 Runtime이 체크박스 두 개를 저장한다. 앱을 다시 시작하면 설정만 복구하고 새 FES 입력을 기다린다. CID의 Back/Home은 설정을 바꾸지 않는다. MainApp의 자동 시작과 백그라운드 실행이 허용되어야 화면을 닫은 상태에서도 동작한다. 앱 종료 및 Stop all은 두 표시를 정리한다. 렌더러는 별도 서비스이며 이 앱은 설치·재시작·차량 제어를 수행하지 않는다.
+
+## Speed Camera
+
+- 출력할 계기판 또는 HUD의 메인 스위치를 켠 뒤 각 Settings → Speed Camera에서 해당 화면을 활성화한다. 초기값은 둘 다 OFF다. MAP은 600m 이내에서 제한속도 +4km/h부터 정상(흰색)과 경고(빨간색)를 500ms 간격으로 전환한다. HUD는 기존 제한속도 원형과 별도 거리 숫자 구성, 사용자 거리·초과 속도·점멸 설정을 유지한다.
+- MAP과 HUD의 X는 표시 그룹 오른쪽 끝, Y는 원 중심이며 0은 해당 화면의 Shift Light 기준을 사용한다. MAP은 오른쪽 기준으로 기본 100%에서 300×62 전체를 배치하며 좌표·숫자 보정과 미리보기를 유지한다. BENCH의 MAP X/Y는 현재 표시 좌표에서 방향키로 1px씩 조정하며, 0을 입력하면 Shift Light 위치를 다시 따른다. MAP Force Preview에서 Preview Distance (m)를 0~600으로 지정한다. 0m는 최대 길이, 600m는 최소 길이다. BENCH에서는 숫자를 입력하고 Enter로 적용한다. MAP Scale은 50~150%이며 레이어 크기로 조정한다. MAP 기본 X는 695, Distance Y는 -1, m 보정은 Y +3, 간격 4px이다. 기존 MAP 높이 설정은 보존만 한다. HUD는 기존 크기 보정을 따른다.
+- MAP [렌더러](map_camera.js)는 assets/cluster/speed_limit의 12개 원본을 [빌드](../../kit/tools/pack_gear.py) 시 RGBA8로 패킹한다. sample.png는 빌드 대상에서 제외한다. 1234567890 순서의 제한속도 148×22, 거리 100×17 시트를 각각 통째로 보존한다. 기본 배치는 배경 좌상단에서 바 (57,13), 아이콘 (70,21), 거리 (106,25), m (140,27), 제한속도 중심 (31,31)이다. 거리 600/450/300/150/0m의 너비는 119/149/179/209/239px다. 0m 명시 수신 시에만 마지막 단계를 표시하며 종료·만료 시 감춘다.
+- 렌더러에 각 색상별로 바, 전경, 표지 숫자 레이어를 한 번씩 등록한다. 거리 갱신은 바 끝과 숫자 영역만 전송한다. 점멸은 가시성만 변경한다. 1:1 출력 기준이며 런타임에 비트맵 크기를 바꾸거나 폰트를 사용하지 않는다.
+- Force Preview는 해당 화면의 보정용 예시(80, 600m)다. 예시 표시를 끄면 수신된 데이터로 복귀한다. 시동 시 예시는 복구하지 않는다. Speed Camera가 점멸 양쪽 위상 및 미리보기에서 우선한다. 안내가 끝나면 각 화면은 최신 RPM과 모드로 Shift Light를 복원한다.
+- BENCH에서 Speed Camera → Point / Section Start / Section End / OFF를 선택한다. Limit 80, Speed 83→84, Distance 601→600→99→0으로 확인한다. Shift Light ON/OFF, Navigation Route Guidance OFF/ON로 화면 전환을 확인한다. 고정 표본은 BENCH 전용 어댑터가 전달한다.
+- 신호와 실차 확인 범위는 [읽기 계약](../../docs/INTERFACES.md#speed-camera)을 참고한다. BASE 빌드 후 node kit/tools/test_taro_camera.js로 검증한다.
 
 ## Shift Light
 
@@ -19,7 +29,10 @@ Cluster Settings / HUD Settings → Shift Light. 각 화면의 기존 출력 스
 | Auto Mode Enabled | OFF | 확인된 D 또는 자동 S |
 | Manual Mode Enabled | ON | 기존 M 및 Paddle 판정 |
 | P Mode Enabled | OFF | 실제 P 신호에서만 독립 적용 |
+| Test Mode | OFF | MAP·HUD 공통. 실제 RPM에 따라 500부터 점등, 1000부터 적색, 1200부터 점멸한다. 끄면 기존 RPM 설정이 즉시 적용된다. |
 | Position Preview | 화면별 OFF | 해당 화면에만 0번 테두리를 고정. RPM·프로그램·점멸 및 개별 Shift Light 스위치보다 우선. 해제 즉시 현재 단계로 복귀 |
+
+Test Mode에서도 기어별 활성화 조건과 점멸 간격을 유지한다. 정차 P에서 확인하려면 P Mode Enabled를 켜고 Position Preview를 끈다. 테스트 후 Test Mode를 해제한다.
 
 R/N, 판정 불가, RPM 무효, 서비스 연결 해제 시 정상 점등을 해제한다. 동일 차량 RPM 시료로 단계를 한 번 계산한다. 점멸 중인 활성 표면만 하나의 타이머를 공유한다. MAP은 바깥에서 중앙으로, HUD는 왼쪽에서 오른쪽으로 점등한다. 0단계도 실제 이미지다.
 
@@ -28,7 +41,9 @@ R/N, 판정 불가, RPM 무효, 서비스 연결 해제 시 정상 점등을 해
 - ./hud_run.sh 또는 ./cluster_map_run.sh에서 Manual (RPM slider), Gear Position D, Gear Program Manual D 혹은 Paddle, RPM 2499/2500/4999/5000/5199/5200을 확인한다. 자동, 수동, P별 토글과 화면별 Preview 및 위치·크기 조정을 확인한다. 미리보기는 보정 후 끈다.
 
 - Start 2500 이상 Red 5000 미만에서 floor(9 × (RPM − Start) / (Red − Start))로 0~8단계를 선택한다. Red 이상은 적색, Flash 5200 이상은 red ↔ 0을 100ms씩 표시한다. Start < Red < Flash 순서가 잘못되면 숨긴다.
-- MAP 중심 좌표 X 544, Y 128에 Gear Group X/Y 오프셋을 더한다. 기본 Scale 65%, 295×36px. 기존 기어와 모드의 좌표는 그대로 유지한다.
+- MAP Shift Light의 기본 배율은 100%, 조정 범위는 40~200%다. 저장한 수치가 있으면 유지한다. Cluster Settings → Shift Light에서 Shift Light Scale (%)을 100으로 선택하면 다른 설정을 바꾸지 않고 새 기준을 확인할 수 있다.
+- BENCH는 100%에서 454×56px, 200%에서 908×112px이다. 실차에서 100%가 약 65%로 보인다는 관찰을 기준으로 렌더러 hello의 backend가 id7 또는 id8일 때만 MAP에 100/65 보정을 적용한다. 100%는 698×86px, 130%는 908×112px이다. 화면 좌우로 잘리지 않도록 비율을 유지하며 가로 최대 1088px로 제한한다. 160~200%에서 실차 요청 크기는 같은 상한에 도달한다. 실차 보정량은 정차 상태에서 확인해야 한다.
+- MAP X 544, Y 80은 지정한 중심점이다. Position Y는 0~156px 범위에서 1px 단위로 조절한다. 기어와 겹치지 않도록 이미지 하단은 156px, 상단은 0px로 제한한다. 이 때문에 배율에 따라 끝값이 같은 위치로 보일 수 있다. 상단 모델명과 겹치는 동안에만 모델명을 숨긴다. HUD는 별도 hudShift 설정과 원래의 위치·비율을 사용한다.
 - Kit Car와 같은 de.bmw.infotainment.vehicle.CDS.statusEngineSpeed2.actualValueRPMEngineCrankshaft(raw UInt16 × 0.25, 65535 제외). Getter 25, notifier 32793, group 1. 로컬 카탈로그·Kit Car·Redline 기준, 대상 차량 수신 미검증.
 - 로컬 assets/cluster/shift_light/shift_light_{0..8,red}.png 454×56 10장을 gear.pack에 RGBA8로 포함한다. 공개 패키지에서 제외한다. 사용한 단계만 올리고 세션별로 재사용한다.
 - ./cluster_map_run.sh → Cluster + MAP Detail ON → Manual (RPM slider) → Navigation Route Guidance OFF → Gear Position D → Gear Program Manual D 또는 Auto D + Paddle Manual. RPM 슬라이더로 단계를 바꾼다. Auto D로 복귀 시 숨김을 확인한다. Reset Layout Defaults는 활성 스위치 및 배치와 임계값도 복원한다.
@@ -77,34 +92,20 @@ Cluster Settings → Exhaust Icon에서 X 600–769, Y 360–442, Width 21–84�
 
 MAP BENCH에서 Vehicle signals → Manual → Gear Position D → Gear Program을 선택한다. Auto D의 작은 숫자는 50%, Auto D + Paddle Manual은 100%, Manual D는 큰 숫자만 표시한다. [입력 근거와 CHECK 수집법](DETAIL.md#gear-source) · [모의 검증](../../report/2026-12-27_21-56-47/README.md)
 
-## 0.1.14 MAP BENCH
+## MAP 설정
 
-`./cluster_map_run.sh`는 실행 시 Gear Number X(-2), Drivelogic X(-4)를 포함한 22개 배치 항목을 app.json 기본값으로 시작한다. 실행 중 조정할 수 있으며 다음 MAP 실행에서 다시 기본값을 적용한다. 차량의 기존 저장값은 유지한다.
+기어 위치와 간격은 [고정 배치](GEAR.md)를 사용한다. 예전에 저장한 기어 보정값은 읽지 않는다. 일반 모드의 엔진, 서스펜션, 스티어링은 하단 바 기준으로 고정된다. 내비 축소 모드의 Compact Mode X/Y, 아이콘과 문구 간격 및 블록 조정은 유지한다.
 
-## 0.1.13 기본값
+## 기본 배치
 
 유효한 저장값은 자신이 선택한 값이 기본값과 같았더라도 유지한다. 새로 설치하거나 Cluster Settings와 HUD Settings에서 각각 Reset to Default를 실행하면 확정 기본값이 적용된다. 기존 계기판·HUD ON/OFF 상태는 그대로다. Panel X/Y는 기존 저장 형식 호환용이다. 현재 출력은 MAP 기준이며 축소 위치는 (309,411) 기준이다.
 
-- Panel X/Y = 703/672. Gear Mode Y, Bottom Bar Y = +5. Gear Number Y, Drivelogic Y = -5. Auto Digit to D 12, Manual Digit to Drive Logic 4(이전 설정 전용), Drive Logic Segment Gap 2, Auto Digit Height 42, Drive Logic Width 48.
+- P/R/N과 D의 위치, 자동 단수 슬롯, 수동 숫자와 DL 및 구분선은 [gear.js](gear.js)에 고정한다.
 - 일반은 하단 바 아래 13px를 배치 기준으로 쓴다. 기존 대비 -4px를 한 번만 적용한다. 중심 X427/544/667, 아이콘과 문구는 원본 PNG 폭·높이 100%, Icon to Text 기본 16px다.
 - 경로 안내 중에는 엔진 아이콘 62×57과 가로 문구 6종을 원본 100%로 표시한다. 아이콘의 가시 오른쪽 끝에서 문구와 블록을 정렬하며, 블록 86×8 및 겹침 5px를 유지한다. Compact Text X/Y는 +2/-4다. 일반용 배율과 위치를 더하지 않는다.
 - HUD 원점 보정 전 (62,200), 두께 3. 출력 좌상단 (182,300), 128×3이다. 색상·활성화 정책은 기존과 같다.
 
-자동 D와 수동은 드라이브 로직의 기준점을 공유한다. 수동 숫자는 D를 대신한다. Gear Number X/Y는 자동 숫자에만 적용하며, Gear Mode X/Y가 D와 수동 숫자에 공통 적용된다. 이전 키 manualDriveLogicGap은 저장 호환용으로 두고 화면과 계산에서 제외한다. 공통 DL은 Auto D to Drive Logic 및 Drivelogic X/Y로 조정한다.
-
-## 기어 간격
-
-Cluster Settings → Gear Spacing에서 자동 슬롯–D 12px, D–DL 6px, DL 내부 피치 보정을 조정한다. [자동·수동 기준 및 단계별 설정](GEAR.md)을 참고한다. 기존 그룹·부품 좌표는 정렬 후 더한다.
-
-[기어 배치](gear.js)는 단수에 따라 전체를 다시 정렬하지 않는다. 높이 42px에서 4단이 58px로 가장 넓다. 작은 숫자 레이어의 우측은 MAP X491이고 자동 D 문자는 공통 +2에서 4px 왼쪽으로 보정해 X503에 둔다. P/R/N은 문자만 표시한다. 수동 숫자는 공통 슬롯 중심에서 왼쪽 6px, 아래 4px로 보정한다. Gear Mode Y와 Bottom Bar Y는 두 표시 모두 +5다. 사용자별 위치·그룹 보정은 계속 사용할 수 있다.
-
-## MAP 기어 이미지
-
-[원본 교체·배치·Select 설정](GEAR.md) · [0.1.8 BENCH 화면과 결과](../../report/2026-12-27_15-16-05/README.md)
-
-계기판 출력과 Cluster Settings의 MAP Detail Widget을 모두 켠다. Gear Position에서 그룹 또는 각 구성요소의 X/Y를 -50~+50px로 조정한다. Reset Gear Position은 위치만 초기화한다. 초기값은 모두 0이다. 기존 HUD 수치와 COMPACT 위치는 별도로 유지한다.
-
-로컬 이미지 빌드에는 ImageMagick 7의 magick과 기존 WebP 도구가 필요하다. 기존 14장과 exhaust.png를 assets/cluster/main에 둔 채 BASE ./build.sh를 실행한다. 새 checkout에서 개인 PNG가 없으면 원본을 준비해야 한다. 공개 후보는 격리된 Kit 문자 리소스만 사용한다.
+[기어 배치](gear.js)는 자동 1~8단 공용 슬롯과 D의 기준점을 사용한다. 수동 숫자는 D를 대신하며 DL은 같은 자리에 남는다. [리소스와 신호](GEAR.md)를 참고한다.
 
 ## CHECK · Gearbox / Drivelogic
 
@@ -122,7 +123,7 @@ Cluster Settings → Gear Spacing에서 자동 슬롯–D 12px, D–DL 6px, DL �
 
 계기판을 켜고 Cluster Settings → MAP Detail Widget을 켠다. 안내가 없다고 확인되면 기어 하단 바 아래 Engine, Suspension, Steering을 차례로 표시한다. Suspension Sport와 Steering Comfort는 고정 시안이다. CHECK의 수신 상태와 구별한다. 안내 중에는 기존 자동 전환·표시 설정에 따라 Engine 가로형만 남긴다. FES 무효·단절·미지원이면 세 칸과 축소 그림을 모두 숨긴다.
 
-Drive Mode Position은 그룹·Engine·Steering·Suspension·Compact Mode 각각 X/Y 1px 단위 ±50이다. 기본값은 0이며 Reset Drive Mode Position은 이 열 축만 복원한다. 먼저 기어와 하단 바를 정렬한 다음 그룹과 개별 보정을 적용한다. 여러 축을 최대로 옮기면 마스크나 MAP 경계를 넘을 수 있다. 축소 Y는 기본값에서 +23까지 전체 아이콘이 MAP 안에 들어간다.
+Drive Mode Position에서는 축소 모드의 Compact Mode X/Y만 1px 단위 ±50으로 조절한다. Reset Drive Mode Position도 이 두 축에 적용한다.
 
 | FES 코드 | 이미지 계열 | 축소 전용 활성 단계 |
 |---|---|---|
@@ -211,6 +212,10 @@ DRIVE_MODE_FRAMES=/tmp/taro-cid "$NODE_BIN" kit/tools/test_taro_drive_mode.js
 드롭다운의 위치·두께를 변경하면 [Widget](widget.js)이 해당 대상의 좌표 또는 높이만 보낸다. 신호 선택과 화면 배치에 영향을 주는 설정은 분리해 유지한다. 실차가 다른 해상도를 광고하면 출력을 생략한다. [타깃 규약](../../AGENTS.md#drive-mode-rendering)을 따른다.
 
 ## 내비게이션 경로 안내 · MAP BENCH
+
+Center Screen에서 확정된 레이아웃의 14개 항목은 숨긴다. 목록과 초기화 대상은 kit/tools/bench_taro_gearbox.js의 hiddenPositions에서 함께 관리한다. 앱 좌표와 설정 키는 그대로 보존한다.
+
+순정 BMW 안내 상태만 MAP 전환에 사용한다. CarPlay·Android Auto 경로는 감지하지 않는다. BENCH에서는 COMFORT 등 주행 모드를 선택하고 Auto Compact on Guidance 및 Compact Engine을 켠다. Auto Compact를 끄면 안내 중 상세 화면과 축소 아이콘을 모두 숨긴다.
 
 프로젝트 루트에서 ./cluster_map_run.sh를 실행한다. 기본 http://127.0.0.1:8078/ 에서 Vehicle signals → Manual, 주행 모드, gear 1~8, Gear Program, Drive Logic을 선택한다. Center Screen에서 계기판, MAP Detail Widget, Auto Compact on Guidance, Compact Engine을 켠다. [모의 입력 계약](DETAIL.md) · [BENCH 화면](../../report/2026-12-27_20-35-55/README.md)
 

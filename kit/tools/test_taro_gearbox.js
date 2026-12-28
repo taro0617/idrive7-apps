@@ -96,6 +96,19 @@ async function test() {
 
     const signals = {};
     const problems = fixture({ ctx: { signals } });
+    const nav = require(path.join(js, 'vehicle')).sources.find((s) => s.id === 'NAV');
+    const routeKey = nav.fields[0];
+    const states = [];
+    problems.inject({ NAV: { [routeKey]: 'ACTIVE' } });
+    const session = await signals.proxy(nav.iface, nav.instance);
+    await signals.on(session, routeKey, (v) => states.push(v));
+    problems.inject({ NAV: { [routeKey]: 'INACTIVE' } });
+    session.shutdown();
+    const next = await signals.proxy(nav.iface, nav.instance);
+    await signals.on(next, routeKey, (v) => states.push(v));
+    next.shutdown();
+    assert.deepStrictEqual(states, ['ACTIVE', 'INACTIVE', 'INACTIVE']);
+    console.log('PASS BENCH BMW guidance before subscription and after rebind');
     problems.absent.add('PT');
     problems.refused.add(ctrl);
     const ends = services.map((s) => attach(signals, diag, s));
@@ -194,7 +207,6 @@ async function test() {
             VI: { statusGearboxDrive: { statusActualStageDrive: 'D', statusActualGearDrive: 'G4' } },
             MD: { [gear]: mdrive('M_MINUS_PROGRAMM', '_2') },
             NAV: { guidanceState: 'INACTIVE' },
-            CP: { projectedGuidanceActive: false }, AA: { projectedGuidanceActive: false },
         });
         const changeGate = (gate, counter) => bench.inject({ VI: { statusGearboxDrive: {
             statusActualStageDrive: 'D', statusActualGearDrive: 'G4', mockLever: gate, alive: counter,

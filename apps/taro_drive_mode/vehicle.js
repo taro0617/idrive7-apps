@@ -4,15 +4,26 @@ const Car = require('./kit/car');
 const { services, program, logic, invalid } = require('./gearbox');
 const { iface, field, member, decode } = require('./mode');
 
+function readRpm(v) {
+    const n = v && v.actualValueRPMEngineCrankshaft;
+    if (!Number.isInteger(n) || n < 0 || n >= 65535) return null;
+    const rpm = n * 0.25;
+    return rpm < 400 ? 0 : rpm;
+}
+
+function validGear(v, index) {
+    if (!v) return false;
+    if (index) return !!Car.selectionOf(v.statusGearSelectionDrive);
+    const position = confirmedPosition(v);
+    return !!position && (position !== 'D' || Car.gearOf(v.statusActualGearDrive) > 0);
+}
+
 const sources = [
     { id: 'FES', iface, fields: [field], usable: (v) => decode(v && v[member]).quality === 'valid' },
-    { id: 'VI', iface: 'de.bmw.infrastructure.VehicleInformation', fields: ['statusGearboxDrive', 'DataPowerTrain2'] },
+    { id: 'VI', validSample: validGear, iface: 'de.bmw.infrastructure.VehicleInformation', fields: ['statusGearboxDrive', 'DataPowerTrain2'] },
     { id: 'NAV', iface: 'de.bmw.infotainment.navigation.guiding.Guidance',
         instance: 'Main_Instance', fields: ['guidanceState'], usable: (v) => [0, 1, 2, 'INACTIVE', 'ACTIVE', 'CALCULATING_ROUTE'].includes(v) },
-    { id: 'CP', iface: 'de.bmw.infotainment.a4a.carplay.CarPlayManager',
-        instance: 'CarPlayManagerInst1', fields: ['projectedGuidanceActive'], usable: (v) => typeof v === 'boolean' },
-    { id: 'AA', iface: 'de.bmw.infotainment.sdi.aap.androidautoprojectedmanager.AndroidAutoProjectedManager',
-        instance: 'AndroidAutoProjectedManagerInst1', fields: ['projectedGuidanceActive'], usable: (v) => typeof v === 'boolean' },
+
 ];
 
 // Only the three observed wire symbols are DL stages. A backend may supply
@@ -27,9 +38,9 @@ function enumName(value, schema) {
     return Object.keys(schema.e).find((name) => schema.e[name] === value);
 }
 
-function route(native, cp, aa) {
-    if (cp === true || aa === true || native === 'ACTIVE' || native === 2) return 'Active';
-    return (native === 'INACTIVE' || native === 0) && cp === false && aa === false ? 'Idle' : 'Unknown';
+function route(native) {
+    if (native === 'ACTIVE' || native === 2) return 'Active';
+    return (native === 'INACTIVE' || native === 0) ? 'Idle' : 'Unknown';
 }
 
 // Only accept a dedicated, self-describing lever enum in the active HU
@@ -133,22 +144,57 @@ function snapshot(model, state) {
     let selector = a === undefined ? b : a;
     if (a !== undefined && b !== undefined && a !== b) selector = null;
     const position = confirmedPosition(actual, backup);
-    const gear = gearInfo(actual, backup, read('MD'), selector);
+    const md = displaySample(read('MD'), model.MD.fields[0].schema);
+    const gear = gearInfo(actual, backup, md, selector);
     const settings = setup(read('MD', 1), model.MD.fields[1].schema);
     const native = enumName(read('NAV'), model.NAV.fields[0].schema) || read('NAV');
-    const carplay = read('CP'), android = read('AA');
-    const guidance = route(native, carplay, android);
+    const guidance = route(native);
     const engine = settings.engine !== '--';
     return {
-        selector, position, gear: gear.gear, shift: gear.shift, mode: gear.mode, step: gear.step, guidance, native, carplay, android,
+        selector, position, gear: gear.gear, shift: gear.shift, mode: gear.mode, step: gear.step, guidance, native,
         engineLabel: engine ? 'ENGINE' : 'FES',
         engine: engine ? settings.engine : (state && state.value) || '--',
         steering: settings.steering, suspension: settings.suspension,
     };
 }
 
-function definitions() {
-    return sources.concat(services, { id: 'RPM', iface: 'de.bmw.infotainment.vehicle.CDS', fields: ['statusEngineSpeed2'] });
+// Resolve wire ordinals only through the installed schema. Keep CHECK raw.
+function displaySample(v, schema) {
+    if (!v || !schema || !Array.isArray(schema.e)) return v;
+    let out = v;
+    for (const field of schema.e) {
+        if (!field || (field.n !== program && field.n !== logic)) continue;
+        const name = enumName(v[field.n], field);
+        if (name === undefined || name === v[field.n]) continue;
+        if (out === v) out = Object.assign({}, v);
+        out[field.n] = name;
+    }
+    return out;
 }
 
-module.exports = { sources, definitions, step, enumName, route, leverGate, confirmedPosition, gearInfo, setup, snapshot };
+function validMDrive(v, index, schema) {
+    if (!v) return false;
+    if (!index) {
+        const sample = displaySample(v, schema);
+        const code = sample[program];
+        const validProgram = code === 'DUNKELSCHALTUNG' || code === 'M_MINUS_PROGRAMM' ||
+            code === 'S_MINUS_PROGRAMM' || code === 1 || code === 2;
+        return validProgram && (!!step(sample[logic]) || sample[logic] === 'DUNKELSCHALTUNG');
+    }
+    const axes = setup(v, schema);
+    if (axes.engine === '--') return false;
+    if (!schema || !Array.isArray(schema.e)) return true;
+    return schema.e.every((entry) => {
+        if (!entry || entry.t !== 'Enum' || !entry.e || !entry.n) return true;
+        const key = entry.n.replace(/^controlDisplay/, '').replace(/Mode$/, '').toLowerCase();
+        return (key !== 'steering' && key !== 'suspension') || axes[key] !== '--';
+    });
+}
+
+function definitions() {
+    const gearbox = services.map((def) => def.id === 'MD' ?
+        Object.assign({}, def, { validSample: validMDrive }) : def);
+    return sources.concat(gearbox, { id: 'RPM', validSample: (v) => readRpm(v) !== null, iface: 'de.bmw.infotainment.vehicle.CDS', fields: ['statusEngineSpeed2'] });
+}
+
+module.exports = { displaySample, readRpm, sources, definitions, step, enumName, route, leverGate, confirmedPosition, gearInfo, setup, snapshot };

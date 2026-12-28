@@ -63,9 +63,6 @@ module.exports = function menu(ctx, drive) {
     ];
     const positionActions = [
         { id: 'RESET_MODE_SPACING', group: 'Drive Mode Spacing' },
-        { id: 'RESET_SPACING', group: 'Gear Spacing' },
-        { id: 'RESET_GEAR', group: 'Gear Position' },
-        { id: 'RESET_MODE', group: 'Drive Mode Position' },
     ];
     for (const action of positionActions) {
         const fields = ctx.spec.settings.filter((f) => f.group === action.group);
@@ -78,10 +75,14 @@ module.exports = function menu(ctx, drive) {
     }
     for (const group of panels) {
         group.fields = ctx.spec.settings.filter((s) => {
+            if (s.group === 'Speed Camera') {
+                if (group.id === 'cluster') return s.key.startsWith('clusterCamera') && !s.key.endsWith('Height');
+                return s.key.startsWith('Camera') || s.key.startsWith(group.id);
+            }
             if (s.hidden || s.key === group.id) return false;
-            if (['clusterShiftAuto', 'clusterShiftManual', 'clusterShiftP', 'clusterShiftStart',
+            if (['clusterShiftTest', 'clusterShiftAuto', 'clusterShiftManual', 'clusterShiftP', 'clusterShiftStart',
                 'clusterShiftRed', 'clusterShiftFlash', 'clusterShiftInterval'].includes(s.key)) return true;
-            if (s.group === 'Gear Spacing' || s.group === 'Drive Mode Spacing') return group.id === 'cluster';
+            if (s.group === 'Drive Mode Spacing') return group.id === 'cluster';
             return s.key.indexOf(group.id) === 0;
         });
         // The legacy panel axes are stored but have no visible MAP controls.
@@ -99,7 +100,8 @@ module.exports = function menu(ctx, drive) {
 
     function openSettings(group) {
         const settings = Object.create(ctx.settings);
-        settings.schema = group.fields;
+        settings.schema = group.fields.map((s) => s.sheetSteps ?
+            Object.assign({}, s, { hidden: false }) : s);
         const sheet = listSheet(settings, group.title, {
             extra: () => {
                 const actions = [{ label: 'Reset to Default', open: group.resetDefaults }];
@@ -109,6 +111,24 @@ module.exports = function menu(ctx, drive) {
                 return actions;
             },
         });
+        if (group.id === 'cluster') {
+            // Start at the visible pixel even when the stored zero follows Shift Light.
+            const choose = sheet.choose, move = sheet.move;
+            const axis = () => sheet.open && (sheet.open.key === 'clusterCameraX' || sheet.open.key === 'clusterCameraY');
+            sheet.choose = function () {
+                const result = choose.call(this);
+                if (axis()) {
+                    const axis = drive.cameraAxis(this.open.key);
+                    this.open.steps = [0];
+                    for (let i = axis.min; i <= axis.max; i++) this.open.steps.push(i);
+                    this.sub = axis.current - axis.min + 1;
+                }
+                return result;
+            };
+            sheet.move = function (delta) {
+                return move.call(this, axis() ? Math.sign(delta) : delta);
+            };
+        }
         if (ctx.sheet && ctx.sheet(sheet)) return;
         // Kit has a single native settings container. Reuse its wired rows.
         positionActions.forEach((a) => ctx.ui.visible(a.id, group.id === 'cluster'));
@@ -116,11 +136,11 @@ module.exports = function menu(ctx, drive) {
             ctx.ui.visible(item.reset, item === group);
         }
         // RPM and mode controls belong to both groups. Set each wired row once.
-        ctx.spec.settings.filter((s) => s.group === 'Shift Light').forEach((s) => {
+        ctx.spec.settings.filter((s) => !s.hidden && (s.group === 'Shift Light' || s.group === 'Speed Camera')).forEach((s) => {
             ctx.ui.visible('SET_' + s.key.toUpperCase(), group.fields.includes(s));
         });
         for (const item of panels) {
-            item.fields.filter((s) => s.group !== 'Shift Light').forEach((s) =>
+            item.fields.filter((s) => !s.hidden && s.group !== 'Shift Light' && s.group !== 'Speed Camera').forEach((s) =>
                 ctx.ui.visible('SET_' + s.key.toUpperCase(), item === group));
         }
         rows.forEach((s) => ctx.ui.visible('SET_' + s.key.toUpperCase(), false));
@@ -149,7 +169,7 @@ module.exports = function menu(ctx, drive) {
             const detail = item.key === 'cluster' && ctx.settings.get('clusterDetail') === true;
             const compact = ctx.settings.get('clusterIcon') === true;
             const variant = detail ? 'MAP   /   Detail' : compact ? 'MAP   /   Engine' : 'MAP   /   Off';
-            const values = item.key === 'cluster' ? variant : group.fields.filter((s) => s.type === 'number' && s.group !== 'Shift Light').map((s) => {
+            const values = item.key === 'cluster' ? variant : group.fields.filter((s) => s.type === 'number' && s.group !== 'Shift Light' && s.group !== 'Speed Camera').map((s) => {
                 const axis = s.key === 'hudThickness' ? 'Thickness' : s.key.slice(-1);
                 return axis + '  ' + ctx.settings.get(s.key);
             }).join('      ');

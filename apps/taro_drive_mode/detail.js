@@ -3,6 +3,7 @@
 const { Canvas } = require('./kit/canvas');
 const { addModes } = require('./drive_mode');
 const { plan, sprites } = require('./gear');
+const { mapShiftLayout } = require('./layout');
 
 // MAP-local coordinates. Keep these boxes independent of the gauge mask.
 // X4M is a plain type sample, not an OEM logo.
@@ -31,15 +32,23 @@ class ShiftLights {
 
     calculate() {
         const rpm = this.rpm;
+        this.reason = 'RPM unavailable';
         if (!Number.isFinite(rpm)) return null;
         const gate = this.mode === 'P' ? 'P' :
             this.mode === 'M' || this.mode === 'Paddle' ? 'Manual' :
                 this.mode === 'D' || this.mode === 'S' ? 'Auto' : null;
-        if (!gate || !this.settings.get('clusterShift' + gate)) return null;
-        const start = this.settings.get('clusterShiftStart');
-        const red = this.settings.get('clusterShiftRed');
-        const flash = this.settings.get('clusterShiftFlash');
-        if (!(start < red && red < flash && rpm >= start)) return null;
+        if (!gate || !this.settings.get('clusterShift' + gate)) {
+            this.reason = gate ? gate + ' disabled' : 'unknown or excluded program';
+            return null;
+        }
+        // Test Mode substitutes thresholds without changing the saved RPMs.
+        const test = this.settings.get('clusterShiftTest') === true;
+        const start = test ? 500 : this.settings.get('clusterShiftStart');
+        const red = test ? 1000 : this.settings.get('clusterShiftRed');
+        const flash = test ? 1200 : this.settings.get('clusterShiftFlash');
+        if (!(start < red && red < flash)) { this.reason = 'threshold order'; return null; }
+        if (rpm < start) { this.reason = 'below start'; return null; }
+        this.reason = 'active';
         if (rpm >= flash) return 'flash';
         if (rpm >= red) return 'red';
         return Math.floor(9 * (rpm - start) / (red - start));
@@ -57,6 +66,10 @@ class ShiftLights {
     output(prefix) {
         if (this.settings.get(prefix + 'ShiftPreview')) return 0;
         return this.settings.get(prefix + 'ShiftEnabled') ? this.stage : null;
+    }
+
+    display(prefix) {
+        return this.cameras && this.cameras.get(prefix) ? 'camera' : this.output(prefix);
     }
 
     leave(strip) {
@@ -79,6 +92,15 @@ class ShiftLights {
     }
 }
 
+function zOrder(key) {
+    if (key === 'background') return -1000;
+    if (key.startsWith('camera_bar_')) return -998;
+    if (key.startsWith('camera_digits_')) return -996;
+    if (key === 'camera_on' || key === 'camera_off') return -998;
+    if (key.startsWith('camera_')) return -997;
+    return -999;
+}
+
 class ImageLayers {
     constructor(target, settings, lights) {
         this.target = target;
@@ -97,6 +119,7 @@ class ImageLayers {
 
     reclaim(cr) {
         for (const [id, cached] of this.layers) {
+            if (this.camera && this.camera.visible && id.startsWith('camera_')) continue;
             if (cached.visible || id === 'shift_light_red' || id === 'shift_light_0' ||
                 id === 'shift_light_hud_red' || id === 'shift_light_hud_0') continue;
             cr.drop(cached.ref);
@@ -125,7 +148,7 @@ class ImageLayers {
             if (!this.reserve(cr)) return false;
             const ref = cr.image({
                 target: this.target, klass: this.target === 'hud' ? 'ambient' : 'overlay',
-                z: key === 'background' ? -1000 : -999, opacity: box.opacity,
+                z: zOrder(key), opacity: box.opacity,
                 x: box.x, y: box.y, w: box.w, h: box.h, iw: src.iw, ih: src.ih,
                 exclusive: false, contend: false, yield: true, guide_hold: false,
             });
@@ -168,11 +191,13 @@ class ImageLayers {
         // Queue the new image before hiding the previous one. Never
         // manufacture a blank phase between red and the stage-zero border.
         if (!image || !this.show(cr, key, this.lightLayout, image, key)) {
+            if (this.lights.cameras) this.lights.cameras.note(this.target + ' shift layer', 'sprite or upload failed');
             const failed = this.layers.get(key);
             if (failed) cr.drop(failed.ref);
             this.layers.delete(key);
             return this.stopLight(cr);
         }
+        if (this.lights.cameras) this.lights.cameras.note(this.target + ' shift layer', 'queued');
         if (this.light !== key) this.hideLight(cr);
         this.lightBox = this.lightLayout;
         this.light = key;
@@ -198,7 +223,17 @@ class ImageLayers {
         }
     }
 
+    hideCamera() {
+        if (this.camera) this.camera.hide();
+    }
+
+    drawCamera(cr) {
+        if (!this.camera) this.camera = new (require('./camera').Widget)(this);
+        this.camera.draw(cr, this.lightLayout, this.lights.cameras.get(this.target === 'map' ? 'cluster' : 'hud'));
+    }
+
     drop(cr) {
+        this.hideCamera();
         this.stopLight(cr);
         for (const item of this.layers.values()) cr.drop(item.ref);
         this.layers.clear();
@@ -238,26 +273,52 @@ class Detail extends ImageLayers {
 
     changed(view, engine, compact) {
         const old = this.previous;
-        if (old && this.engine === engine && this.flap === view.flap && old.flapPreview === view.flapPreview && (compact || (old.mode === view.mode && old.gear === view.gear && old.step === view.step))) return false;
+        if (old && this.compact === compact && this.engine === engine && this.flap === view.flap && old.flapPreview === view.flapPreview && (compact || (old.mode === view.mode && old.gear === view.gear && old.step === view.step))) return false;
         this.flap = view.flap;
+        this.compact = compact;
         this.previous = view;
         this.engine = engine;
         return true;
     }
 
-    updateLight(cr) {
-        const stage = this.lights.output('cluster');
-        if (stage === null || !this.sprites || !this.sprites.shift_light_red) return this.stopLight(cr);
-        if (!this.lightLayout) {
-            const scale = this.settings.get('clusterShiftScale') / 100;
-            const image = this.sprites.shift_light_red;
-            const w = Math.round(image.iw * scale), h = Math.round(image.ih * scale);
-            const cx = this.settings.get('clusterShiftX') + (this.settings.get('clusterGearGroupX') || 0);
-            const cy = this.settings.get('clusterShiftY') + (this.settings.get('clusterGearGroupY') || 0);
-            this.lightLayout = { x: cx - Math.round(w / 2),
-                y: cy - Math.round(h / 2), w, h, opacity: 1 };
+    // The upper slot is shared with the optional model label. Keep the
+    // real gear in place and suppress only the label while it overlaps.
+    logoVisible(cr, visible) {
+        const logo = this.layers.get('logo');
+        if (!logo || logo.visible === visible) return;
+        cr.set(logo.ref, { visible });
+        logo.visible = visible;
+    }
+
+    updateLight(cr, compact) {
+        const stage = compact ? null : this.lights.output('cluster');
+        const camera = this.lights.cameras && this.lights.cameras.get('cluster');
+        if (!camera) this.hideCamera();
+        if (!camera && stage === null) {
+            this.stopLight(cr);
+            return this.logoVisible(cr, true);
         }
-        this.displayLight(cr, stage);
+        if (camera && this.light) this.stopLight(cr);
+        if (camera && !this.sprites) {
+            try { this.sprites = sprites(); } catch (_) { return; }
+        }
+        if (!this.sprites || !this.sprites.shift_light_red) {
+            if (this.lights.cameras) this.lights.cameras.note('map shift layer', 'missing pack');
+            return;
+        }
+        if (!this.lightLayout) {
+            this.lightLayout = mapShiftLayout(this.settings, this.sprites.shift_light_red, cr.backend);
+        }
+        if (camera) this.drawCamera(cr);
+        else this.displayLight(cr, stage);
+        if (camera) {
+            const ring = this.camera && this.camera.box;
+            const logo = blocks.logo;
+            return this.logoVisible(cr, !ring || ring.y >= logo.y + logo.h || ring.y + ring.h <= logo.y);
+        }
+        const light = this.light && this.lightLayout;
+        const logo = blocks.logo;
+        this.logoVisible(cr, !light || light.y >= logo.y + logo.h || light.y + light.h <= logo.y);
     }
 
     draw(cr, view, engine, compact) {
@@ -268,9 +329,20 @@ class Detail extends ImageLayers {
                 this.sprites = {};
             }
         }
+        if (this.previous && !compact) {
+            for (const key of this.active) {
+                const layer = this.layers.get(key);
+                if (!layer || !layer.visible) {
+                    if (layer) this.layers.delete(key);
+                    if (this.log && this.log.warn) this.log.warn('MAP missing sprite: ' + key);
+                    this.previous = null;
+                    break;
+                }
+            }
+        }
         if (this.sprites.bar && this.changed(view, engine, compact)) {
             this.background(cr, compact);
-            const next = compact ? new Map() : plan(view, this.sprites, this.settings);
+            const next = compact ? new Map() : plan(view, this.sprites);
             addModes(next, this.sprites, this.settings, engine, compact);
             const testing = view.flapPreview === 1 || view.flapPreview === 0.5;
             const alpha = testing ? view.flapPreview : view.flap === 'OPEN' ? 1 : view.flap === 'OEM' ? 0.5 : 0;
@@ -297,6 +369,7 @@ class Detail extends ImageLayers {
             for (const key of this.active) {
                 if (next.has(key)) continue;
                 const layer = this.layers.get(key);
+                if (!layer) continue;
                 cr.set(layer.ref, { visible: false });
                 layer.visible = false;
                 // Reclaim the least recently hidden ref before a digit just
@@ -328,13 +401,13 @@ class Detail extends ImageLayers {
             if (!this.logo) this.logo = { iw: box.w, ih: box.h, rgba: raster(box) };
             if (!this.show(cr, 'logo', Object.assign({ opacity: 1 }, box), this.logo, 'logo')) return this.drop(cr);
         }
-        if (compact) this.stopLight(cr);
-        else this.updateLight(cr);
+        this.updateLight(cr, compact);
     }
 
     drop(cr) {
         super.drop(cr);
         this.active.clear();
+        this.lightLayout = null;
         this.previous = null;
     }
 

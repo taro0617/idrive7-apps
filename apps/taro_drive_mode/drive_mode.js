@@ -30,8 +30,6 @@ function addModes(next, images, settings, engine, compact) {
         const text = images['mode_' + label];
         const ink = text.ink;
         if (!compact) {
-            cx += delta(part, 'X');
-            top += delta(part, 'Y');
             const name = part.toLowerCase();
             // Keep both textures at native resolution. Anchor the visible
             // artwork so transparent margins do not change the gap.
@@ -76,8 +74,8 @@ function addModes(next, images, settings, engine, compact) {
 
     if (compact) return component('CompactMode', engine);
     const bar = next.get('bar');
-    const x = bar.x + Math.floor(bar.w / 2) + delta('ModeGroup', 'X');
-    const y = bar.y + bar.h + normal.barGap + delta('ModeGroup', 'Y');
+    const x = bar.x + Math.floor(bar.w / 2);
+    const y = bar.y + bar.h + normal.barGap;
     component('Engine', engine, x - normal.engineSpacing, y);
     // Fixed preview choices. Neither is inferred from FES.
     component('Suspension', 'sport', x, y);

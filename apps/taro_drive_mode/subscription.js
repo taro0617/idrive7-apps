@@ -30,41 +30,68 @@ function attach(signals, diag, definition, instance) {
         clearTimeout(startup);
         epoch++;
         tasks.forEach((job) => {
+            job.attempt = 0;
             clearTimeout(job.timer);
             job.timer = null;
         });
     }
-    // Initial delivery is provider-dependent. Never call a getter for an
-    // event-only field. One fresh subscription, only when no sample arrived
-    // and the native binding can release the exact existing registration.
-    function awaitFirst(i) {
+    // One deadline per missing field, including the gap between cycles.
+    // A healthy event-only field has no age limit and no scheduled work.
+    function recover(i) {
         const job = tasks[i], f = records[i], p = proxy, session = epoch;
-        if (closed || !online || !job.installed || f.getter || !f.notify ||
-            job.seen === session || job.armed === session) return;
-        job.armed = session;
+        if (closed || !online || !job.installed || job.timer || job.seen === session || job.busy || job.pending === session) return;
+        const attempt = job.attempt || 0;
+        if (attempt >= 9) { f.sync = 'Retry limit'; return; }
+        if (!f.getter && !job.tracked && attempt) return;
+        const wait = !job.tracked ? 2500 : attempt && attempt % 3 === 0 ? 180000 : 3000;
         job.timer = setTimeout(async () => {
             job.timer = null;
-            if (closed || !online || p !== proxy || session !== epoch || job.seen === session) return;
-            report(fields[i] + ' no initial notification');
-            if (typeof p.unsubscribe !== 'function' || !Number.isInteger(job.token) || job.token < 0) return;
+            if (closed || !online || session !== epoch || p !== proxy || job.seen === session) return;
+            job.attempt = attempt + 1;
+            report(fields[i] + ' missing cycle=' + (1 + Math.floor(attempt / 3)) + ' retry=' + (1 + attempt % 3));
+            if (f.getter) return read(i, attempt + 1);
+            if (typeof p.unsubscribe !== 'function' || !Number.isInteger(job.token) || job.token < 0) {
+                f.sync = 'Waiting (no token)';
+                report(fields[i] + ' no safe unsubscribe token; keeping handler');
+                return;
+            }
+            job.busy = true;
             try {
                 await p.unsubscribe(job.token);
             } catch (e) {
-                if (!closed && p === proxy) report(fields[i] + ' retain existing subscription');
+                job.busy = false;
+                if (!closed && p === proxy) recover(i);
                 return;
             }
             if (closed || p !== proxy) return;
+            // A provider reset can occur while unsubscribe is in flight.
+            // Restore exactly this registration even if a late sample arrived.
+            job.busy = false;
             job.handler++;
             job.installed = false;
             job.token = null;
             f.status = 'Resubscribing';
-            report(fields[i] + ' resubscribe after silence');
-            subscribe(0);
-        }, 2500);
+            subscribe(0, i);
+        }, wait);
+    }
+
+    function deliver(i, value) {
+        const job = tasks[i], f = records[i];
+        const valid = !job.tracked || (definition.validSample || definition.usable)(value, i, f.schema);
+        if (valid) {
+            clearTimeout(job.timer);
+            job.timer = null;
+            job.seen = epoch;
+            job.attempt = 0;
+        } else {
+            job.seen = null;
+            recover(i);
+        }
+        diag.data(id, i, value);
     }
     function read(i, attempt) {
         const job = tasks[i], f = records[i], p = proxy;
-        if (closed || !online || !f.getter || job.timer || job.seen === epoch) return;
+        if (closed || !online || job.pending === epoch || !f.getter || job.timer || job.seen === epoch) return;
         if (!job.installed && f.status !== 'Failed') return;
         if (!attempt && job.started === epoch) return;
         job.started = epoch;
@@ -72,10 +99,13 @@ function attach(signals, diag, definition, instance) {
         function current() {
             return !closed && p === proxy && session === epoch && job.seen !== session && revision === job.revision;
         }
+        job.pending = session;
         f.sync = 'Reading ' + (attempt + 1);
         report(fields[i] + ' getter request ' + (attempt + 1));
         Promise.resolve().then(() => current() && p.getValue(fields[i], 3000)).then((v) => {
+            if (job.pending === session) job.pending = null;
             if (!current()) {
+                recover(i);
                 if (!closed) report(fields[i] + ' ignored superseded getter');
                 return;
             }
@@ -84,11 +114,15 @@ function attach(signals, diag, definition, instance) {
             }
             report(fields[i] + ' first=getter attempt=' + (attempt + 1));
             f.sync = 'Getter';
-            job.seen = session;
-            diag.data(id, i, v);
+            deliver(i, v);
         }).catch(() => {
-            if (!current()) return;
+            if (job.pending === session) job.pending = null;
+            if (!current()) return recover(i);
             report(fields[i] + ' getter failed attempt=' + (attempt + 1));
+            if (job.tracked) {
+                f.sync = job.attempt >= 9 ? 'Read failed' : 'Retry';
+                return recover(i);
+            }
             if (attempt >= 2) { f.sync = 'Read failed'; return; }
             f.sync = 'Retry';
             job.timer = setTimeout(() => {
@@ -110,8 +144,8 @@ function attach(signals, diag, definition, instance) {
         diag.availability(id, up ? 'Online' : 'Offline');
         if (up) fields.forEach((key, i) => {
             if (records[i].notify && !records[i].getter) report(key + ' waiting for initial notification');
-            awaitFirst(i);
-            read(i, 0);
+            if (records[i].getter) read(i, 0);
+            else recover(i);
         });
     }
     // Older bindings may not report the first availability edge. Check
@@ -131,11 +165,12 @@ function attach(signals, diag, definition, instance) {
             startup = setTimeout(() => confirmAvailability(p, attempt + 1), schedule[attempt]);
         }
     }
-    async function subscribe(attempt) {
+    async function subscribe(attempt, only) {
         let failed = false;
         for (let i = 0; i < fields.length; i++) {
             const job = tasks[i], f = records[i], p = proxy;
-            if (closed || job.installed || f.status === 'Connecting field' || f.status === 'Unsupported') continue;
+            if (only !== undefined && only !== i) continue;
+            if (closed || job.busy || job.installed || f.status === 'Connecting field' || f.status === 'Unsupported') continue;
             f.status = 'Connecting field';
             try {
                 if (f.notify) {
@@ -147,19 +182,19 @@ function attach(signals, diag, definition, instance) {
                         if (online === false && previouslyOnline) return;
                         job.revision++;
                         if (online !== true) available(true);
-                        if (job.seen !== epoch) report(fields[i] + ' first=notification');
-                        job.seen = epoch;
-                        clearTimeout(job.timer);
-                        job.timer = null;
+                        if (job.firstEvent !== epoch) {
+                            job.firstEvent = epoch;
+                            report(fields[i] + ' first=notification');
+                        }
                         f.sync = 'Notification';
-                        diag.data(id, i, v);
+                        deliver(i, v);
                     });
                 }
                 if (closed) return;
                 job.installed = true;
                 f.status = f.notify ? 'Subscribed' : 'Getter only';
-                awaitFirst(i);
-                read(i, 0);
+                if (f.getter && job.started !== epoch) read(i, 0);
+                else recover(i);
             } catch (err) {
                 if (closed) return;
                 f.status = 'Failed';
@@ -188,6 +223,7 @@ function attach(signals, diag, definition, instance) {
             record.getter = supported(f && f.getter);
             report(name + ' getter=' + (record.getter ? 'yes' : 'no') + ' notify=' + (record.notify ? 'yes' : 'no'));
             record.schema = f && f.schema;
+            tasks[i].tracked = !!definition.validSample || id === 'FES';
             record.status = record.notify || record.getter ? 'Connecting' : 'Unsupported';
             record.sync = record.notify || record.getter ? 'Waiting' : '-';
             if (id === 'MD' && !i && f && f.schema && Array.isArray(f.schema.e)) {

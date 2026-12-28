@@ -561,3 +561,25 @@ Independent CID emu OR Cluster/HUD bench fixture
 
 - OAP 12204의 앱별 VehicleInformation 정의에서 DataPowerTrain2.statusGearSelectionDrive는 P/R/N/NP와 단수다. 현재 전체 카탈로그에서도 필드를 확인했다. 앱별 권한은 별도 검증한다. 기어 표시 프로그램과 물리적 게이트를 구분한다.
 - 외부 로컬 참고 checkout idrive7-apps 3ae40fb, apps/car_vitals/main.js의 modeOf와 kit/runtime/car.js의 stage·gear 해석을 읽기 전용으로 비교했다. program.js의 2초 S/M 완화는 패들 판정 근거로 쓰지 않는다. 참조 차량의 44쌍에는 패들 구간이 없다. [검증 근거](../report/2026-12-27_21-56-47/README.md) · [판정 및 GearTrace](../apps/taro_drive_mode/DETAIL.md#gear-source). 대상 HU 레버 enum은 UNKNOWN, 모의 입력은 fixture_verified다.
+
+## Speed Camera
+
+MAP은 명시적으로 수신된 0m를 바의 최대 길이로 표시한다. 안내 해제, 빈 이벤트, 수신 만료는 0m로 추정하지 않는다. HUD는 기존 양수 거리 조건을 유지한다. 두 출력은 동일한 읽기 경로와 속도 표본을 사용한다.
+
+**CATALOG_CONFIRMED** · G02 원본 카탈로그 기준. 단속 안내에는 필드 구독과 읽기 전용 조회만 사용한다.
+구독과 조회의 코드 경로는 [main.js](../apps/taro_drive_mode/main.js)와 [camera.js](../apps/taro_drive_mode/camera.js)에 있다.
+
+| 기능 | 서비스와 인스턴스 | 읽기 계약 |
+|---|---|---|
+| 현재 안내 | `de.bmw.infotainment.navigation.guiding.Guidance` · 64282 v7.8 · Main_Instance=128 | `conclusiveDart` rs, getter 28, notifier 32790, event group 22. 안내 상태와 프록시를 공유한다. |
+| 전방 목록 | `de.bmw.infotainment.navigation.guiding.GuidanceEventList` · 64283 v5.0 · Main_Instance=128 | `queryContent` method 4, `viewConfigs` 1개, 차 위치 기준, 필터 `INCLUDE_SPEED_CAMERA`=12, 최대 8개. |
+| 속도 | `de.bmw.infotainment.vehicle.Vehicle2` · 46361 v1.3 · 1 | `statusCarSpeed2.speedVehicleCentreOfGravity` rs, getter 8, notifier 32776, groups 1/3. [Kit Car](../kit/runtime/car.js)의 raw/64 km/h, invalid 65535를 따른다. |
+
+- `conclusiveDart.maneuver` 또는 `viewContent[].eventsInView[]`에서 동일한 union을 읽는다. `speedCamera`는 점 단속, `speedSectionCamera`은 구간 단속이다. 두 타입은 공통 안내 패널을 상속한다. 아이콘과 종료 아이콘만 들어 있는 SpeedCameraInfo에는 제한속도가 없다.
+- `speedLimitAssistInfo.value.reason.speedLimitInfo.speedLimit` UInt32와 speedUnit=KM_P_H(1)이 같은 이벤트에 있을 때만 km/h로 표시한다. 표지판만 전달될 때, 구간 평균속도, 일반 도로 제한속도, 값 없음 또는 신뢰 불가 표시는 사용하지 않는다.
+- `formattedDistance.distance`와 unit=METER(4) 또는 KM(1)을 쌍으로 읽는다. 단위를 알 수 없는 rawDistance, 목적지까지 거리, 길이 하나만으로 종료 거리를 만들지 않는다. 구간의 `isInsideEvent`가 false이면 시작, true이면 종료 후보이다. 구간 안에서 이 거리가 실제로 종점까지의 잔여 거리인지는 **UNVERIFIED**다. 유효한 전체 길이 `formattedLength`보다 크거나 0인 카운트다운은 숨긴다.
+- 목록과 Dart는 독립적으로 2.25초 유효하다. 빈 목록은 목록만 해제한다. 차량 속도는 1.5초 후 점멸 판정에서 제외한다. 조회 결과의 상속된 성공 코드는 NO_ERROR(0)이다. 단위와 일치하는 m/km 접미사도 허용한다. 호출은 활성 출력에서 첫 조회 후 움직임이 수신되거나 카메라를 추적할 때만 초당 최대 한 건이다. 연속 전송 실패 세 번이면 조회를 중지한다. 조회 경로와 구독 경로의 오류는 CHECK에서 구별한다.
+- `WarningSignType`의 SpeedCamera_Korea(23), SpeedRangeCameraStart_Korea(27), SpeedRangeCameraEnd_Korea(28)는 경고 표지 코드다. RIC의 `ric_setNaviInfoEventData`(13), `ric_transNaviInfoEventData`(20)은 전송 메서드이므로 호출하지 않는다. `de.bmw.infotainment.navigation.foresight.MapApiLinksSD` (service 45189, v1.0)의 `linksFrame`(32774), `sdMapMatchedPositionAndMPP`(32776)은 지도 링크 및 경고 표지 참조 후보이며 이벤트와 대응하는 제한속도·잔여거리 계약은 미확인이다.
+- **REFERENCE_CONFIRMED** · [Redline nav](../apps/redline/nav.js), [navlog](../apps/redline/navlog.js)는 기본 안내와 차량 위치 기준 뷰를 처리한다. CarPlay 안내에서 다른 차량의 회전 데이터가 들어온 사례가 있다. 카메라 제공 증거는 별도로 필요하다.
+- **FIXTURE_CONFIRMED** · [BENCH 표본](../kit/tools/bench_taro_gearbox.js)과 [회귀](../kit/tools/test_taro_camera.js)는 모의 입력이다. 앱은 순정 안내, 휴대폰 투영 여부를 조회 조건으로 쓰지 않는다.
+- **UNVERIFIED** · G02의 목적지 없음, 순정 안내, CarPlay 및 Android Auto 각각에서 서비스 권한, 카메라 이벤트 제공, 제한속도 연관, 통과·구간 경계 및 formattedDistance의 단위와 반올림을 확인해야 한다. 이 차량의 실측으로 기록할 때는 비식별 표본과 수신 시각·유효성을 함께 대조한다. 별도 GPS DB 또는 좌표 수집은 없다.

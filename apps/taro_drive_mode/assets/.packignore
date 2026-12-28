@@ -1,6 +1,8 @@
 *.webp
+speedlimit/*.png
 .DS_Store
 cluster/main/*.png
 cluster/drive_mode/*
 cluster/shift_light/*
 hud/shift_light/*
+cluster/speed_limit/*

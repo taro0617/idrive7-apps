@@ -4,13 +4,34 @@
 // Its /signals endpoint already forwards values to run-app.js over IPC.
 const path = require('path');
 const { definitions } = require('../../dist/taro_drive_mode/source/javascript/vehicle');
-const services = definitions().filter((s) => s.id !== 'FES');
+const camera = require('../../dist/taro_drive_mode/source/javascript/camera');
+const services = definitions().filter((s) => s.id !== 'FES').map((s) => s.id === 'NAV' ?
+    Object.assign({}, s, { fields: s.fields.concat(camera.names.dart) }) : s);
+services.push(camera.speedInput);
+
+// Only in the local HU fixture. Send the actual field shapes through the registered handlers.
+function cameraSample({ type, distance, limit, speed }) {
+    const n = camera.names;
+    const obj = {
+        [n.formatted]: { distance: String(distance), unit: n.meter },
+        [n.limit]: { value: { reason: { speedLimitInfo: { speedLimit: limit, speedUnit: n.kmh } } } },
+        [n.inside]: type === 'end',
+    };
+    const cell = type === 'off' ? {} : { [type === 'point' ? n.point : n.section]: obj };
+    return {
+        NAV: { [n.dart]: { [n.cell]: cell } },
+        SPEED: { [n.speedKey]: { [n.speedAttr]: Math.round(speed * 64) } },
+    };
+}
 
 function fixture(hu) {
     const peers = new Map();
     const signals = hu.ctx.signals;
     const spec = (iface) => services.find((s) => s.iface === iface);
     const subscriptions = [];
+    // A BENCH field is change-driven. Replay its last UI selection when
+    // Guidance is attached after startup or rebound for the camera field.
+    let lastGuidance;
     const absent = new Set();
     const failed = new Set();
     const refused = new Set();
@@ -42,8 +63,12 @@ function fixture(hu) {
         if (refused.has(field)) throw new Error('BENCH field refused');
         p.handlers[field] = fn;
         subscriptions.push(field);
+        if (p.id === 'NAV' && field === 'guidanceState' && lastGuidance !== undefined) fn(lastGuidance);
     };
     function inject(sample) {
+        if (sample.NAV && Object.prototype.hasOwnProperty.call(sample.NAV, 'guidanceState')) {
+            lastGuidance = sample.NAV.guidanceState;
+        }
         services.forEach((s) => {
             const p = peers.get(s.id), frame = sample[s.id];
             if (!frame || !p) return;
@@ -61,6 +86,7 @@ function fixture(hu) {
 }
 
 module.exports = fixture;
+module.exports.cameraSample = cameraSample;
 
 // The following two functions run inside the local BENCH page. Use its
 // existing pushSignals()/values() path, including any slider changes.
@@ -88,9 +114,22 @@ function driveControls() {
         }
     };
     let layoutSettings = [];
+    // Remove a key here to restore its row. Keep the complete value map
+    // and the app schema intact, including the saved offsets.
+    const hiddenPositions = new Set([
+        'clusterX', 'clusterY', 'clusterIconTextGap',
+        'clusterCompactTextX', 'clusterCompactTextY',
+        'clusterCompactBlockX', 'clusterCompactBlockY',
+        'clusterBlockOverlap', 'clusterBlockWidth', 'clusterExhaustWidth',
+        'clusterCompactModeX', 'clusterCompactModeY',
+        'clusterExhaustX', 'clusterExhaustY',
+    ]);
     function settings(schema) {
-        layoutSettings = schema.filter((item) => item.type === 'number' || item.key === 'clusterBackgroundEnabled' || item.group === 'Shift Light');
+        const visible = schema.filter((item) => !hiddenPositions.has(item.key) &&
+            !/^clusterCamera.*Height$/.test(item.key));
+        layoutSettings = visible.filter((item) => item.type === 'number' || item.key === 'clusterBackgroundEnabled' || item.group === 'Shift Light' || item.group === 'Speed Camera');
         reset.disabled = !layoutSettings.length;
+        return visible;
     }
     grid.onchange = () => { dirty = true; };
     // Keep the signal selectors next to the MAP instead of below all settings.
@@ -103,11 +142,10 @@ function driveControls() {
     };
     function frame(values) {
         const sample = { exhaust: field('taro-exhaust').value };
-        if (route.value || route.dataset.changed) {
-            sample.NAV = { guidanceState: route.value || null };
-            sample.CP = { projectedGuidanceActive: false };
-            sample.AA = { projectedGuidanceActive: false };
-        }
+        sample.camera = { type: field('taro-camera').value, limit: Number(field('taro-cam0').value),
+            speed: Number(field('taro-cam1').value), distance: Number(field('taro-cam2').value) };
+        sample.priority = field('taro-priority').value;
+        sample.NAV = { guidanceState: route.value || null };
         if (position.value || program.value || stage.value || position.dataset.changed || program.dataset.changed || stage.dataset.changed) {
             const selected = position.value || (position.dataset.changed ? null : 'D');
             const n = selected === 'D' && values.gear;
@@ -140,18 +178,48 @@ function driveControls() {
         ctx.strokeRect(286.5, 72.5, 504, 368);
         ctx.restore();
     }
-    return { frame, gridLines, settings };
+    function cameraInput(s, values) {
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.min = 0;
+        input.max = s.steps[s.steps.length - 1];
+        input.step = 1;
+        // Zero follows Shift Light. Begin stepping at the resolved pixel.
+        if (s.cameraAxis) {
+            input.value = s.cameraAxis.current;
+            input.onkeydown = (event) => {
+                if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                event.preventDefault();
+                const next = input.valueAsNumber + (event.key === 'ArrowUp' ? 1 : -1);
+                if (next >= s.cameraAxis.min && next <= s.cameraAxis.max) {
+                    input.value = next;
+                    input.dispatchEvent(new Event('change'));
+                }
+            };
+        } else input.value = values[s.key];
+        input.onchange = () => {
+            if (s.cameraAxis && input.valueAsNumber > 0) {
+                input.value = Math.max(s.cameraAxis.min, Math.min(s.cameraAxis.max, input.valueAsNumber));
+            }
+            if (input.value !== '' && input.checkValidity()) setSetting(s.key, input.valueAsNumber);
+            else input.value = values[s.key];
+        };
+        return input;
+    }
+    return { frame, gridLines, settings, cameraInput };
 }
 
 function mapPage(html) {
     const marker = 'function pushSignals()';
-    if (!html.includes(marker) || !html.includes('values: values()') || !html.includes('function renderSettings(m) {')) {
+    if (!html.includes(marker) || !html.includes('values: values()') || !html.includes('m.schema.forEach((s) => {')) {
         throw new Error('BENCH Vehicle signals hook changed');
     }
     const controls = [
+        ['camera', 'Speed Camera', [['off', 'OFF'], ['point', 'Point'], ['start', 'Section Start'], ['end', 'Section End']]],
+        ['priority', 'Shift Light', [['', 'Vehicle RPM'], ['on', 'ON'], ['off', 'OFF']]],
         ['exhaust', 'Exhaust Flap (preview)', [['UNKNOWN', 'UNKNOWN'], ['OPEN', 'OPEN'], ['OEM', 'OEM']]],
         ['position', 'Gear Position', [['', 'No sample'], ['D', 'D'], ['P', 'P'], ['R', 'R'], ['N', 'N']]],
-        ['route', 'Navigation Route Guidance', [['', 'Unknown'], ['INACTIVE', 'OFF'], ['ACTIVE', 'ON']]],
+        ['route', 'Navigation Route Guidance', [['INACTIVE', 'OFF'], ['ACTIVE', 'ON'], ['', 'Unknown']]],
         ['program', 'Gear Program', [['', 'No sample'], ['DUNKELSCHALTUNG', 'Auto D'], ['paddle', 'Auto D + Paddle Manual'], ['M_MINUS_PROGRAMM', 'Manual D'], ['S_MINUS_PROGRAMM', 'Sport S']]],
         ['stage', 'Drive Logic', [['', 'Hidden'], ['_1', 'DL 1'], ['_2', 'DL 2'], ['_3', 'DL 3']]],
     ].map(([id, title, options]) =>
@@ -159,9 +227,13 @@ function mapPage(html) {
         options.map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('') +
         '</select></label>').join('');
     return html.replace('<div id="sliders">', '<div id="taro-fixtures">' + controls +
+        ['Limit (km/h)', 'Speed (km/h)', 'Distance (m)'].map((title, i) =>
+            '<label class="srow">' + title + '<input type="number" min="0" id="taro-cam' + i +
+            '" value="' + [80, 84, 600][i] + '"></label>').join('') +
         '<button type="button" id="taro-reset" disabled>Reset Layout Defaults</button></div><div id="sliders">')
         .replace('>Manual</button>', '>Manual (RPM slider)</button>')
-        .replace('function renderSettings(m) {', 'function renderSettings(m) { taroFixtures.settings(m.schema);')
+        .replace("if (s.type === 'bool') {", "if (['clusterCameraPreviewDistance', 'clusterCameraX', 'clusterCameraY'].includes(s.key)) { ctl = taroFixtures.cameraInput(s, m.values); } else if (s.type === 'bool') {")
+        .replace('m.schema.forEach((s) => {', 'taroFixtures.settings(m.schema).forEach((s) => {')
         .replace('<span id="fps">', '<label class="chk"><input id="taro-grid" type="checkbox"> MAP Grid</label><span id="fps">')
         .replace('</button></div>\n      <div id="taro-fixtures">', '</button><button data-v="3">SPORT IND</button><button data-v="9">ECO IND</button></div>\n      <div id="taro-fixtures">')
         .replace(marker, 'const taroFixtures = (' + driveControls.toString() + ')();\n  ' + marker)
@@ -198,12 +270,9 @@ if (entry && path.basename(entry) === 'run-app.js' && path.basename(process.argv
         // Start MAP tuning from the app defaults, preserving other BENCH preferences.
         const manifest = require('../../apps/taro_drive_mode/app.json');
         const keys = new Set([
-            'clusterX', 'clusterY', 'clusterGearModeX', 'clusterGearModeY',
-            'clusterGearNumberX', 'clusterGearNumberY', 'clusterDrivelogicX', 'clusterDrivelogicY',
-            'clusterBottomBarY', 'autoGearDigitGap', 'manualDriveLogicGap', 'driveLogicSegmentGap',
-            'clusterAutoDigitHeight', 'clusterLogicWidth', 'clusterIconTextGap', 'clusterBlockOverlap',
-            'clusterExhaustX', 'clusterExhaustY', 'clusterExhaustWidth',
-            'clusterBlockWidth', 'clusterCompactTextX', 'clusterCompactTextY', 'hudX', 'hudY', 'hudThickness',
+            'clusterX', 'clusterY', 'clusterIconTextGap', 'clusterBlockOverlap', 'clusterExhaustX',
+            'clusterExhaustY', 'clusterExhaustWidth', 'clusterBlockWidth', 'clusterCompactTextX',
+            'clusterCompactTextY', 'hudX', 'hudY', 'hudThickness',
         ]);
         const sets = Object.assign({}, opts.sets);
         for (const item of manifest.settings) {
@@ -211,6 +280,29 @@ if (entry && path.basename(entry) === 'run-app.js' && path.basename(process.argv
         }
         const hu = create(stage, Object.assign({}, opts, { sets }));
         const bench = fixture(hu);
+        const { cameraFrame, cameraAxis } = require(path.join(stage, 'source/javascript/map_camera'));
+        const { mapShiftLayout } = require(path.join(stage, 'source/javascript/layout'));
+        // run-app serializes the schema with each settings snapshot.
+        for (const item of hu.spec.settings) {
+            if (item.key !== 'clusterCameraX' && item.key !== 'clusterCameraY') continue;
+            Object.defineProperty(item, 'cameraAxis', { enumerable: true, get() {
+                const anchor = mapShiftLayout(hu.settings, { iw: 454, ih: 56 });
+                return cameraAxis(cameraFrame(hu.settings, anchor), item.key);
+            } });
+        }
+        // This older Kit lacks sheet-only controls. Forward their local
+        // actions to the same Settings store used by the production list.
+        for (const item of hu.spec.settings) {
+            if (item.stepRange && !item.steps) {
+                const [lo, hi] = item.stepRange;
+                item.steps = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+            } else if (item.sheetSteps) item.steps = item.sheetSteps;
+            else continue;
+            hu.ui.comp('SET_' + item.key.toUpperCase()).on('action', (action) => {
+                const value = item.steps[action.row];
+                if (value !== undefined) hu.settings.set(item.key, value, 'user');
+            });
+        }
         // Host-only preview. Never create a native diagnostic client in this process.
         const exhaust = require(path.join(stage, 'source/javascript/exhaust'));
         let preview;
@@ -240,9 +332,26 @@ if (entry && path.basename(entry) === 'run-app.js' && path.basename(process.argv
             });
             return cv;
         };
+        const originalPreview = {};
+        for (const target of ['cluster', 'hud']) originalPreview[target] = hu.settings.get(target + 'ShiftPreview');
+        let lastCamera, priority = '';
+        const repeat = () => {
+            if (lastCamera) bench.inject(cameraSample(lastCamera));
+        };
+        const heartbeat = setInterval(repeat, 700);
+        heartbeat.unref();
         process.on('message', (message) => {
             const frame = message.t === 'signals' && message.values && message.values.gearbox;
             if (!frame) return;
+            lastCamera = frame.camera;
+            repeat();
+            if (frame.priority !== undefined && frame.priority !== priority) {
+                priority = frame.priority;
+                for (const prefix of ['cluster', 'hud']) {
+                    const on = priority ? priority === 'on' : originalPreview[prefix];
+                    hu.settings.set(prefix + 'ShiftPreview', on, 'app');
+                }
+            }
             if (frame.open) hu.ui.open('CHECK');
             if (frame.close) hu.ui.close('CHECK');
             if (preview && frame.exhaust !== lastFlap && ['UNKNOWN', 'OPEN', 'OEM'].includes(frame.exhaust)) {
@@ -252,7 +361,7 @@ if (entry && path.basename(entry) === 'run-app.js' && path.basename(process.argv
             // Reuse BENCH's manual RPM slider with the Kit CDS wire scale.
             const rpm = message.values.rpm;
             frame.RPM = { statusEngineSpeed2: { actualValueRPMEngineCrankshaft:
-                message.mode === 'manual' && Number.isFinite(rpm) ? Math.round(rpm * 4) : 65535 } };
+                priority !== 'off' && message.mode === 'manual' && Number.isFinite(rpm) ? Math.round(rpm * 4) : 65535 } };
             bench.inject(frame);
             if (frame.button) {
                 const target = (hu.display.pageTargets || []).find((item) => item.key === frame.button);

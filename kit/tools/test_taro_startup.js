@@ -214,6 +214,14 @@ async function test() {
     hu.settings.set('clusterShiftP', true);
     only('RPM').handlers.statusEngineSpeed2({ actualValueRPMEngineCrankshaft: 10000 });
     assert(has(454, 56) && hudLight(), 'confirmed P with explicit opt-in');
+    only('RPM').handlers.statusEngineSpeed2({ actualValueRPMEngineCrankshaft: 3200 });
+    assert(!has(454, 56) && !hudLight());
+    hu.settings.set('clusterShiftTest', true);
+    assert(has(454, 56) && hudLight(), 'test mode must re-evaluate cached 800 RPM');
+    hu.settings.set('clusterShiftTest', false);
+    assert(!has(454, 56) && !hudLight(), 'normal thresholds restored at the same RPM');
+    only('RPM').handlers.statusEngineSpeed2({ actualValueRPMEngineCrankshaft: 10000 });
+    console.log('PASS P opt-in Test Mode ON/OFF on a single 800 RPM sample');
     assert.deepStrictEqual([hudLight().x, hudLight().y, hudLight().w, hudLight().h], [278, 100, 402, 35]);
     assert.strictEqual(hud.layers.get(1), oldLine);
     hu.settings.set('clusterShiftP', false);
@@ -233,6 +241,35 @@ async function test() {
     md.handlers.dataDisplayGearbox({ [program]: 'M_MINUS_PROGRAMM', [logic]: '_2' });
     assert(has(454, 56), 'cached 2500 RPM must illuminate at manual entry');
     assert(hudLight());
+    for (const target of ['hud', 'cluster']) {
+        hu.settings.set(target + 'CameraPreview', true);
+        const ring = () => Array.from((target === 'hud' ? hud : map).layers.values()).some((l) =>
+            l.visible !== false && (target === 'hud' ? l.iw === 62 && l.ih === 62 && l.z === -998 :
+                    l.iw === 300 && l.ih === 62 && l.z === -997));
+        assert(ring(), target + ' camera missing over shift');
+        speed(22000);
+        assert(ring() && !(target === 'hud' ? hudLight() : has(454, 56)));
+        speed(10000);
+        hu.settings.set(target + 'CameraPreview', false);
+        assert(!ring() && hudLight() && has(454, 56), target + ' release must restore both shift lights');
+    }
+    console.log('PASS two independent camera previews over live shift, release restores latest RPM');
+    md.handlers.dataDisplayGearbox({ [program]: 'DUNKELSCHALTUNG', [logic]: '_2' });
+    const guide = only('NAV');
+    const guidance = guide.handlers[services.find((s) => s.id === 'NAV').fields[0]];
+    const subscriptions = [vi.count, md.count, fes.count];
+    const recovered = () => has(98, 78) && has(48, 21);
+    guidance('ACTIVE');
+    assert(!recovered());
+    guidance('INACTIVE');
+    assert(recovered(), 'route exit without a new gear event: ' + logs.slice(-6) + ' ' + map.layers.size);
+    const damaged = Array.from(map.layers).find((pair) => pair[1].iw === 48 && pair[1].ih === 21);
+    map.emit('layer', damaged[0], 'error');
+    await settle();
+    assert(recovered(), 'missing layer must be replayed from live data');
+    assert.deepStrictEqual([vi.count, md.count, fes.count], subscriptions);
+    console.log('PASS active -> idle, layer error replay without a new sample or subscription');
+    md.handlers.dataDisplayGearbox({ [program]: 'M_MINUS_PROGRAMM', [logic]: '_2' });
     const afterStart = frames.length;
     speed(10500);
     assert.strictEqual(frames.length, afterStart);
@@ -353,7 +390,7 @@ async function test() {
     const silent = only('VI');
     const key = 'statusGearboxDrive';
     const replaced = silent.handlers[key];
-    await delay(2650);
+    await delay(3150);
     assert.strictEqual(silent.count, 4);
     assert.strictEqual(silent.reads.length, 0);
     assert.notStrictEqual(silent.handlers[key], replaced);

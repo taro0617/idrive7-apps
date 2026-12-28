@@ -19,6 +19,15 @@ def mode_names():
 def compile_sprites(app, store=False):
     app = Path(app)
     root = app / 'assets/cluster/main'
+    # Explicit whitelist: the reference sheet and unrelated files stay local.
+    speed = {
+        'speed_background': ((300, 62), ('white', 'red')),
+        'speed_bar': ((239, 36), ('white', 'red')),
+        'speed_camera': ((28, 20), ('black', 'white')),
+        'speed_number': ((148, 22), ('black', 'white')),
+        'speed_meter_number_small': ((100, 17), ('black', 'white')),
+        'speed_meter_m': ((15, 12), ('black', 'white')),
+    }
     dest = app / 'gear.pack'
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
@@ -60,6 +69,13 @@ def compile_sprites(app, store=False):
         else:
             if not shutil.which('magick'):
                 raise SystemExit('MAP sprites require ImageMagick 7 (brew install imagemagick)')
+            for stem, (size, colours) in speed.items():
+                for colour in colours:
+                    key = stem + '_' + colour
+                    sprite = read(root.parent / 'speed_limit' / (key + '.png'))
+                    if sprite[:2] != size:
+                        raise ValueError('Expected %s: %s' % (size, key))
+                    save(key, *sprite)
             split(root / 'gear_PRND.png', 'PRND')
             split(root / 'gear_ditgits.png', '0123456789-')
             for i in range(1, 9):
@@ -68,6 +84,34 @@ def compile_sprites(app, store=False):
                 save('dl' + str(i), *read(root / ('gear_drive_logic_%d.png' % i)))
             save('bar', *read(root / 'bar.png'))
             save('exhaust', *read(root / 'exhaust.png'))
+            icons = root.parent.parent / 'speedlimit'
+            for part in ('on', 'off'):
+                file = next(icons.glob('*limit_' + part + '.png'))
+                ring = read(file)
+                if ring[:2] != (62, 62):
+                    raise ValueError('Invalid speed limit sprite')
+                save('camera_' + part, *ring)
+            # Opaque black matte, not a 10-cell atlas. Isolate the ten white
+            # glyphs in reading order and store both ink colours at build time.
+            width, height, data = read(icons / 'speed_digits.png')
+            mask = data[::4]
+            occupied = [max(mask[x::width]) >= 128 for x in range(width)]
+            runs = []
+            for x, on in enumerate(occupied):
+                if on and (x == 0 or not occupied[x - 1]):
+                    runs.append([x, x])
+                if on:
+                    runs[-1][1] = x + 1
+            if len(runs) < 10:
+                raise ValueError('Missing digit in speed_digits.png')
+            for n, (left, right) in enumerate(runs[:10]):
+                ys = [y for y in range(height) if max(mask[y*width+left:y*width+right]) >= 128]
+                top, bottom = min(ys), max(ys) + 1
+                indices = [y*width+x for y in range(top,bottom) for x in range(left,right)]
+                for label, rgb in [('limit', bytes(3)), ('metres', bytes([255]*3))]:
+                    glyph = b''.join(rgb + bytes([mask[i]]) for i in indices)
+                    save('camera_' + label + str(n), right-left, bottom-top, glyph)
+
             background = read(root / 'cluster_background.png')
             if background[:2] != (1088, 480):
                 raise ValueError('Expected a 1088x480 MAP background')
@@ -91,6 +135,9 @@ def compile_sprites(app, store=False):
         expected = set('PRND0123456789-') | {'bar', 'exhaust'} | {'auto%d' % i for i in range(1, 9)} | {'dl1', 'dl2', 'dl3'}
         if not store:
             expected.add('background')
+            expected.update(stem + '_' + colour for stem, (_, colours) in speed.items() for colour in colours)
+            expected.update(('camera_on','camera_off'))
+            expected.update('camera_' + part + str(i) for part in ('limit','metres') for i in range(10))
             expected.update('shift_light_hud_' + str(i) for i in list(range(9)) + ['red'])
             expected.update('shift_light_' + str(i) for i in list(range(9)) + ['red'])
         expected.update('mode_' + key for key in mode_names())

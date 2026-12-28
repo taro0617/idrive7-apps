@@ -1,0 +1,303 @@
+'use strict';
+
+// Uses the production decoder, Kit speed scale, image cache and layer client contract.
+const assert = require('assert');
+const path = require('path');
+const root = path.resolve(__dirname, '../../dist/taro_drive_mode/source/javascript');
+const { cameraSample } = require('./bench_taro_gearbox');
+const { Cameras, Widget, names, event, nearest, query, metres } = require(path.join(root, 'camera'));
+const { ShiftLights, ImageLayers } = require(path.join(root, 'detail'));
+const unit = require('../../apps/taro_drive_mode/app.json');
+const values = Object.fromEntries(unit.settings.map((v) => [v.key, v.default]));
+const settings = { get: (key) => values[key] };
+const fixture = (type, distance, speed, limit = 80) => cameraSample({ type, limit, distance, speed });
+const point = fixture('point', 600, 83);
+const dart = (sample) => sample.NAV[names.dart];
+const decode = (sample) => event(dart(sample)[names.cell]);
+const reply = (items) => ({ [names.view]: [{ [names.events]: items.map(dart) }] });
+
+function decoding() {
+    assert.strictEqual(metres({ distance: '0', unit: names.meter }), 0);
+    assert.strictEqual(metres({ distance: '0,6', unit: 'KM' }), 600);
+    for (const v of ['1,000', '-1', '450 ft', '', '999999']) {
+        assert.strictEqual(metres({ distance: v, unit: names.meter }), null);
+    }
+    for (const type of ['point', 'start', 'end']) {
+        assert.deepStrictEqual(decode(fixture(type, 233, 40)), { kind: type, limit: 80, distance: 233 });
+    }
+    assert.strictEqual(metres({ distance: '450 m', unit: names.meter }), 450);
+    assert.strictEqual(metres({ distance: '0,5 km', unit: 'KM' }), 500);
+    assert.strictEqual(metres({ distance: '450 km', unit: names.meter }), null);
+    const success = reply([point]);
+    success[names.error] = 'NO_ERROR';
+    assert.strictEqual(nearest(success).limit, 80);
+    const last = fixture('end', 9, 84, 100);
+    assert.strictEqual(nearest(reply([point, last])).distance, 9);
+    for (const v of [null, {}, { [names.error]: 2 }, { [names.view]: [] }]) assert.strictEqual(nearest(v), null);
+    const sign = dart(last)[names.cell][names.section];
+    sign[names.length] = { distance: '8', unit: names.meter };
+    assert.strictEqual(decode(last), null);
+    for (const change of [{[names.limit]: null}, {[names.invalid]: true}, {[names.formatted]: null}]) {
+        assert.strictEqual(event({ [names.point]: Object.assign({}, dart(point)[names.cell][names.point], change) }), null);
+    }
+    assert.strictEqual(decode(fixture('point', 1, 100, 0)), null);
+    console.log('PASS camera point/section, units, invalid and nearest event');
+}
+
+function clusterPixels() {
+    const read = require(path.join(root, 'binary'))('gear');
+    const meta = JSON.parse(read('sizes.json').toString());
+    assert.strictEqual(Object.keys(meta).filter((x) => x.startsWith('speed_')).length, 12);
+    assert(!Object.keys(meta).some((key) => /sample|speed_number_.*\d$/.test(key)));
+    const lights = new ShiftLights(settings);
+    const model = lights.cameras = new Cameras(settings, () => {});
+    const map = new ImageLayers('map', settings, lights);
+    const view = new Widget(map);
+    const anchor = { x: 317, y: 52, w: 454, h: 56 };
+    let writes = 0, bytes = 0, edits = 0;
+    const cr = {
+        image(box) {
+            assert.strictEqual(box.iw, box.w);
+            assert.strictEqual(box.ih, box.h);
+            return Object.assign({ pixels: Buffer.alloc(box.w * box.h * 4) }, box);
+        },
+        pixels(ref, rects, src) {
+            writes++;
+            bytes += src.length;
+            if (!rects) src.copy(ref.pixels);
+            else {
+                let off = 0;
+                for (const r of rects) {
+                    for (let row = 0; row < r.h; row++) {
+                        src.copy(ref.pixels, ((r.y + row) * ref.iw + r.x) * 4, off, off + r.w * 4);
+                        off += r.w * 4;
+                    }
+                }
+                assert.strictEqual(off, src.length);
+            }
+            return true;
+        },
+        set(ref, props) { edits++; Object.assign(ref, props); },
+        drop(ref) { ref.dropped = true; },
+    };
+    const ref = (key) => map.layers.get('camera_' + key).ref;
+    const source = (name) => read('speed_' + name + '.rgba');
+    const render = (limit, distance, flash) => view.draw(cr, anchor, { limit, distance, flash });
+    function region(buf, stride, x, y, w, h) {
+        const out = Buffer.alloc(w * h * 4);
+        for (let j = 0; j < h; j++) {
+            const off = ((j + y) * stride + x) * 4;
+            buf.copy(out, j * w * 4, off, off + w * 4);
+        }
+        return out;
+    }
+    const compact = source('meter_number_small_black'), white = source('bar_white');
+    const cases = [[600,119], [450,149], [300,179], [150,209], [99,219], [9,237], [0,239]];
+    try {
+        for (const limit of [30, 50, 80, 100, 110, 120]) {
+            let sign;
+            for (const [d, width] of cases) {
+                render(limit, d, false);
+                assert(view.visible, 'MAP image pack missing');
+                const body = ref('face_off'), bar = ref('bar_off'), digits = ref('digits_off');
+                assert.deepStrictEqual([body.x, body.y, body.iw, body.ih], [395,49,300,62]);
+                assert.deepStrictEqual([bar.x - body.x, bar.y - body.y], [57,13]);
+                assert(bar.z < body.z && body.z < digits.z);
+                assert.deepStrictEqual(region(body.pixels, 300, 70, 21, 28, 20), source('camera_black'));
+                assert.deepStrictEqual(region(body.pixels, 300, 143, 30, 15, 12), source('meter_m_black'));
+                const run = String(d).padStart(3, ' ');
+                for (let i = 0; i < 3; i++) {
+                    const letter = region(body.pixels, 300, 106 + i * 11, 24, 10, 17);
+                    const col = '1234567890'.indexOf(run[i]);
+                    assert.deepStrictEqual(letter, col < 0 ? Buffer.alloc(680) : region(compact, 100, col * 10, 0, 10, 17));
+                }
+                if (!sign) sign = Buffer.from(digits.pixels);
+                assert.deepStrictEqual(digits.pixels, sign);
+                assert.deepStrictEqual(region(bar.pixels, 239, width - 18, 0, 18, 36), region(white, 239, 221, 0, 18, 36));
+                assert(!region(bar.pixels, 239, width, 0, 239 - width, 36).some(Boolean));
+                const old = writes;
+                render(limit, d, false);
+                assert.strictEqual(writes, old);
+            }
+        }
+        render(80, 600, true);
+        const total = writes, stable = edits;
+        for (let i = 0; i < 100; i++) view.ring(i % 2 !== 0);
+        assert.strictEqual(map.layers.size, 6);
+        assert.strictEqual(edits - stable, 600);
+        assert.strictEqual(total, writes);
+        const before = bytes;
+        render(80, 599, true);
+        assert.strictEqual(bytes - before, 2 * 32 * 17 * 4);
+        for (const phase of ['on', 'off']) {
+            assert.strictEqual(ref('face_' + phase).x, 395);
+            assert.strictEqual(ref('digits_' + phase).y, 69);
+        }
+        model.session = values.clusterCameraPreview = values.hudCameraPreview = true;
+        for (const [distance, width] of cases) {
+            values.clusterCameraPreviewDistance = distance;
+            const sample = model.get('cluster');
+            assert.strictEqual(sample.distance, distance);
+            assert.strictEqual(model.get('hud').distance, 600);
+            view.draw(cr, anchor, sample);
+            assert.strictEqual(view.phases[0].width, width);
+        }
+        const uploads = writes;
+        values.clusterCameraScale = 120;
+        model.revision++;
+        view.draw(cr, anchor, model.get('cluster'));
+        assert.strictEqual(ref('face_off').w, 360);
+        assert.strictEqual(writes, uploads);
+        Object.assign(values, Object.fromEntries(unit.settings.map((v) => [v.key, v.default])));
+        view.hide();
+        assert(!model.timer);
+        assert(!Array.from(map.layers.values()).some((l) => l.visible));
+        console.log('PASS MAP 42 combinations, original icon/unit, aligned atlas, round 18px cap and 100 flips with 0 pixel uploads');
+    } finally {
+        view.hide();
+    }
+}
+
+async function run() {
+    decoding();
+    clusterPixels();
+    const surfaces = [], lamps = new ShiftLights(settings);
+    let updates = 0;
+    const model = lamps.cameras = new Cameras(settings, () => { updates++; redraw(); });
+    const cr = {
+        image: (spec) => Object.assign({}, spec),
+        pixels: (ref, rects, buf) => {
+            const pixels = rects ? rects.reduce((sum, r) => sum + r.w * r.h, 0) : ref.iw * ref.ih;
+            assert(Buffer.isBuffer(buf) && buf.length === pixels * 4);
+            ref.uploads = (ref.uploads || 0) + 1;
+            return true;
+        },
+        set(ref, patch) { Object.assign(ref, patch); },
+        drop(ref) { ref.released = true; },
+    };
+    for (const target of ['map','hud']) {
+        const surface = new ImageLayers(target, settings, lamps);
+        const anchor = target === 'hud' ? { x: 289, y: 100, w: 402, h: 35 } : { x: 397, y: 110, w: 295, h: 36 };
+        const prefix = target === 'map' ? 'cluster' : 'hud';
+        values[prefix + 'CameraEnabled'] = true;
+        values[prefix + 'ShiftEnabled'] = true;
+        surfaces.push({ surface, anchor, prefix, widget: new Widget(surface) });
+    }
+    function redraw() {
+        for (const { widget, anchor, prefix } of surfaces) widget.draw(cr, anchor, model.get(prefix));
+    }
+    const send = (f) => {
+        model.input('speed', f.SPEED[names.speedKey]);
+        model.input('dart', dart(f));
+    };
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    model.start({}, false, true, true);
+    try {
+        send(fixture('point', 601, 83));
+        assert.strictEqual(model.live, null);
+        send(point);
+        assert.strictEqual(model.live.flash, false);
+        assert(!model.timer);
+        const rings = surfaces.map((s) => s.widget.box.x);
+        const old = updates;
+        for (let n = 0; n < 500; n++) send(point);
+        assert.strictEqual(updates, old);
+        send(fixture('point', 600, 84));
+        const timer = model.timer;
+        assert(timer && model.period === 500 && model.outputs.size === 2);
+        await wait(535);
+        const face = (s) => s.target === 'map' ? 'camera_face_' : 'camera_';
+        for (const { surface } of surfaces) assert(surface.layers.get(face(surface) + 'off').visible);
+        await wait(500);
+        for (const { surface } of surfaces) {
+            assert(surface.layers.get(face(surface) + 'on').visible);
+            for (const layer of surface.layers.values()) assert.strictEqual(layer.ref.uploads, 1);
+        }
+        const currentTimer = model.timer;
+        for (const d of [101, 99, 9, 1]) {
+            send(fixture('point', d, 84));
+            assert.strictEqual(model.timer, currentTimer);
+            assert.deepStrictEqual(surfaces.map((s) => s.widget.box.x), rings);
+        }
+        lamps.cameras = model;
+        for (const stage of [0, 'flash', 'red', null]) {
+            lamps.stage = stage;
+            for (const prefix of ['hud', 'cluster']) {
+                assert.strictEqual(lamps.display(prefix), 'camera');
+                values[prefix + 'CameraEnabled'] = false;
+                assert.strictEqual(lamps.display(prefix), stage);
+                values[prefix + 'CameraPreview'] = true;
+                assert.strictEqual(lamps.display(prefix), 'camera');
+                values[prefix + 'CameraPreview'] = false;
+                values[prefix + 'CameraEnabled'] = true;
+            }
+        }
+        values.clusterCameraEnabled = false;
+        redraw();
+        assert.strictEqual(model.outputs.size, 1);
+        assert(!surfaces[0].widget.visible);
+        model.input('speed', null);
+        assert.strictEqual(model.timer, null);
+        assert.strictEqual(model.live.flash, false);
+        send(fixture('off', 10, 40));
+        assert.strictEqual(model.live, null);
+        send(fixture('point', 0, 84));
+        assert.strictEqual(model.live, null);
+        assert.strictEqual(model.mapLive.distance, 0);
+        send(fixture('off', 0, 0));
+        assert.strictEqual(model.mapLive, null);
+        console.log('PASS 601/600m, +3/+4, 500ms phases, one clock, fixed origin, camera priority and no redundant uploads');
+
+        let calls = 0, closed = 0, release, availability;
+        const signals = {
+            proxy: async (iface, instance) => {
+                assert.strictEqual(iface, names.list);
+                assert.strictEqual(instance, names.instance);
+                return { shutdown: () => { closed++; } };
+            },
+            onAvailable: async (_, fn) => { availability = fn; fn(true); },
+            call: async (proxy, method, params) => {
+                calls++;
+                assert.strictEqual(method, names.query);
+                assert.deepStrictEqual(params, query());
+                return new Promise((r) => { release = r; });
+            },
+        };
+        model.start(signals, true, true, true);
+        model.start(signals, true, true, true);
+        await wait(15);
+        assert.strictEqual(calls, 1);
+        availability(false);
+        release(reply([point]));
+        await wait(10);
+        assert.strictEqual(model.live, null);
+        availability(true);
+        await wait(30);
+        assert.strictEqual(calls, 2);
+        release(reply([point]));
+        await wait(20);
+        assert.strictEqual(model.live.distance, 600);
+        model.input('list', null, 'query');
+        assert.strictEqual(model.live, null);
+        send(point);
+        model.input('list', null, 'no camera in view');
+        assert(model.live, 'empty view must not erase a fresh notifier');
+        const originalNow = Date.now;
+        try {
+            Date.now = () => originalNow() + 2500;
+            model.compute();
+            assert.strictEqual(model.live, null);
+        } finally { Date.now = originalNow; }
+        model.start(signals, true, false, false);
+        await wait(10);
+        assert.strictEqual(closed, 1);
+        assert.strictEqual(model.live, null);
+        console.log('PASS read-only query reconnect, stale response ignored, cancellation');
+    } finally {
+        model.start({}, false, false, false);
+        surfaces.forEach((s) => s.widget.hide());
+    }
+}
+
+run().catch((err) => { console.error(err); process.exitCode = 1; });
+

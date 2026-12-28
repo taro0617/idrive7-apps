@@ -33,6 +33,7 @@ class Widget {
             if (!value && this.client) this.close();
             return;
         }
+        this.repaired = null;
         this.value = value;
         if (!value) {
             this.close();
@@ -60,20 +61,32 @@ class Widget {
         this.blocked = false;
         this.trace('connect');
         const cr = this.client = new ClusterRender('taro_drive_mode', process.env.HUD_CLUSTER_SOCKET);
+        // One deferred replay per layout. Never request vehicle data on a
+        // renderer rejection or retry a surface parked by native guidance.
+        const repair = (ref) => {
+            if (!this.owns(ref)) return;
+            this.drop();
+            if (this.repaired === this.value) return;
+            this.repaired = this.value;
+            setImmediate(() => {
+                if (cr === this.client && !this.hasImage()) this.present();
+            });
+        };
         cr.on('ready', () => {
+            this.repaired = null;
             this.blocked = false;
             this.trace('ready ' + (this.value ? 'state cached' : 'awaiting data'));
             if (!this.hasImage()) this.present();
         });
         cr.on('layer', (ref, status) => {
             if (!this.owns(ref)) return;
-            if (this.target !== 'hud') this.log.info(this.target + ' overlay: ' + status);
-            if (status === 'error') this.drop();
+            if (this.target !== 'hud' || status === 'error') this.log.info(this.target + ' overlay: ' + status);
+            if (status === 'error') repair(ref);
         });
         cr.on('target', (name, status, holder, reason, guideDisabled, disabled) => {
             if (name !== this.target) return;
             // The target event describes our surface, not the visibility of the car's BC widget.
-            if (name !== 'hud') this.log.info(name + ' target: ' + status + ' ' + (reason || ''));
+            if (name !== 'hud' || disabled || this.blocked || status !== 'active') this.log.info(name + ' target: ' + status + ' ' + (reason || ''));
             if (disabled || status === 'unavailable' || status === 'parked' || status === 'waiting') {
                 this.blocked = true;
                 if (this.pauseLight) this.pauseLight();
@@ -91,7 +104,7 @@ class Widget {
         });
         cr.on('refused', (op, ref, reason) => {
             this.log.warn(this.target + ': ' + op + ' refused: ' + reason);
-            if (this.owns(ref)) this.drop();
+            repair(ref);
         });
         cr.connect();
     }

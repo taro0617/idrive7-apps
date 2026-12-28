@@ -18,7 +18,7 @@ APP = 'taro_drive_mode'
 TOOLS = Path(__file__).resolve().parent
 SOURCE = Path(build.APPS) / APP
 LOCK = TOOLS / 'taro_drive_mode.release.json'
-MODULES = ('main', 'binary', 'gear', 'drive_mode', 'check', 'detail', 'gearbox', 'exhaust', 'vehicle', 'subscription', 'cluster_render_client', 'hud', 'layout', 'menu', 'mode', 'panel', 'widget')
+MODULES = ('main', 'camera', 'map_camera', 'binary', 'gear', 'drive_mode', 'check', 'detail', 'gearbox', 'exhaust', 'vehicle', 'subscription', 'cluster_render_client', 'hud', 'layout', 'menu', 'mode', 'panel', 'widget')
 
 
 def stage(root):

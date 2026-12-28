@@ -35,6 +35,7 @@ class Panel extends Widget {
     }
 
     pauseLight() {
+        this.detail.hideCamera();
         this.detail.stopLight(this.client);
     }
 
@@ -51,7 +52,8 @@ class Panel extends Widget {
         const family = state && state.quality === 'valid' && icons[state.name];
         const engine = !family ? null : state.name === 'ECO_PRO_INDIVIDUAL' ? 'efficient_individual' :
             family === 'eco' ? 'efficient' : family === 'sport_plus' ? 'sportplus' : family;
-        const value = allowed ? 'detail' : compact && engine ? 'compact' : null;
+        const value = allowed ? 'detail' : compact && engine ? 'compact' :
+            on && this.lights.cameras && this.lights.cameras.get('cluster') ? 'camera' : null;
         if (value !== this.value && this.value) this.drop();
         this.engine = engine;
         if (value !== this.value) this.update(value && { quality: 'valid', name: value });
@@ -81,12 +83,13 @@ class Panel extends Widget {
         this.present();
     }
 
-    hasImage() { return this.detail.active.size > 0; }
+    hasImage() { return this.detail.active.size > 0 || !!(this.detail.camera && this.detail.camera.visible); }
 
     owns(ref) { return super.owns(ref) || this.detail.owns(ref); }
 
     draw() {
         if (!this.supports(this.client)) return this.drop();
+        if (this.value === 'camera') return this.detail.updateLight(this.client, true);
         this.detail.draw(this.client, this.view, this.engine, this.value === 'compact');
     }
 

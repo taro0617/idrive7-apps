@@ -3,25 +3,46 @@
 const mgu = require('./kit/mgu');
 const { decode, iface, field, member } = require('./mode');
 const { Hud } = require('./hud');
-const { normalize, coordinate, offsets, modeOffsets } = require('./layout');
+const { normalize, coordinate, modeOffsets } = require('./layout');
 const { Panel } = require('./panel');
 const { diagnostics, attach, raw } = require('./gearbox');
-const { definitions, snapshot, leverGate, confirmedPosition } = require('./vehicle');
+const { definitions, readRpm, snapshot, leverGate, confirmedPosition } = require('./vehicle');
 
 function background(ctx) {
     const settings = ctx.settings;
     // Kit loads persisted Settings before background(), including autostart
     // without a CID. Never reset existing switches or read a second copy.
+    // Position and size choices are Kit list rows, not static HU component strings.
+    for (const item of ctx.spec.settings) {
+        if (item.sheetSteps) item.steps = item.sheetSteps;
+    }
     normalize(settings);
     const init = (message) => ctx.log.info('[DriveInit] ' + Date.now() + ' ' + message);
     const { ShiftLights } = require('./detail');
+    function stopCalibration() {
+        for (const target of ['cluster', 'hud']) {
+            const key = target + 'CameraPreview';
+            if (settings.get(key)) settings.set(key, false, 'app');
+        }
+    }
+    stopCalibration();
     const lights = new ShiftLights(settings);
+    const { Cameras, speedInput, names } = require('./camera');
+    const cameras = new Cameras(settings, cluster, init);
+    lights.cameras = cameras;
     const hud = new Hud(ctx.log, settings, lights);
     const panel = new Panel(ctx.log, settings, lights);
     const diag = diagnostics(Date.now);
     const model = diag.model;
     const active = new Map();
     const specs = definitions();
+    const nav = specs.find((s) => s.id === 'NAV');
+    const cameraDart = nav.fields.length;
+    const combined = Object.assign({}, nav, { fields: nav.fields.concat(names.dart) });
+    const validRoute = nav.usable;
+    combined.usable = (v, i) => i === cameraDart ? !!v && typeof v === 'object' : validRoute(v);
+    specs.push(speedInput);
+    let withCamera = false;
     let state = null, listener, stopped = false, paused = false, checkVisible = false;
     const nativeSignals = ctx.signals.hasNative && ctx.signals.hasNative();
     const liveSession = () => !stopped && !paused && !sleeping && !ignitionOff;
@@ -97,13 +118,32 @@ function background(ctx) {
     function outputReady(widget) {
         return liveSession() && (!starting || widget.hasImage());
     }
-    function hudLight() {
-        return outputReady(hud) && enabled('hud') ? lights.output('hud') : null;
+    let rawRpm, lastShiftReason, lastShiftLog = 0;
+    function diagnoseShift() {
+        const reason = lights.reason || 'active';
+        const now = Date.now();
+        if (reason === lastShiftReason || (lastShiftLog && now - lastShiftLog < 1500)) return;
+        lastShiftReason = reason;
+        lastShiftLog = now;
+        init('Shift ' + reason + ' raw=' + rawRpm + ' rpm=' + lights.rpm + ' program=' + lights.mode +
+            ' MAP=' + panel.value + ' HUD=' + enabled('hud'));
     }
 
+    function hudLight() {
+        return outputReady(hud) && enabled('hud') ? lights.display('hud') : null;
+    }
+
+    let nextCheckSample = 0;
     function sampleSpeed(rpm) {
-        if (!lights.sample(rpm, lights.mode)) return;
-        panel.refreshLight();
+        const changed = lights.sample(rpm, lights.mode);
+        if (lights.reason !== lastShiftReason) diagnoseShift();
+        if (checkVisible && Date.now() >= nextCheckSample) {
+            nextCheckSample = Date.now() + 1000;
+            cluster();
+            return;
+        }
+        if (!changed) return;
+        if (!cameras.get('cluster')) panel.refreshLight();
         hud.setFrame(hudLight());
     }
 
@@ -120,18 +160,33 @@ function background(ctx) {
 
     function cluster() {
         const view = snapshot(model, state);
+        if (panel.view && panel.view.guidance !== view.guidance) {
+            init('MAP guidance=' + view.guidance + ' VI=' + (view.position || '?') +
+                ' gear=' + view.gear + ' program=' + view.mode + ' DL=' + (view.step || '-') +
+                ' engine=' + view.engine + ' steering=' + view.steering + ' suspension=' + view.suspension);
+        }
         if ((preview || reading || readStatus !== 'NOT READ') && !parkedForTest()) clearTests();
         if (preview && (!enabled('cluster') || exhaust.requested || exhaust.pending)) endPreview();
         view.flapPreview = preview;
         view.flap = exhaust.confirmed;
         const on = outputReady(panel) && enabled('cluster');
+        const previous = panel.value;
         panel.render(on, state, view);
+        if (previous !== panel.value) init('MAP layout=' + panel.value + ' subscribed VI=' + active.has('VI') +
+            ' MD=' + active.has('MD') + ' FES=' + active.has('FES'));
+        diagnoseShift();
+        const unchangedCamera = hud.frame === 'camera';
         hud.setFrame(hudLight());
+        if (unchangedCamera && hud.frame === 'camera') hud.present();
         if (nativeSignals && on && !state && (detail() || enabled('clusterIcon'))) panel.prepare();
         if (!checkVisible) return;
         const rows = [];
-        rows.push(['Guidance / BMW, CarPlay, AA', view.guidance + '   ' +
-            [view.native, view.carplay, view.android].map((v) => v === undefined ? '?' : String(v)).join('   /   ')]);
+        rows.push(['Shift raw / RPM / program', [rawRpm, lights.rpm, lights.mode].map((v) => v == null ? '?' : String(v)).join(' / ')]);
+        rows.push(['Shift / MAP / HUD', [lights.reason, panel.value, hudLight()].map((v) => v == null ? '-' : String(v)).join(' / ')]);
+        rows.push(['Camera list / Dart', [cameras.reasons.list, cameras.reasons.dart].map((v) => v || '--').join(' / ')]);
+        rows.push(['Limit / speed km/h / m', [cameras.live && cameras.live.limit, cameras.speed,
+            cameras.live && cameras.live.distance].map((v) => v == null ? '--' : Math.round(v)).join(' / ')]);
+        rows.push(['Guidance / BMW', view.guidance + '   ' + (view.native === undefined ? '?' : String(view.native))]);
         rows.push(['Gear   /   Program + DL', view.gear + '   /   ' + (view.shift || '--')]);
         rows.push(['VI position / actual / selection', (view.position || '--') + ' / ' +
             [0, 1].map((i) => {
@@ -143,7 +198,6 @@ function background(ctx) {
         rows.push([view.engineLabel + ' / STEERING / SUSPENSION',
             [view.engine, view.steering, view.suspension].join('   /   ')]);
         specs.forEach((def) => {
-            if (def.id === 'RPM') return;
             const svc = model[def.id];
             const status = svc.fields.map((r) => r.status + ' / ' + (r.sync || '-')).join('    ');
             rows.push([def.id + '    ' + svc.availability, status]);
@@ -192,10 +246,12 @@ function background(ctx) {
     const sink = {
         model, log: init,
         data(id, index, payload) {
+            if (id === 'SPEED') return cameras.input('speed', payload);
+            if (id === 'NAV' && index === cameraDart) return cameras.input('dart', payload);
             if (id === 'RPM') {
                 // Same raw counter and invalid sentinel as Kit Car's CDS rpm decoder.
-                const n = payload && payload.actualValueRPMEngineCrankshaft;
-                return sampleSpeed(Number.isInteger(n) && n >= 0 && n < 65535 ? n * 0.25 : null);
+                rawRpm = payload && payload.actualValueRPMEngineCrankshaft;
+                return sampleSpeed(readRpm(payload));
             }
             if (id === 'FES') return fes(payload);
             trace(id, index, payload);
@@ -213,14 +269,22 @@ function background(ctx) {
                         prev.statusActualGearDrive === payload.statusActualGearDrive &&
                         prev.statusActualStageDrive === payload.statusActualStageDrive)) return;
                 }
-                f.sample = payload;
+                // Keep an immutable comparison of the selector even when the
+                // SDK reuses its struct object on the next notification.
+                f.sample = id === 'VI' && payload ? Object.assign({}, payload) : payload;
                 f.live = true;
             }
             cluster();
         },
         availability(id, value) {
+            if (id === 'SPEED') {
+                if (value !== 'Online') cameras.input('speed', null);
+                return;
+            }
+            if (id === 'NAV' && value !== 'Online') cameras.input('dart', null, 'offline');
             if (id === 'RPM') {
-                if (value !== 'Online') sampleSpeed(null);
+                init('RPM availability=' + value);
+                if (value !== 'Online') { rawRpm = null; sampleSpeed(null); }
                 return;
             }
             const svc = model[id];
@@ -264,27 +328,43 @@ function background(ctx) {
     function sync() {
         const live = liveSession();
         const checking = live && checkVisible;
+        const readCamera = (target) => enabled(target) && cameras.enabled(target);
+        const needCamera = live && !starting && (readCamera('hud') || readCamera('cluster'));
+        for (const key of ['hud', 'cluster']) {
+            const calibration = enabled(key + 'CameraPreview');
+            cameras.note(key, !live || starting ? 'suspended' : !enabled(key) ? 'master off' :
+                calibration ? 'preview' : cameras.enabled(key) ? 'listening' : 'disabled');
+        }
+        cameras.start(ctx.signals, nativeSignals, live, needCamera);
         const expanded = live && detail();
         const hudRpm = live && enabled('hud') && enabled('hudShiftEnabled') && !enabled('hudShiftPreview');
         const mapRpm = expanded && enabled('clusterShiftEnabled') && !enabled('clusterShiftPreview');
         const needRpm = (mapRpm || hudRpm) &&
             (enabled('clusterShiftAuto') || enabled('clusterShiftManual') || enabled('clusterShiftP'));
+        cameras.note('rpm subscription', needRpm ? 'requested' : 'outputs or mode gates off / preview');
         if (!checking) diag.resume();
         for (const def of specs) {
             const id = def.id;
             let wanted = checking || expanded;
-            if (id === 'RPM') wanted = needRpm;
+            if (id === 'SPEED') wanted = needCamera;
+            else if (id === 'NAV') wanted = wanted || needCamera;
+            else if (id === 'RPM') wanted = needRpm;
             else if (id === 'MD' || id === 'VI') wanted = wanted || hudRpm;
             else if (id === 'PT') wanted = checking;
             else if (id === 'FES') wanted = checking || (live && (enabled('hud') || enabled('cluster')));
-            if (!wanted && active.has(id)) {
+            // Route and dart share one Guidance proxy. Rebind only when the
+            // requested field set changes, never when the route changes.
+            const switchNav = def === nav && withCamera !== needCamera;
+            if ((!wanted || switchNav) && active.has(id)) {
                 const end = active.get(id);
                 active.delete(id);
                 end();
             }
             if (!wanted || active.has(id)) continue;
+            if (def === nav) withCamera = needCamera;
+            const source = def === nav && needCamera ? combined : def;
             const injected = id === 'FES' && !nativeSignals;
-            active.set(id, injected ? previewFes() : attach(ctx.signals, sink, def, def.instance));
+            active.set(id, injected ? previewFes() : attach(ctx.signals, sink, source, source.instance));
         }
         paint();
         cluster();
@@ -307,6 +387,7 @@ function background(ctx) {
 
     ctx.settings.onChange((key) => {
         if (!key || ['hud', 'cluster', 'clusterDetail', 'clusterIcon', 'clusterAuto'].includes(key)) return sync();
+        if (key.indexOf('Camera') >= 0) return sync();
         if (key.indexOf('clusterShift') === 0 || key.indexOf('hudShift') === 0) {
             if (/Shift(X|Y|Scale)$/.test(key)) {
                 if (key.indexOf('hud') === 0) {
@@ -320,21 +401,24 @@ function background(ctx) {
             return sync();
         }
         if (key === 'clusterBackgroundEnabled') return panel.reposition();
-        const moveGear = offsets.indexOf(key) >= 0;
         const moveMode = modeOffsets.indexOf(key) >= 0;
-        if (!moveGear && !moveMode && !['clusterX', 'clusterY', 'hudX', 'hudY', 'hudThickness'].includes(key)) return;
+        if (!moveMode && !['clusterX', 'clusterY', 'hudX', 'hudY', 'hudThickness'].includes(key)) return;
         const accepted = coordinate(settings, key);
         if (accepted !== settings.get(key)) return settings.set(key, accepted, 'app');
-        if (moveGear || moveMode) panel.reposition();
+        if (moveMode) panel.reposition();
         else if (key.indexOf('hud') === 0) hud.place();
     });
     if (ctx.app) ctx.app.on('shutdown', stop);
     process.once('exit', stop);
     specs.forEach((s) => {
-        if (!model[s.id]) model[s.id] = { availability: 'Unknown', fields: s.fields.map(() => ({ status: 'Waiting' })) };
+        if (!model[s.id]) model[s.id] = { availability: 'Unknown', fields: (s === nav ? combined : s).fields.map(() => ({ status: 'Waiting' })) };
     });
     function restart(reason) {
-        if (!liveSession() || starting) { clearTests(); exhaust.reset(); }
+        if (!liveSession() || starting) {
+            clearTests();
+            exhaust.reset();
+            if (!stopped) stopCalibration();
+        }
         init(reason + ' cluster=' + enabled('cluster') + ' detail=' + detail() + ' hud=' + enabled('hud'));
         sync();
     }
@@ -378,6 +462,12 @@ function background(ctx) {
     restart('startup');
     return {
         stop, check: diag,
+        cameraAxis(key) {
+            const { cameraAxis, cameraFrame } = require('./map_camera');
+            const anchor = panel.detail.lightLayout || require('./layout').mapShiftLayout(
+                ctx.settings, { iw: 454, ih: 56 }, panel.client && panel.client.backend);
+            return cameraAxis(cameraFrame(ctx.settings, anchor), key);
+        },
         checking(visible) {
             checkVisible = visible;
             if (!visible) { testing = false; clearTests(); }

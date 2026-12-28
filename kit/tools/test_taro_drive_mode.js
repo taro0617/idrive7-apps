@@ -207,29 +207,21 @@ async function run() {
         clusterX: [703, 700, 750], clusterY: [672, 625, 675],
         hudX: [62, 30, 80], hudY: [200, 200, 250], hudThickness: [3, 2, 5],
     };
-    for (const field of unit.settings.filter((s) => ['Gear Position', 'Drive Mode Position'].includes(s.group))) {
-        const expected = ['clusterGearModeY', 'clusterBottomBarY'].includes(field.key) ? 5 :
-            ['clusterGearNumberY', 'clusterDrivelogicY'].includes(field.key) ? -5 : 0;
-        const gearX = { clusterGearModeX: 2, clusterGearNumberX: -2, clusterDrivelogicX: -4 };
-        axes[field.key] = [gearX[field.key] || expected, -50, 50];
-    }
-    const gaps = { autoGearDigitGap: 12, autoDriveLogicGap: 6, manualDriveLogicGap: 4, driveLogicSegmentGap: 2 };
-    for (const key of Object.keys(gaps)) axes[key] = [gaps[key], 0, 20];
-    const tuning = unit.settings.filter((s) => s.group === 'Drive Mode Spacing' ||
-        (s.group === 'Gear Spacing' && !(s.key in gaps)));
-    assert.strictEqual(tuning.length, 14);
+    const compact = unit.settings.filter((s) => s.group === 'Drive Mode Position');
+    assert.deepStrictEqual(compact.map((s) => s.key), ['clusterCompactModeX', 'clusterCompactModeY']);
+    for (const field of compact) axes[field.key] = [0, -50, 50];
+    assert(!unit.settings.some((s) => s.group === 'Gear Position' || s.group === 'Gear Spacing'));
+    const tuning = unit.settings.filter((s) => s.group === 'Drive Mode Spacing');
+    assert.strictEqual(tuning.length, 7);
     for (const item of tuning) axes[item.key] = [item.default].concat(item.stepRange);
-    assert.strictEqual(Object.keys(axes).length, 43);
+    assert.strictEqual(Object.keys(axes).length, 14);
     const saved = { hud: true, cluster: false, clusterX: 829, clusterY: 112, demo: 'on' };
     const settings = {
         get: (key) => saved[key], set: (key, value) => { saved[key] = value; },
         item: (key) => unit.settings.find((s) => s.key === key),
     };
     const confirmed = {
-        clusterGearModeX: 2, clusterGearNumberX: -2, clusterDrivelogicX: -4,
-        clusterX: 703, clusterY: 672, clusterGearModeY: 5, clusterBottomBarY: 5, clusterGearNumberY: -5, clusterDrivelogicY: -5,
-        autoGearDigitGap: 12, manualDriveLogicGap: 4, driveLogicSegmentGap: 2,
-        clusterAutoDigitHeight: 42, clusterLogicWidth: 48, clusterIconTextGap: 16,
+        clusterX: 703, clusterY: 672, clusterIconTextGap: 16,
         clusterBlockOverlap: 5, clusterBlockWidth: 86, clusterCompactTextX: 2,
         clusterCompactTextY: -4, hudX: 62, hudY: 200, hudThickness: 3,
     };
@@ -616,8 +608,7 @@ async function run() {
     await expect('');
     const values = () => Object.keys(axes).slice(0, 5).map((key) => hu.settings.get(key));
     assert.deepStrictEqual(values(), [750, 675, 80, 200, 2]);
-    const keys = Object.keys(axes).slice(5, 25);
-    const driveKeys = keys.slice(10);
+    const keys = compact.map((s) => s.key);
     const activeSpec = JSON.parse(fs.readFileSync(path.join(js, 'kit/app-spec.json'), 'utf8'));
     for (const k of keys) {
         const steps = activeSpec.settings.find((s) => s.key === k).steps;
@@ -655,6 +646,14 @@ async function run() {
         assert(labels.includes(screen + ' Shift Light'));
         assert(labels.includes(screen + ' Shift Light Position Preview'));
         assert(!labels.includes((screen === 'MAP' ? 'HUD' : 'MAP') + ' Shift Light Position Preview'));
+        sheet.focus = labels.indexOf('Test Mode (500 / 1000 / 1200 RPM)');
+        assert(sheet.focus >= 0);
+        assert.strictEqual(hu.settings.get('clusterShiftTest'), false);
+        sheet.choose();
+        assert.strictEqual(hu.settings.get('clusterShiftTest'), true);
+        shot(target + '-light-test');
+        sheet.choose();
+        assert.strictEqual(hu.settings.get('clusterShiftTest'), false);
         sheet.focus = labels.indexOf('P Mode Enabled');
         assert.strictEqual(hu.settings.get('clusterShiftP'), false);
         sheet.choose();
@@ -663,6 +662,24 @@ async function run() {
         assert.strictEqual(hu.settings.get('clusterShiftP'), false);
         sheet.focus = 0;
         shot(target + '-light');
+        for (const name of ['Y', 'Scale']) {
+            const key = target + 'Shift' + name;
+            const spec = activeSpec.settings.find((s) => s.key === key);
+            sheet.focus = labels.indexOf(spec.label);
+            assert(sheet.focus >= 0);
+            sheet.choose();
+            sheet.sub = sheet.rows().length - 1;
+            sheet.controller = true;
+            shot(target + '-light-' + name);
+            sheet.choose();
+            const max = target === 'cluster' ? { Scale: 200, Y: 156 } : { Scale: 100, Y: 263 };
+            assert.strictEqual(hu.settings.get(key), max[name]);
+            sheet.choose();
+            sheet.sub = spec.steps.indexOf(spec.default);
+            sheet.choose();
+            assert.strictEqual(hu.settings.get(key), spec.default);
+            sheet.controller = false;
+        }
     }
     console.log('PASS MAP/HUD shared Shift Light menu, independent preview, P switch default off');
     await hu.display.pageTargets.find((t) => t.key === 'clusterSettings').run();
@@ -680,51 +697,43 @@ async function run() {
         assert.strictEqual(hu.settings.get(key), val);
     }
     await hu.display.pageTargets.find((t) => t.key === 'clusterSettings').run();
-    sheet.focus = sheet.rows().findIndex((r) => r.label === 'Drive Mode Position');
+    const position = sheet.rows().map((r) => r.label);
+    for (const label of ['Gear Position', 'Gear Spacing', 'Reset Gear Position', 'Reset Gear Spacing', 'Reset Drive Mode Position']) {
+        assert(!position.includes(label), label);
+    }
+    sheet.focus = position.indexOf('Drive Mode Position');
     assert(sheet.focus >= 0);
     sheet.choose();
-    assert.strictEqual(sheet.rows().length, 10);
-    shot('mode');
-    sheet.focus = 9;
-    shot('mode-bottom');
-    sheet.focus = 0;
-    sheet.choose();
-    assert.strictEqual(sheet.rows().length, 101);
-    sheet.sub = 64;
-    sheet.choose();
-    assert.strictEqual(hu.settings.get('clusterModeGroupX'), 14);
-    await hu.display.pageTargets.find((t) => t.key === 'clusterSettings').run();
-    sheet.focus = sheet.rows().findIndex((r) => r.label === 'Gear Spacing');
-    assert(sheet.focus >= 0);
-    sheet.choose();
-    assert.strictEqual(sheet.rows().length, 10);
-    shot('spacing');
-    sheet.focus = 0;
-    sheet.choose();
-    assert.strictEqual(sheet.rows().length, 21);
-    assert.strictEqual(sheet.sub, 12);
-    sheet.sub = 7;
-    sheet.choose();
-    assert.strictEqual(hu.settings.get('autoGearDigitGap'), 7);
-    await hu.display.pageTargets.find((t) => t.key === 'clusterSettings').run();
-    sheet.focus = sheet.rows().findIndex((r) => r.label === 'Gear Position');
-    assert(sheet.focus >= 0);
-    sheet.choose();
-    assert.strictEqual(sheet.rows().length, 10);
-    shot('gear');
-    sheet.focus = 8;
-    shot('gear-bottom');
-    sheet.focus = 0;
-    sheet.choose();
-    assert.strictEqual(sheet.rows().length, 101);
-    assert.strictEqual(sheet.sub, 50);
-    shot('group-x');
-    sheet.sub = 63;
-    sheet.choose();
-    assert.strictEqual(hu.settings.get('clusterGearGroupX'), 13);
+    assert.strictEqual(sheet.rows().length, 2);
+    shot('compact-position');
+    for (const target of ['hud', 'cluster']) {
+        await hu.display.pageTargets.find((t) => t.key === target + 'Settings').run();
+        sheet.focus = sheet.rows().findIndex((r) => r.label === 'Speed Camera');
+        assert(sheet.focus >= 0);
+        sheet.choose();
+        const rows = sheet.rows();
+        assert.strictEqual(rows.length, target === 'hud' ? 19 : 14);
+        shot(target + '-camera');
+        for (const [key, value, end] of [['X', target === 'hud' ? 481 : 731, target === 'hud' ? 560 : 790],
+            ['Y', 151, target === 'hud' ? 280 : 440]]) {
+            const axis = target + 'Camera' + key;
+            const item = activeSpec.settings.find((s) => s.key === axis);
+            assert.deepStrictEqual(item.sheetSteps, Array.from({ length: end + 1 }, (_, i) => i));
+            sheet.focus = sheet.rows().findIndex((r) => r.label === item.label);
+            assert(sheet.focus >= 0);
+            sheet.choose();
+            if (target === 'cluster') {
+                const current = sheet.open.steps[sheet.sub];
+                sheet.move(-10);
+                assert.strictEqual(sheet.open.steps[sheet.sub], current - 1);
+            }
+            sheet.sub = sheet.open.steps.indexOf(value);
+            sheet.choose();
+            assert.strictEqual(hu.settings.get(axis), value);
+        }
+    }
     hu.ctx.sheet = openPage;
     for (const item of tuning) select(item.key, item.stepRange[1]);
-    for (const k of Object.keys(gaps)) select(k, 12);
     for (const k of keys) select(k, 50);
     await delay(100);
     for (const k of keys) assert.strictEqual(hu.settings.get(k), 50);
@@ -737,20 +746,13 @@ async function run() {
     await delay(120);
     assert.strictEqual(watches[1].stops, 1);
     for (const k of keys) assert.strictEqual(hu.settings.get(k), -50);
-    for (const k of Object.keys(gaps)) assert.strictEqual(hu.settings.get(k), 12);
     for (const item of tuning) assert.strictEqual(hu.settings.get(item.key), item.stepRange[1]);
     await reset('MODE_SPACING');
     for (const item of tuning.filter(s => s.group === 'Drive Mode Spacing')) {
         assert.strictEqual(hu.settings.get(item.key), item.default);
     }
-    await reset('SPACING');
     for (const item of tuning) assert.strictEqual(hu.settings.get(item.key), item.default);
-    for (const k of Object.keys(gaps)) assert.strictEqual(hu.settings.get(k), gaps[k]);
     for (const k of keys) assert.strictEqual(hu.settings.get(k), -50);
-    await reset('GEAR');
-    for (const k of driveKeys) assert.strictEqual(hu.settings.get(k), -50);
-    await reset('MODE');
-    for (const k of keys) assert.strictEqual(hu.settings.get(k), axes[k][0]);
     assert.strictEqual(hu.settings.get('clusterIcon'), false);
     assert.deepStrictEqual(values(), [750, 675, 80, 200, 2]);
     await reset('CLUSTER');

@@ -79,9 +79,9 @@ class Hud extends Widget {
         };
     }
 
-    pauseLight() { this.strip.stopLight(this.client); }
+    pauseLight() { this.strip.hideCamera(); this.strip.stopLight(this.client); }
     owns(ref) { return super.owns(ref) || this.strip.owns(ref); }
-    hasImage() { return !!this.ref || !!this.strip.light; }
+    hasImage() { return !!this.ref || !!this.strip.light || !!(this.strip.camera && this.strip.camera.visible); }
 
     draw() {
         const cr = this.client;
@@ -91,6 +91,16 @@ class Hud extends Widget {
             this.lastBar = this.bar;
         } else if (!this.bar && this.ref) super.drop();
         if (this.frame === null) return this.pauseLight();
+        if (this.lastOutput !== this.frame) {
+            if (this.frame === 'camera' || this.lastOutput === 'camera') this.trace('overlay ' + this.frame);
+            this.lastOutput = this.frame;
+        }
+        if (this.frame === 'camera') {
+            if (this.strip.light) this.strip.stopLight(cr);
+            if (!this.strip.lightLayout) this.placeLight();
+            return this.strip.drawCamera(cr);
+        }
+        this.strip.hideCamera();
         if (!this.strip.sprites) {
             try { this.strip.sprites = this.loadStrip(); }
             catch (e) {
@@ -98,7 +108,10 @@ class Hud extends Widget {
                 this.strip.sprites = {};
             }
         }
-        if (!this.strip.sprites.shift_light_hud_red) return this.pauseLight();
+        if (!this.strip.sprites.shift_light_hud_red) {
+            if (this.lights.cameras) this.lights.cameras.note('hud shift layer', 'missing pack');
+            return this.pauseLight();
+        }
         if (!this.strip.lightLayout) this.placeLight();
         this.strip.displayLight(cr, this.frame);
     }
