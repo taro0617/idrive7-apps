@@ -121,7 +121,7 @@ module.exports = function checkPage(ctx, drive) {
             ['Preview', test.ready ? 'P confirmed' : 'Select P for preview'],
             ['MAP preview', !test.cluster ? 'Enable cluster' : test.mode + '    /    ' +
                 (test.preview ? 'TEST ' + (test.preview * 100) + '%' : 'Off')],
-            ['DME index / SW / raw', test.readStatus],
+            ['DME index / type / %', test.readStatus],
             ['Control status', drive.exhaust.confirmed],
             ['Control', 'MAIN switch only. Keep Engine Config off.'],
         ] : lines(view, tab, frozen ? view.time : time, view.cluster);

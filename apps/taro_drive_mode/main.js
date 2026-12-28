@@ -563,7 +563,10 @@ function background(ctx) {
         toggleExhaust() {
             // Hand-back never needs a gear, screen or prior check-page visit.
             if (exhaust.requested) return exhaust.request(false);
-            if (!flapLink) return;
+            if (!flapLink) {
+                if (nativeSignals) exhaust.publish('UNKNOWN', 'NO NATIVE LINK');
+                return;
+            }
             if (reading) return exhaust.publish('UNKNOWN', 'READ IN PROGRESS');
             if (flapLink && !exhaustLive()) return exhaust.publish('UNKNOWN', 'IGNITION UNKNOWN');
             endPreview();

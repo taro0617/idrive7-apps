@@ -101,6 +101,7 @@ async function test() {
         assert.strictEqual(opts.maxRetries, 0);
         if (sid === 0x22) {
             const id = data[0] * 256 + data[1];
+            if (id === 0xF186) return [0x62].concat(data, 3);
             const sample = id === 0xF150 ? [1, 2, 3] : id === 0xF195 ? [4, 5] : [feedback >> 8, feedback & 255];
             return [0x62].concat(data, sample);
         }
@@ -114,13 +115,13 @@ async function test() {
     };
     const ctx = { signals: { hasNative: () => true }, log: { info() {} } };
     let awake = true;
-    assert.strictEqual(linkFor(ctx, () => awake), null, 'fixed OFF does not bind a native control link');
+    assert(linkFor(ctx, () => awake), 'local kit includes the optional native proxy');
     const link = vehicleLink(ctx, () => awake);
     assert(!await link.open());
     assert(!await link.oem());
     assert.strictEqual(writes, 0);
     const result = await link.probe(() => true);
-    assert.strictEqual(result, '010203 / SW OK / 0FA0');
+    assert.strictEqual(result, '010203 / DME8 / 40.0%');
     assert(!await link.open(), 'read-only test cannot actuate');
     assert.strictEqual(writes, 0);
     awake = false;
@@ -160,6 +161,92 @@ async function test() {
     assert.strictEqual(other.confirmed, 'UNKNOWN');
     console.log('PASS competing positive control reply, no further refresh or hand-back');
 
+    // Simulated TASU responses. Select a family only on explicit read evidence.
+    const calls = [];
+    let refuse = false, position = [32, 0], rejectSession = false, active = 1;
+    let duringSession, duringOpen, rejectOpen = false;
+    Diag.prototype.physical = async function (ecu, sid, data, timeout, accepts, opts) {
+        assert.strictEqual(ecu, 0x12);
+        assert.strictEqual(opts.maxRetries, 0);
+        calls.push([sid].concat(data));
+        if (sid === 0x22) {
+            const did = data[0] * 256 + data[1];
+            if (did === 0x64FD) return refuse ? [0x7F, sid, 0x31] : null;
+            const values = { 0xF150: [1, 2, 3], 0xF195: [4, 5], 0xF186: [active], 0xEBA0: position };
+            assert(values[did], 'unexpected identifier');
+            return [0x62].concat(data, values[did]);
+        }
+        if (sid === 0x10) {
+            assert.deepStrictEqual(data, [3]);
+            if (duringSession) duringSession();
+            return rejectSession ? [0x7F, sid, 0x22] : [0x50, 3];
+        }
+        assert.strictEqual(sid, 0x2F);
+        assert.deepStrictEqual(data, data[2] === 3 ? [0xE6, 0x93, 3, 0, 0] : [0xE6, 0x93, 0]);
+        if (data[2] === 3 && rejectOpen) return [0x7F, sid, 0x22];
+        if (data[2] === 3 && duringOpen) duringOpen();
+        return [0x6F].concat(data.slice(0, 3));
+    };
+    const targetLink = linkFor(ctx, () => awake);
+    await assert.rejects(targetLink.compatible(), /NO DME REPLY/);
+    assert(!calls.some(r => r[0] !== 0x22 || r[1] === 0xEB), 'silence never selects another control');
+    refuse = true;
+    assert.strictEqual(await targetLink.probe(() => true), '010203 / DME9 / 50.0%');
+    assert(!calls.some(r => r[0] !== 0x22), 'read does not enter a session');
+    assert(await targetLink.compatible());
+    rejectSession = true;
+    await assert.rejects(targetLink.open(), /SESSION REFUSED/);
+    assert(!calls.some(r => r[0] === 0x2F), 'no control after a session refusal');
+    rejectSession = false;
+    const flap = new Exhaust(targetLink, () => {});
+    const settle = async () => {
+        for (let i = 0; i < 30 && flap.pending; i++) await turn();
+        assert(!flap.pending);
+    };
+    try {
+        duringSession = () => flap.request(false);
+        flap.request(true);
+        await settle();
+        assert(!calls.some(r => r[0] === 0x2F), 'OFF while preparing the session cancels the write');
+        assert.strictEqual(flap.message, 'OFF');
+        duringSession = null;
+        rejectOpen = true;
+        flap.request(true);
+        await settle();
+        assert.strictEqual(flap.message, 'DME REFUSED');
+        assert(!calls.some(r => r[0] === 0x2F && r[3] === 0), 'do not release a rejected override');
+        rejectOpen = false;
+        duringOpen = () => flap.request(false);
+        flap.request(true);
+        await settle();
+        assert.strictEqual(flap.confirmed, 'OEM', 'OFF overtaking an accepted request must return ownership');
+        duringOpen = null;
+        flap.request(true);
+        await settle();
+        assert.strictEqual(flap.message, 'OPEN ACK');
+        const count = calls.length;
+        clearTimeout(flap.timer);
+        await flap.run();
+        assert.deepStrictEqual(calls.slice(count), [[0x22, 0xEB, 0xA0]]);
+        flap.request(false);
+        await settle();
+        assert.strictEqual(flap.confirmed, 'OEM');
+        assert.deepStrictEqual(calls[calls.length - 1], [0x2F, 0xE6, 0x93, 0]);
+        active = 3;
+        flap.request(true);
+        await settle();
+        assert.strictEqual(flap.message, 'OPEN ACK');
+        position = [255, 255];
+        clearTimeout(flap.timer);
+        await flap.run();
+        assert.strictEqual(flap.confirmed, 'UNKNOWN');
+        assert(!flap.requested && !flap.pending);
+        assert.strictEqual(calls.filter(r => r[0] === 0x10).length, 5);
+    } finally {
+        flap.reset();
+    }
+    console.log('PASS OFF before control, negative reply without release, OFF during accepted OPEN');
+    console.log('PASS DME9, no alternate write on silence, session refusal, OPEN ACK, feedback only, OEM and sensor loss');
     console.log('PASS mock kit identity, echo and commanded-value readback, OEM response');
 }
 

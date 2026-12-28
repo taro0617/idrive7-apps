@@ -4,6 +4,15 @@
 // diagnostic override from saved settings. OPEN/OEM describe control only.
 const UNKNOWN = 'UNKNOWN';
 const HOLD_MS = 15000;
+const CHECK_MS = 2000;
+const EXTENDED = 3;
+const DRIVE_COMMAND = 0x62FD;
+
+// Capability is selected by a read, never by trying different control writes.
+// Drive output (DME8) and position (DME9) are not interchangeable.
+const driveOutput = { name: 'DME8', feedback: 0x64FD, control: 0x60FD, open: [3, 232] };
+const positionSensor = { name: 'DME9', feedback: 0xEBA0, control: 0xE693, open: [0, 0] };
+const identifier = (id) => [id >> 8, id & 255];
 
 class Exhaust {
     constructor(link, change) {
@@ -18,6 +27,7 @@ class Exhaust {
         this.pending = false;
         this.timer = null;
         this.expiry = null;
+        this.renewAt = 0;
         if (link) link.onLoss(() => this.lost());
     }
 
@@ -43,6 +53,7 @@ class Exhaust {
         clearTimeout(this.timer);
         clearTimeout(this.expiry);
         this.requested = on;
+        this.renewAt = 0;
         if (!this.link) {
             this.requested = false;
             return this.publish(UNKNOWN, 'UNVERIFIED');
@@ -64,15 +75,19 @@ class Exhaust {
             if (this.requested) {
                 // A missing reply does not prove that the request was ignored.
                 this.owner = true;
-                const ok = await this.link.open();
+                const renew = !this.link.verify || Date.now() >= this.renewAt;
+                const ok = renew ? await this.link.open(() => current() && this.requested) :
+                    await this.link.verify();
                 if (!current()) return;
-                if (!ok) throw new Error('OPEN FAILED');
+                if (this.link.claimed === false) this.owner = false;
+                if (!ok && (this.requested || this.owner)) throw new Error('OPEN FAILED');
                 if (this.requested) {
-                    this.publish('OPEN', 'OPEN');
+                    if (renew) this.renewAt = Date.now() + HOLD_MS;
+                    this.publish('OPEN', this.link.status || 'OPEN');
                     clearTimeout(this.expiry);
                     // Never keep a stale OPEN indication if a renewal hangs.
-                    this.expiry = setTimeout(() => this.request(false), HOLD_MS + 4000);
-                    this.timer = setTimeout(() => this.run(), HOLD_MS);
+                    this.expiry = setTimeout(() => this.request(false), this.link.verify ? 7500 : HOLD_MS + 4000);
+                    this.timer = setTimeout(() => this.run(), this.link.verify ? CHECK_MS : HOLD_MS);
                     return;
                 }
             }
@@ -87,11 +102,13 @@ class Exhaust {
             }
         } catch (err) {
             if (!current()) return;
+            if (this.link.claimed === false) this.owner = false;
             const cancelled = !this.requested && !this.owner && err.message === 'CANCELLED';
             clearTimeout(this.expiry);
             this.requested = false;
             const known = ['UNSUPPORTED', 'LINK UNAVAILABLE', 'ID NOT RECEIVED', 'SW NOT RECEIVED',
-                'DUAL DME UNSUPPORTED', 'OEM FAILED', 'OTHER OWNER?', 'BUSY', 'CANCELLED'];
+                'DUAL DME UNSUPPORTED', 'OEM FAILED', 'OTHER OWNER?', 'BUSY', 'CANCELLED',
+                'NO DME REPLY', 'SESSION UNKNOWN', 'SESSION REFUSED', 'LINK LOST', 'DME REFUSED'];
             const reason = known.includes(err.message) ? err.message : 'NO CONFIRMATION';
             this.publish(UNKNOWN, cancelled ? 'OFF' : reason);
             if (this.owner) {
@@ -122,9 +139,12 @@ function vehicleLink(ctx, sessionLive) {
     const { Diag, replyTo } = require('./kit/diag');
     const target = 0x12;
     let diag, lost, conflict = false, waiting = null;
-    let claimed = false, matched = false;
+    let claimed = false, matched = false, profile = null, generation = 0;
+    let unsupportedRead = false;
     const live = () => !!diag && diag.available && !diag.parked() && !conflict;
     function forget() {
+        generation++;
+        profile = null;
         claimed = matched = false;
         if (lost) lost();
     }
@@ -133,22 +153,64 @@ function vehicleLink(ctx, sessionLive) {
     }
     async function exchange(sid, bytes) {
         if (waiting || !live()) return null;
+        const epoch = generation;
         const accept = replyTo(sid, bytes);
         waiting = accept;
         try {
             const reply = await diag.physical(target, sid, bytes, 1800, accept,
                 { hardTimeoutMs: 3000, callTimeoutMs: 2000, maxRetries: 0 });
-            if (!diag.available || conflict || !reply || !accept(reply) || reply[0] !== sid + 64) return null;
+            if (epoch !== generation || !live() || !reply || !accept(reply)) return null;
+            if (reply[0] === 0x7F) {
+                // Only an explicit out-of-range read permits an alternate DID.
+                unsupportedRead = sid === 0x22 && reply[2] === 0x31;
+                if (sid === 0x2F && bytes[2] === 3) {
+                    claimed = false;
+                    throw new Error('DME REFUSED');
+                }
+                return null;
+            }
+            if (reply[0] !== sid + 64) return null;
             return reply;
         } finally {
             waiting = null;
         }
     }
     async function read(id) {
-        const reply = await exchange(0x22, [id >> 8, id & 255]);
+        unsupportedRead = false;
+        const reply = await exchange(0x22, identifier(id));
         return reply && reply.length > 3 ? Buffer.from(reply.slice(3)) : null;
     }
+    async function feedback(family) {
+        const payload = await read(family.feedback);
+        if (!payload || payload.length !== 2) return null;
+        const value = family === driveOutput ? payload.readInt16BE(0) / 100 : payload.readUInt16BE(0) / 163.84;
+        return value >= 0 && value <= 100 ? value : null;
+    }
+    async function verify() {
+        if (!claimed || !valid() || !profile) return false;
+        const family = profile;
+        const value = await feedback(family);
+        if (!valid() || !claimed || profile !== family || value === null) return false;
+        // The newer sensor has no calibrated open threshold on this car.
+        // A valid sample plus the matching ACK establishes control only.
+        if (family === positionSensor) return true;
+        if (Math.abs(value - 10) > 5) return false;
+        const demand = await read(DRIVE_COMMAND);
+        return !!(valid() && claimed && demand && demand.length === 2 && demand.readUInt16BE(0) === 1000);
+    }
+    async function session(allowed) {
+        const active = await read(0xF186);
+        if (!allowed() || !valid()) throw new Error('CANCELLED');
+        if (!active || active.length !== 1) throw new Error('SESSION UNKNOWN');
+        if (active[0] === EXTENDED) return;
+        if (active[0] !== 1) throw new Error('BUSY');
+        const ack = await exchange(0x10, [EXTENDED]);
+        if (!ack || ack[1] !== EXTENDED) throw new Error('SESSION REFUSED');
+    }
     return {
+        get claimed() { return claimed; },
+        get status() { return profile === positionSensor ? 'OPEN ACK' : 'OPEN'; },
+        verify,
         onLoss(fn) { lost = fn; },
         async connect() {
             if (!diag) {
@@ -156,7 +218,9 @@ function vehicleLink(ctx, sessionLive) {
                 // request payloads or fault history to the app logger.
                 diag = new Diag(ctx.signals, { info() {}, warn() {}, error() {}, debug() {} });
                 diag.quiet = true;
-                diag.on('available', (ok) => { if (!ok) forget(); });
+                diag.on('available', (ok) => {
+                    if (!ok && (waiting || matched || claimed)) forget();
+                });
                 diag.on('frame', (f) => {
                     if (f.ecu !== target || f.uds[0] !== 0x6F) return;
                     if (!waiting || !waiting(f.uds)) {
@@ -165,13 +229,27 @@ function vehicleLink(ctx, sessionLive) {
                     }
                 });
                 await diag.init();
+                if (diag.p && !diag.available) {
+                    await new Promise((resolve) => {
+                        const finish = () => {
+                            clearTimeout(timer);
+                            diag.removeListener('available', finish);
+                            resolve();
+                        };
+                        const timer = setTimeout(finish, 1500);
+                        diag.once('available', finish);
+                    });
+                }
             }
             return diag.available && !conflict;
         },
         async probe(ready, forControl) {
             if (claimed || waiting) return 'BUSY';
+            if (conflict) return 'OTHER OWNER?';
             matched = false;
-            const allowed = () => ready() && sessionLive() && !claimed;
+            profile = null;
+            const epoch = generation;
+            const allowed = () => epoch === generation && ready() && sessionLive() && !claimed;
             if (!allowed() || !await this.connect() || !allowed()) return 'LINK UNAVAILABLE';
             const id = await read(0xF150);
             if (!allowed() || !id || id.length !== 3 || id.every(v => !v) || id.every(v => v === 255)) return 'ID NOT RECEIVED';
@@ -179,11 +257,22 @@ function vehicleLink(ctx, sessionLive) {
             if (require('./kit/twin_dme').TWIN.includes(index)) return 'DUAL DME UNSUPPORTED';
             const sw = await read(0xF195);
             if (!allowed() || !sw || sw.length > 32 || sw.every(v => !v) || sw.every(v => v === 255)) return 'SW NOT RECEIVED';
-            const sample = await read(0x62FD);
+            let family = driveOutput;
+            let value = await feedback(family);
+            if (value === null && unsupportedRead && allowed()) {
+                family = positionSensor;
+                value = await feedback(family);
+            }
             if (!allowed() || !live()) return 'CANCELLED';
-            if (!sample || sample.length !== 2 || sample.readUInt16BE(0) > 10000) return 'UNSUPPORTED';
-            if (!forControl) return index + ' / SW OK / ' + sample.toString('hex').toUpperCase();
-            if (sample.readUInt16BE(0) === 1000) return 'OTHER OWNER?';
+            if (value === null) return unsupportedRead ? 'UNSUPPORTED' : 'NO DME REPLY';
+            if (!forControl) return index + ' / ' + family.name + ' / ' + value.toFixed(1) + '%';
+            if (family === driveOutput) {
+                const demand = await read(DRIVE_COMMAND);
+                if (!allowed() || !live()) return 'CANCELLED';
+                if (!demand || demand.length !== 2 || demand.readUInt16BE(0) > 10000) return 'UNSUPPORTED';
+                if (demand.readUInt16BE(0) === 1000) return 'OTHER OWNER?';
+            }
+            profile = family;
             matched = true;
             return true;
         },
@@ -192,28 +281,49 @@ function vehicleLink(ctx, sessionLive) {
             if (result !== true) throw new Error(result);
             return true;
         },
-        async open() {
-            if (!matched || !valid()) return false;
+        async open(ready) {
+            if (!matched || !valid() || !profile) return false;
+            const allowed = ready || sessionLive;
+            if (!allowed()) return false;
+            const initial = !claimed;
+            if (initial) await session(allowed);
+            if (!allowed() || !matched || !valid()) return false;
             claimed = true;
-            const ack = await exchange(0x2F, [0x60, 0xFD, 3, 3, 232]);
-            if (!ack || !valid()) return false;
-            const sample = await read(0x62FD);
-            return !!(valid() && sample && sample.length === 2 && sample.readUInt16BE(0) === 1000);
+            const bytes = identifier(profile.control).concat(3, profile.open);
+            let ack;
+            try {
+                ack = await exchange(0x2F, bytes);
+            } catch (err) {
+                // A refused renewal does not cancel our earlier ownership.
+                if (!initial && matched && profile) claimed = true;
+                throw err;
+            }
+            if (!ack) return false;
+            // OFF may have overtaken the positive reply. The controller now
+            // goes directly to hand-back, without another read or OPEN frame.
+            if (!allowed()) return true;
+            return verify();
         },
         async oem() {
-            if (!claimed) return false;
+            if (!claimed || !profile) return false;
             claimed = matched = false;
             // A matching returnControlToECU acknowledgement confirms hand-back.
             // Neither commanded percentage nor physical travel proves OEM.
-            return !!await exchange(0x2F, [0x60, 0xFD, 0]);
+            return !!await exchange(0x2F, identifier(profile.control).concat(0));
         },
     };
 }
 
-// Display-only build. Keep the adapter available for isolated mock tests.
-const EXHAUST_CONTROL_ENABLED = false;
+// The public stage strips the diagnostic proxy. Neither a saved setting
+// nor a BENCH control can grant a transport that the package does not have.
 function linkFor(ctx, sessionLive) {
-    return EXHAUST_CONTROL_ENABLED ? vehicleLink(ctx, sessionLive) : null;
+    if (!ctx.signals.hasNative || !ctx.signals.hasNative()) return null;
+    const file = require('path').join(__dirname, '..', 'manifest.json');
+    let manifest;
+    try { manifest = JSON.parse(require('fs').readFileSync(file, 'utf8')); }
+    catch (_) { return null; }
+    if (!manifest.proxies || !manifest.proxies['com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu']) return null;
+    return vehicleLink(ctx, sessionLive);
 }
 
 module.exports = { Exhaust, vehicleLink, linkFor };
