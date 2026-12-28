@@ -1,4 +1,4 @@
-# Drive Mode 0.1.58
+# Drive Mode 0.1.64
 
 `taro_drive_mode`는 iDrive 7의 읽기 전용 주행 모드 앱이다. 최초 설정은 둘 다 OFF다.
 
@@ -22,7 +22,7 @@ HUD BENCH(./hud_run.sh)는 Gear Position 미선택 또는 D에서도 Preview를 
 
 두 Preview는 차량에서 P가 확인됐을 때 해당 Enable과 별개로 작동한다. 서로 전환하면 앞의 견본은 꺼진다. P 이탈, 위치 유효성 상실, 재시작, 절전 시 해제한다. 실제 P/R/N에서는 일반 DL 단계를 지운다. D/S/수동에서는 전진 단수와 프로그램 문자를 그리지 않는다. 차량의 순정 기어 레이어는 계속 차량이 관리한다.
 
-X/Y는 각각 기준점에서 ±120px의 정수 보정값이다. 음수는 왼쪽·위쪽이며 0은 원래 위치다. MGU 목록과 BENCH에서 변경하면 즉시 적용되며 저장된다. HUD Settings의 기본값 복원은 HUD 전체에 적용된다. 기어 X/Y 기본값은 -115/+25, Drive Logic은 -120/0이다. HUD와 MAP은 P/R/N이 500ms 지속된 뒤 문자를 표시하고 전진·미확인·해제 시 즉시 숨긴다. 저장값은 업그레이드할 때 유지한다.
+HUD Settings → Drive Logic → HUD Drive Logic X는 -307~+120px까지 1px씩 조정한다. 기본 -120은 유지한다. -307에서 아이콘 왼쪽 끝이 가시창 X=0에 맞는다. Drive Logic Y와 Gear Display X/Y는 기존 ±120px 범위다. 음수는 왼쪽·위쪽이며 0은 원래 위치다. MGU 목록과 BENCH에서 변경하면 즉시 적용되며 저장된다. HUD Settings의 기본값 복원은 HUD 전체에 적용된다. 기어 X/Y 기본값은 -115/+25, Drive Logic은 -120/0이다. HUD와 MAP은 P/R/N이 500ms 지속된 뒤 문자를 표시하고 전진·미확인·해제 시 즉시 숨긴다. 저장값은 업그레이드할 때 유지한다.
 
 | 대상 | 가시창 기준 중심 | 800×480 기준 중심 | 레이어 |
 |---|---|---|---|
@@ -123,7 +123,7 @@ MAP BENCH에서 Vehicle signals → Manual → Gear Position D → Gear Program�
 
 ## MAP 설정
 
-기어 위치와 간격은 [고정 배치](GEAR.md)를 사용한다. 예전에 저장한 기어 보정값은 읽지 않는다. 일반 모드의 엔진, 서스펜션, 스티어링은 하단 바 기준으로 고정된다. 내비 축소 모드의 Compact Mode X/Y, 아이콘과 문구 간격 및 블록 조정은 유지한다.
+Cluster Settings → [Gear X Offset](GEAR.md)에서 Gear Number X(자동·패들 단수), Gear Mode X(D·수동 큰 숫자·P/R/N), Drive Logic X(3단 묶음)를 독립 조절한다. 기본값은 순서대로 -3, -5, 0이며 범위는 -50~+50px, 왼쪽은 음수, 오른쪽은 양수다. 이전에 제거한 기어 보정 키는 읽지 않는다. 일반 모드의 엔진, 서스펜션, 스티어링은 하단 바 기준으로 고정된다. 내비 축소 모드의 Compact Mode X/Y, 아이콘과 문구 간격 및 블록 조정은 유지한다.
 
 ## 기본 배치
 

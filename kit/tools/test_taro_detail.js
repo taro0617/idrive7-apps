@@ -456,6 +456,41 @@ function render() {
     draw({});
     eq(refs.size, total);
     const { plan } = require(path.join(js, 'gear'));
+    // Exercise live position changes using the same frame and renderer refs.
+    programView('D', '4');
+    const at = (key) => refs.get(widget.detail.layers.get(key).ref);
+    const slots = ['auto4', 'D', 'dl1', 'dl2', 'dl3', 'bar'];
+    const saved = slots.map((key) => Object.assign({}, at(key)));
+    const untrimmed = plan({ mode: 'D', gear: '4', step: '2' }, widget.detail.sprites);
+    const factory = [-3, -5, 0, 0, 0, 0];
+    slots.forEach((id, i) => eq(saved[i].x, untrimmed.get(id).x + factory[i]));
+    const baseline = calls.length;
+    const tweak = (key, n, offset) => {
+        prefs[key] = n;
+        widget.reposition();
+        slots.forEach((id, i) => assert.deepStrictEqual(at(id), Object.assign({}, saved[i], { x: untrimmed.get(id).x + offset[i] })));
+        eq(calls.length, baseline, 'X trim must reuse uploaded textures');
+    };
+    tweak('clusterGearNumberOffsetX', -12, [-12, -5, 0, 0, 0, 0]);
+    tweak('clusterGearModeOffsetX', 3, [-12, 3, 0, 0, 0, 0]);
+    tweak('clusterLogicOffsetX', 11, [-12, 3, 11, 11, 11, 0]);
+    const config = { get: (key) => prefs[key] };
+    for (const mode of ['P', 'R', 'N', 'M', 'D', 'Paddle']) {
+        const sample = { mode, gear: '4', step: '3' };
+        const original = plan(sample, widget.detail.sprites);
+        const moved = plan(sample, widget.detail.sprites, config);
+        for (const [id, tile] of original) {
+            const dx = id === 'bar' ? 0 : id === 'auto4' ? -12 : id.startsWith('dl') ? 11 : 3;
+            assert.deepStrictEqual(moved.get(id), Object.assign({}, tile, { x: tile.x + dx }));
+        }
+    }
+    tweak('clusterGearNumberOffsetX', 0, [0, 3, 11, 11, 11, 0]);
+    tweak('clusterGearModeOffsetX', 0, [0, 0, 11, 11, 11, 0]);
+    tweak('clusterLogicOffsetX', 0, [0, 0, 0, 0, 0, 0]);
+    tweak('clusterGearNumberOffsetX', -3, [-3, 0, 0, 0, 0, 0]);
+    tweak('clusterGearModeOffsetX', -5, factory);
+    console.log('PASS independent gear X offsets, fixed bar and Y, no pixel uploads');
+    draw({});
     const fixed = plan({ mode: 'D', gear: '8', step: '2' }, widget.detail.sprites);
     for (const [id, x, y, w, h] of [
         ['D',509,157,95,76], ['auto8',448,183,50,42], ['dl3',596,189,48,21],

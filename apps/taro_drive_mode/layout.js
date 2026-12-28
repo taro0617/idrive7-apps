@@ -13,7 +13,8 @@ const layout = {
 
 const modeTuning = ['clusterIconTextGap', 'clusterCompactTextX', 'clusterCompactTextY',
     'clusterCompactBlockX', 'clusterCompactBlockY', 'clusterBlockOverlap', 'clusterBlockWidth'];
-const modeOffsets = modeTuning.concat(['clusterBackgroundX', 'clusterBackgroundY', 'clusterBackgroundWidth',
+const modeOffsets = modeTuning.concat(['clusterGearNumberOffsetX', 'clusterGearModeOffsetX', 'clusterLogicOffsetX',
+    'clusterBackgroundX', 'clusterBackgroundY', 'clusterBackgroundWidth',
     'clusterBackgroundHeight', 'clusterBackgroundOpacity', 'clusterExhaustX', 'clusterExhaustY', 'clusterExhaustWidth',
     'clusterCompactModeX', 'clusterCompactModeY']);
 

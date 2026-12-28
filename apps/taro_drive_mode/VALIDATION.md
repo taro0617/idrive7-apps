@@ -1,3 +1,16 @@
+# Drive Mode 0.1.64 · HUD P/R/N
+
+정차 검증 시 HUD Gear Preview를 끄고 CHECK에서 D → P 전환을 확인한다. 기존 GearTrace의 VI 원시 수신과 cancel(취소), stable(500ms 확정), HUD hide(숨김 요청), show-request(표시 요청) 시각을 비교한다. 표시 요청 시각은 실제 투사 시각과 다를 수 있다. N을 유지한 경우에는 N도 표시되어야 한다. CHECK가 닫힌 동안 추가 추적은 꺼진다.
+
+# Drive Mode 0.1.63 · MAP 기어 X 기본값
+
+신규 설치 또는 Cluster Settings 초기화 후 Gear X Offset에서 Gear Number X -3, Gear Mode X -5, Drive Logic X 0을 확인한다. 기존에 선택한 값은 0을 포함해 유지한다. MAP 상세 D4·DL3에서 기본 X는 단수 462, D 504, DL 596이다. 아래 0.1.62의 비교 기준은 세 항목 모두 0인 경우다.
+
+# Drive Mode 0.1.62 · HUD 좌측 범위와 MAP X 보정
+
+- HUD BENCH에서 Drive Logic Preview를 켜고 X를 -120 → -200 → -307 → -120으로 옮긴다. 상단 타일 좌상단은 전체 HUD 원점에서 (307,264), (227,264), (120,264), (307,264)다. HUD Gear Display와 DL의 Y 보정은 독립적으로 유지한다. 실차 가시 영역과 경고 겹침은 정차 상태에서 별도 확인한다.
+- MAP BENCH에서 Detail ON, 안내 OFF, D4 및 DL3을 선택한다. Gear Number X -12, Gear Mode X +3, Drive Logic X +11을 순서대로 적용한다. X만 각각 465→453, 509→512, 596→607로 바뀌며 구분선 X309와 각 Y는 고정이다. 세 값을 0으로 복원한다. [기어 배치](GEAR.md)
+
 # Drive Mode 0.1.54 · HUD BENCH Preview
 
 ./hud_run.sh를 새로 시작한다. HUD 메인과 두 Enable이 모두 꺼져 있고 Gear Position이 No sample인 상태에서 HUD P/R/N Preview → P, HUD Drive Logic Preview → DL3가 보이는지 확인한다. 마지막에 고른 Preview만 유지한다. D에서도 설정이 풀리지 않아야 한다. R/N에서 글자를, D의 유효한 단계에서 DL 1/2/3을 확인한다. 두 Preview를 모두 끄면 샘플은 사라진다. 실제 차량용 모의 Kit에서는 N에서 두 Preview를 각각 켜도 해제되고 실제 N만 유지되는지 확인한다. BENCH 전용 표시는 실차 수신 증거가 아니다.

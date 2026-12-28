@@ -115,7 +115,8 @@ module.exports = function menu(ctx, drive) {
         });
         const move = sheet.move;
         sheet.move = function (delta) {
-            const fine = this.open && /^(?:clusterCamera|hud(?:Camera|DriveLogic|Gear)?)[XY]$/.test(this.open.key);
+            const fine = this.open && (this.open.group === 'Gear X Offset' ||
+                /^(?:clusterCamera|hud(?:Camera|DriveLogic|Gear)?)[XY]$/.test(this.open.key));
             return move.call(this, fine ? Math.sign(delta) : delta);
         };
         if (group.id === 'cluster') {

@@ -347,7 +347,7 @@ class Detail extends ImageLayers {
         }
         if (this.sprites.bar && this.changed(view, engine, compact)) {
             this.background(cr, compact);
-            const next = compact ? new Map() : plan(view, this.sprites);
+            const next = compact ? new Map() : plan(view, this.sprites, this.settings);
             addModes(next, this.sprites, this.settings, engine, compact);
             const testing = view.flapPreview === 1 || view.flapPreview === 0.5;
             // OFF is a display fallback only. Keep UNKNOWN in diagnostics.

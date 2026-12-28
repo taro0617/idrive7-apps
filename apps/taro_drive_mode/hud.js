@@ -52,11 +52,36 @@ class Hud extends Widget {
         this.render(icon, this.frame);
     }
 
+    preloadLetters() {
+        if (this.tiles) return;
+        try {
+            this.tiles = sprites(true);
+        } catch (err) {
+            this.log.warn('HUD gear preload: ' + err);
+        }
+    }
+
+    hideMark(id) {
+        const cached = this.strip.layers.get(id);
+        if (cached && cached.visible && this.client && this.client.ready) {
+            this.client.set(cached.ref, { visible: false });
+            cached.visible = false;
+            if (this.traceLetter && /^[PRN]$/.test(id)) this.traceLetter('hide', id);
+        }
+        this.markLayers.delete(id);
+    }
+
     render(icon, stage, mark = this.mark) {
         const old = this.modeIcon, previous = this.frame;
         this.modeIcon = icon;
         this.frame = stage;
         const changed = this.mark !== mark;
+        // present() can be deferred while the target is parked. Invalidate
+        // our previous letter immediately so it cannot return on release.
+        if (changed && /^[PRN]$/.test(this.mark)) {
+            this.hideMark(this.mark);
+            this.drawnMark = null;
+        }
         this.mark = mark;
         const next = icon || (stage !== null ? 'shift' : mark ? 'gear' : null);
         if (this.value !== next) return this.setVisual(next);
@@ -120,14 +145,7 @@ class Hud extends Widget {
         const warning = camera ? this.cameraRevision : null;
         if (this.drawnMark === this.mark && this.drawnLight === light &&
             this.drawnCamera === warning && this.drawnIcon === this.ref) return;
-        const hide = (id) => {
-            const cached = surface.layers.get(id);
-            if (cached && cached.visible) {
-                cr.set(cached.ref, { visible: false });
-                cached.visible = false;
-            }
-            this.markLayers.delete(id);
-        };
+        const hide = (id) => this.hideMark(id);
         // A calibrated position may collide with a warning that appeared
         // later. Suppress only our new mark, including the whole DL stack.
         const tiles = [];
@@ -160,6 +178,9 @@ class Hud extends Widget {
                 this.markLayers.forEach(hide);
                 this.log.warn('HUD gear: unavailable ' + key);
                 return;
+            }
+            if (this.traceLetter && /^[PRN]$/.test(key) && !this.markLayers.has(key)) {
+                this.traceLetter('show-request', key);
             }
             this.markLayers.add(key);
         }

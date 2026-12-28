@@ -101,7 +101,11 @@ function hudTiles(symbol, images, settings, visit) {
     });
 }
 
-function plan(view, images) {
+function plan(view, images, settings) {
+    // Apply trim after slot alignment so a change never re-centres its neighbours.
+    const digitX = settings ? settings.get('clusterGearNumberOffsetX') : 0;
+    const modeX = settings ? settings.get('clusterGearModeOffsetX') : 0;
+    const logicX = settings ? settings.get('clusterLogicOffsetX') : 0;
     const spec = geometry;
     const cx = spec.group.x, cy = spec.group.y;
     const mode = view.mode, auto = mode === 'D' || mode === 'Paddle';
@@ -170,12 +174,12 @@ function plan(view, images) {
         bottom = y + letter.top + letter.height + spec.mode.baselineY;
         left = x + letter.width + frame.autoGap;
         if (auto || numberOnly) {
-            if (auto) place(letter, x - letter.left + spec.mode.baselineX + spec.auto.dx, y + spec.mode.baselineY, 1);
+            if (auto) place(letter, x - letter.left + spec.mode.baselineX + spec.auto.dx + modeX, y + spec.mode.baselineY, 1);
             if (digit) {
                 const num = frame.slot.digits[view.gear];
                 const nx = x - digitGap - num.w + spec.auto.digitX;
                 const ny = bottom - num.top - num.height + spec.auto.digitY;
-                place(num, nx, ny, mode === 'Paddle' ? 1 : 0.5);
+                place(num, nx + digitX, ny, mode === 'Paddle' ? 1 : 0.5);
             }
         } else if (digit) {
             // Use the D's projected ink centre on both axes, including
@@ -183,12 +187,12 @@ function plan(view, images) {
             const num = cache.manual[view.gear];
             const nx = x + Math.round((letter.width - num.width) / 2) - num.left;
             const ny = y + letter.top + Math.round((letter.height - num.height) / 2) - num.top;
-            place(num, nx + spec.mode.baselineX + spec.manual.dx, ny + spec.mode.baselineY + spec.manual.dy, 1);
+            place(num, nx + spec.mode.baselineX + spec.manual.dx + modeX, ny + spec.mode.baselineY + spec.manual.dy, 1);
         }
     } else if (!view.letterPending && (mode === 'P' || mode === 'R' || mode === 'N')) {
         const tile = measure(mode, spec.mode);
         const px = Math.round(cx - tile.width / 2);
-        place(tile, px - tile.left + spec.mode.baselineX, Math.round(cy - tile.h / 2) + spec.mode.baselineY, 1);
+        place(tile, px - tile.left + spec.mode.baselineX + modeX, Math.round(cy - tile.h / 2) + spec.mode.baselineY, 1);
     }
     if (dl) {
         // Source canvas origins, not gaps between rectangular layers. The
@@ -196,7 +200,7 @@ function plan(view, images) {
         const last = frame.stack[2];
         const y = bottom - origins[2] - last.top - last.height;
         frame.stack.forEach((step, i) => {
-            place(step, left - step.left + spec.logic.dx, y + origins[i] + spec.logic.dy, intensity(dl, i));
+            place(step, left - step.left + spec.logic.dx + logicX, y + origins[i] + spec.logic.dy, intensity(dl, i));
         });
     }
     const bar = size('bar', spec.bar);

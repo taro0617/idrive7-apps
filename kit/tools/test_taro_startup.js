@@ -23,6 +23,11 @@ const frames = [], logs = [], peers = [], watches = [], clients = [];
 const log = { info(s) { if (String(s).includes('DriveInit')) logs.push(s); }, warn: console.warn, error: console.error };
 const mode = (n) => ({ [member]: n });
 
+const letterRequests = [];
+function recordLetter(box) {
+    if (box.target === 'hud' && box.iw === 98 && box.visible !== false) letterRequests.push(box);
+}
+
 class Renderer extends EventEmitter {
     constructor() {
         super();
@@ -44,10 +49,16 @@ class Renderer extends EventEmitter {
         assert(this.layers.has(key) && rgba.length);
         const item = this.layers.get(key);
         item.writes = (item.writes || 0) + 1;
+        if (item.target === 'hud' && item.iw === 98) item.sprite = rgba;
+        recordLetter(item);
         frames.push(item.target);
         return true;
     }
-    set(key, props) { Object.assign(this.layers.get(key), props); }
+    set(key, props) {
+        const box = this.layers.get(key);
+        Object.assign(box, props);
+        if (props.visible === true) recordLetter(box);
+    }
     drop(key) { this.layers.delete(key); }
 }
 require(path.join(js, 'cluster_render_client')).ClusterRender = Renderer;
@@ -215,6 +226,7 @@ async function test() {
     hu.settings.set('hudGearY', 5);
     assert.deepStrictEqual([letter.x, letter.y], [344, 254]);
     assert.strictEqual(count('hud'), hudSent);
+    const stableLetters = {};
     for (const pos of ['R', 'N', 'P']) {
         vi.handlers.statusGearboxDrive({ statusActualStageDrive: pos });
         assert.strictEqual(overlay(98).length, 0);
@@ -227,10 +239,19 @@ async function test() {
         const letters = overlay(98);
         assert.strictEqual(letters.length, 1);
         assert.deepStrictEqual([letters[0].x, letters[0].y], [letter.x, letter.y]);
+        stableLetters[pos] = letters[0];
         if (pos === 'P') assert.strictEqual(letters[0], letter);
         assert(!overlay(34).length);
     }
     assert.strictEqual(count('hud'), hudSent + 2, 'only first R and N require pixel uploads');
+    hud.emit('target', 'hud', 'parked');
+    vi.handlers.statusGearboxDrive({ statusActualStageDrive: 'N' });
+    assert(!overlay(98).length, 'parked HUD must invalidate the previous P');
+    vi.handlers.statusGearboxDrive({ statusActualStageDrive: 'P' });
+    hud.emit('target', 'hud', 'active');
+    assert(!overlay(98).length, 'release must not replay the old P');
+    await delay(530);
+    assert.strictEqual(overlay(98)[0], letter);
     hu.settings.set('hudGearX', 0);
     hu.settings.set('hudGearY', 0);
     const rpm = only('RPM');
@@ -303,17 +324,41 @@ async function test() {
     assert(!overlay(34).length, 'fresh conflict must not assert D');
     selection({ statusGearSelectionDrive: '_3' });
     assert(overlay(34).length);
+    // Simulate a timer that fired before a queued VI update was dispatched.
+    const schedule = global.setTimeout;
+    let deadline;
+    try {
+        global.setTimeout = (fn, ms) => {
+            if (ms !== 500) return schedule(fn, ms);
+            deadline = fn;
+            return null;
+        };
+        primary({ statusActualStageDrive: 'N' });
+        selection({ statusGearSelectionDrive: 'N' });
+    } finally {
+        global.setTimeout = schedule;
+    }
+    const queued = letterRequests.length;
+    deadline();
+    primary({ statusActualStageDrive: 'D', statusActualGearDrive: 'G3' });
+    selection({ statusGearSelectionDrive: '_3' });
+    await settle();
+    assert.strictEqual(letterRequests.length, queued, 'queued N must be cancelled before submission');
+    const startTransition = letterRequests.length;
     primary({ statusActualStageDrive: 'N' });
     selection({ statusGearSelectionDrive: 'N' });
     await delay(60);
     assert(!overlay(98).length && !overlay(34).length);
     primary({ statusActualStageDrive: 'P' });
     selection({ statusGearSelectionDrive: 'P' });
-    await delay(150);
+    await delay(465);
+    assert.strictEqual(letterRequests.length, startTransition, 'no transient HUD upload or show at old deadline');
     assert(!overlay(98).length, 'no late N after N -> P');
     assert(!has(98, 78));
-    await delay(380);
+    await delay(80);
     assert.strictEqual(overlay(98).length, 1);
+    assert.strictEqual(letterRequests.length, startTransition + 1);
+    assert(overlay(98)[0].sprite.equals(stableLetters.P.sprite), 'only the P pixels may be submitted');
     assert(has(98, 78));
     primary({ statusActualStageDrive: 'D', statusActualGearDrive: 'G3' });
     assert(!overlay(98).length && overlay(34).length, 'D clears P immediately');
@@ -371,6 +416,9 @@ async function test() {
         }
     }
     const top = overlay(34).find((ref) => ref.ih === 16);
+    hu.settings.set('hudDriveLogicX', -307);
+    assert.deepStrictEqual(overlay(34).map((ref) => ref.x), [120, 120, 120]);
+    assert.deepStrictEqual(stackUploads(), uploads);
     hu.settings.set('hudDriveLogicX', -11);
     hu.settings.set('hudDriveLogicY', -7);
     assert.deepStrictEqual([top.x, top.y], [416, 257]);

@@ -214,12 +214,15 @@ async function run() {
     };
     const compact = unit.settings.filter((s) => s.group === 'Drive Mode Position');
     assert.deepStrictEqual(compact.map((s) => s.key), ['clusterCompactModeX', 'clusterCompactModeY']);
-    for (const field of compact) axes[field.key] = [0, -50, 50];
+    const trims = unit.settings.filter((s) => s.group === 'Gear X Offset');
+    assert.deepStrictEqual(trims.map(s => s.key), ['clusterGearNumberOffsetX', 'clusterGearModeOffsetX', 'clusterLogicOffsetX']);
+    assert.deepStrictEqual(trims.map(s => s.default), [-3, -5, 0]);
+    for (const field of compact.concat(trims)) axes[field.key] = [field.default, -50, 50];
     assert(!unit.settings.some((s) => s.group === 'Gear Position' || s.group === 'Gear Spacing'));
     const tuning = unit.settings.filter((s) => s.group === 'Drive Mode Spacing');
     assert.strictEqual(tuning.length, 7);
     for (const item of tuning) axes[item.key] = [item.default].concat(item.stepRange);
-    assert.strictEqual(Object.keys(axes).length, 13);
+    assert.strictEqual(Object.keys(axes).length, 16);
     for (const spec of unit.settings) if (spec.sheetSteps) spec.steps = spec.sheetSteps;
     const saved = { hud: true, cluster: false, clusterX: 829, clusterY: 112, demo: 'on' };
     const settings = {
@@ -612,7 +615,7 @@ async function run() {
     await expect('');
     const values = () => Object.keys(axes).slice(0, 4).map((key) => hu.settings.get(key));
     assert.deepStrictEqual(values(), [750, 675, 80, 200]);
-    const keys = compact.map((s) => s.key);
+    const keys = compact.concat(trims).map((s) => s.key);
     const activeSpec = JSON.parse(fs.readFileSync(path.join(js, 'kit/app-spec.json'), 'utf8'));
     for (const k of keys) {
         const steps = activeSpec.settings.find((s) => s.key === k).steps;
@@ -668,9 +671,16 @@ async function run() {
             assert.strictEqual(sheet.open.steps[sheet.sub], initial);
             sheet.move(9);
             assert.strictEqual(sheet.open.steps[sheet.sub], initial + 1);
-            sheet.sub = sheet.open.steps.indexOf(value);
+            if (id === 'hudDriveLogicX') {
+                assert.strictEqual(sheet.open.steps[0], -307);
+                assert.strictEqual(sheet.open.steps[sheet.open.steps.length - 1], 120);
+                sheet.sub = 0;
+                shot('hud-logic-left');
+            }
+            const selected = id === 'hudDriveLogicX' ? -307 : value;
+            sheet.sub = sheet.open.steps.indexOf(selected);
             sheet.choose();
-            assert.strictEqual(hu.settings.get(id), value);
+            assert.strictEqual(hu.settings.get(id), selected);
         }
     }
     for (const target of ['hud', 'cluster']) {
@@ -747,6 +757,21 @@ async function run() {
     sheet.choose();
     assert.strictEqual(sheet.rows().length, 2);
     shot('compact-position');
+    await hu.display.pageTargets.find((t) => t.key === 'clusterSettings').run();
+    sheet.focus = sheet.rows().findIndex((r) => r.label === 'Gear X Offset');
+    assert(sheet.focus >= 0);
+    sheet.choose();
+    shot('gear-x-offset');
+    assert.deepStrictEqual(sheet.rows().map((r) => r.label), trims.map((s) => s.label));
+    for (const field of trims) {
+        sheet.focus = sheet.rows().findIndex((r) => r.label === field.label);
+        sheet.choose();
+        assert.strictEqual(sheet.open.steps[sheet.sub], field.default);
+        sheet.move(-9);
+        assert.strictEqual(sheet.open.steps[sheet.sub], field.default - 1);
+        sheet.choose();
+        assert.strictEqual(hu.settings.get(field.key), field.default - 1);
+    }
     for (const target of ['hud', 'cluster']) {
         await hu.display.pageTargets.find((t) => t.key === target + 'Settings').run();
         sheet.focus = sheet.rows().findIndex((r) => r.label === 'Speed Camera');
@@ -786,7 +811,7 @@ async function run() {
     hu = start();
     await delay(120);
     for (const prefix of ['hudGear', 'hudDriveLogic']) {
-        assert.strictEqual(hu.settings.get(prefix + 'X'), -23);
+        assert.strictEqual(hu.settings.get(prefix + 'X'), prefix === 'hudDriveLogic' ? -307 : -23);
         assert.strictEqual(hu.settings.get(prefix + 'Y'), 17);
     }
     assert.strictEqual(watches[1].stops, 1);

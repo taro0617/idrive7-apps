@@ -164,23 +164,36 @@ function background(ctx) {
         if (listener) listener(current);
     }
 
-    // A single deadline gates both custom letters. Other signals, including
-    // the program and DL, never wait for or extend this transition.
-    let pendingLetter = null, letterTimer = null;
+    // Never enqueue an image in a timeout. Even a callback that was already
+    // runnable must still own this exact transition (including N -> P -> N).
+    const LETTER_HOLD_MS = 500;
+    let candidate = null;
     function settleLetter(position) {
         const letter = /^[PRN]$/.test(position) ? position : null;
-        if (pendingLetter !== letter) {
-            clearTimeout(letterTimer);
-            letterTimer = null;
-            pendingLetter = letter;
-            if (letter) {
-                letterTimer = setTimeout(() => {
-                    letterTimer = null;
-                    if (liveSession() && !starting && pendingLetter === letter) cluster();
-                }, 500);
-            }
+        if (candidate && candidate.letter === letter) return !candidate.ready;
+        if (candidate && candidate.timer !== null) {
+            clearTimeout(candidate.timer);
+            if (checkVisible) ctx.log.info('[GearTrace] ' + Date.now() + ' cancel=' + candidate.letter);
         }
-        return !!letterTimer;
+        candidate = null;
+        if (!letter) return false;
+
+        const job = { letter, ready: false, timer: null };
+        candidate = job;
+        const current = () => candidate === job && liveSession() && !starting;
+        // Let pending signal callbacks run before committing the frame.
+        job.timer = setTimeout(() => {
+            if (!current()) return;
+            job.timer = null;
+            setImmediate(commitLetter);
+        }, LETTER_HOLD_MS);
+        function commitLetter() {
+            if (!current()) return;
+            job.ready = true;
+            if (checkVisible) ctx.log.info('[GearTrace] ' + Date.now() + ' stable=' + letter);
+            cluster();
+        }
+        return true;
     }
 
     function cluster() {
@@ -218,7 +231,10 @@ function background(ctx) {
             if (view.position === 'P' && calibrating) mark = letterPreview ? 'P' : '3';
             else mark = hudIndicator(view, settings);
         }
-        if (view.letterPending && !(calibrating && benchSample) && mark === view.position) mark = null;
+        if (view.letterPending && !(calibrating && benchSample) && mark === view.position) {
+            hud.preloadLetters();
+            mark = null;
+        }
         hud.setFrame(hudLight(), mark);
         if (nativeSignals && on && !state && (detail() || enabled('clusterIcon'))) panel.prepare();
         if (!checkVisible) return;
@@ -263,6 +279,9 @@ function background(ctx) {
     // Gear updates can change the HUD strip, never the FES color bar.
     // CHECK-only comparison trace. Read existing notifications, including
     // selector candidates that the display decoder intentionally ignores.
+    hud.traceLetter = (action, letter) => {
+        if (checkVisible) ctx.log.info('[GearTrace] ' + Date.now() + ' HUD ' + action + '=' + letter);
+    };
     const observed = new Map();
     function trace(id, index, payload) {
         if (!checkVisible || paused || stopped || !payload) return;
