@@ -1,10 +1,10 @@
-# Drive Mode 0.1.54
+# Drive Mode 0.1.55
 
 `taro_drive_mode`는 iDrive 7의 읽기 전용 주행 모드 앱이다. 최초 설정은 둘 다 OFF다.
 
 | MAIN 체크박스 | 출력 |
 |---|---|
-| HUD 드라이브 모드 | Eco 파랑과 Sport 빨강의 수평선. Comfort는 숨김 |
+| HUD 드라이브 모드 | ECO, SPORT, SPORT PLUS, SPORT INDIVIDUAL 전용 PNG. COMFORT는 숨김 |
 | 계기판 드라이브 모드 | MAP 아이콘 또는 상세 위젯 |
 
 Runtime이 체크박스 두 개를 저장한다. 앱을 다시 시작하면 설정만 복구하고 새 FES 입력을 기다린다. CID의 Back/Home은 설정을 바꾸지 않는다. MainApp의 자동 시작과 백그라운드 실행이 허용되어야 화면을 닫은 상태에서도 동작한다. 앱 종료 및 Stop all은 두 표시를 정리한다. 렌더러는 별도 서비스이며 이 앱은 설치·재시작·차량 제어를 수행하지 않는다.
@@ -129,7 +129,7 @@ MAP BENCH에서 Vehicle signals → Manual → Gear Position D → Gear Program�
 - P/R/N과 D의 위치, 자동 단수 슬롯, 수동 숫자와 DL 및 구분선은 [gear.js](gear.js)에 고정한다.
 - 일반은 하단 바 아래 13px를 배치 기준으로 쓴다. 기존 대비 -4px를 한 번만 적용한다. 중심 X427/544/667, 아이콘과 문구는 원본 PNG 폭·높이 100%, Icon to Text 기본 16px다.
 - 경로 안내 중에는 엔진 아이콘 62×57과 가로 문구 6종을 원본 100%로 표시한다. 아이콘의 가시 오른쪽 끝에서 문구와 블록을 정렬하며, 블록 86×8 및 겹침 5px를 유지한다. Compact Text X/Y는 +2/-4다. 일반용 배율과 위치를 더하지 않는다.
-- HUD 원점 보정 전 (62,200), 두께 3. 출력 좌상단 (182,300), 128×3이다. 색상·활성화 정책은 기존과 같다.
+- HUD 기준점 (62,200)에서 이미지 좌상단은 (182,297)이며 크기는 28×3px이다.
 
 [기어 배치](gear.js)는 자동 1~8단 공용 슬롯과 D의 기준점을 사용한다. 수동 숫자는 D를 대신하며 DL은 같은 자리에 남는다. [리소스와 신호](GEAR.md)를 참고한다.
 
@@ -160,13 +160,13 @@ Drive Mode Position에서는 축소 모드의 Compact Mode X/Y만 1px 단위 ±5
 | 7, 8, 18 | Efficient | 파랑 1 |
 | 9 | Efficient Individual | 파랑 2 |
 
-기존 [FES 디코더](mode.js)와 [계열 분류](panel.js)를 사용한다. 로컬 assets/cluster/drive_mode 원본 18개는 [기어 팩](GEAR.md)에 함께 변환한다. 기존 51×49 리소스는 HUD 색상 참조용으로 유지한다.
+기존 [FES 디코더](mode.js)와 [계열 분류](panel.js)를 사용한다. 로컬 assets/cluster/drive_mode 원본 18개는 [기어 팩](GEAR.md)에 함께 변환한다.
 
 ## 모드별 HUD
 
-[hud.js](hud.js)는 원본 eco와 sport에서 알파가 255인 픽셀의 최빈 RGB를 사용한다. Eco는 #00A6E8, Sport 세 종류는 #D51000이다. Comfort에는 소켓도 레이어도 만들지 않는다. Eco·Sport에서 Comfort로 가면 즉시 자체 ref를 drop하고 연결을 닫는다. 순정선은 차량이 소유한다.
+[hud.js](hud.js)는 [panel.js](panel.js)의 분류를 공유한다. assets/hud/drive_mode/drive_mode_<mode>_hud.png의 eco, sport, sport_plus, sport_individual 네 장을 로컬 빌드에서 gear.pack에 담는다. 일반 SPORT는 sport를 쓴다. COMFORT, 미확인, 신호 무효 시 모드 이미지를 숨긴다.
 
-cluster-render의 image 한 개에 최초 사용 시 생성하는 1×1 RGBA8 단색을 넣고 128×두께로 그린다. 새 파일이나 텍스트, 폰트, 아이콘을 HUD에 보내지 않는다. 색이 같으면 픽셀을 보내지 않고 높이와 위치의 변화는 같은 ref에 set으로 반영한다. 재연결 시 현재 유효한 상태만 복구한다.
+최초 표시 때 RGBA8 네 장을 캐시한다. 각 이미지의 28×3px 크기와 알파를 그대로 유지하고 모드가 달라지면 같은 레이어의 픽셀을 교체한다. HUD Settings → HUD Drive Mode Preview에서 모드를 선택하고 OFF로 돌리면 최신 FES 상태가 적용된다. 시작 및 절전 복귀 시 Preview는 OFF다.
 
 ## MGU 미세 조정
 
@@ -177,16 +177,16 @@ MAIN의 왼쪽은 각 표시의 독립 토글, 오른쪽은 대상별 설정이�
 | Cluster Settings | clusterDetail | MAP Detail Widget | OFF | ON/OFF |
 | Cluster Settings | clusterAuto | Auto Compact on Guidance | ON | ON/OFF |
 | Cluster Settings | clusterIcon | MAP Drive Mode Icon | ON | ON/OFF |
-| HUD Settings | hudX | Line Position X (relative) | 62 | 30–80 |
-| HUD Settings | hudY | Line Position Y (relative) | 200 | 200–250 |
-| HUD Settings | hudThickness | Line Thickness | 3 | 2–5 |
+| HUD Settings | hudX | Drive Mode Position X | 62 | -120–149 |
+| HUD Settings | hudY | Drive Mode Position Y | 200 | -97–280 |
+| HUD Settings | hudModePreview | HUD Drive Mode Preview | OFF | ECO / SPORT / SPORT PLUS / SPORT INDIVIDUAL / COMFORT |
 
-[layout.js](layout.js)는 기존 저장값을 축별로 검증한다. 기존 키와 토글을 보존한다. 이전 0.1.2의 위쪽 배치와 새 범위가 겹치지 않아, 범위를 벗어나는 값만 해당 기본값으로 복구한다. HUD를 끈 사용자에게 새 HUD 렌더링을 자동으로 활성화하지 않는다. 좌표 저장·반영은 MGU settings와 앱의 설정 변경 콜백을 이용한다. 정수 직접 입력 위젯은 현재 Kit에서 지원하지 않으므로 기존 Numeric 선택 목록을 쓴다. [입력 경로](../../docs/NATIVE_UI.md#cluster-position)
+저장된 hudX, hudY 및 HUD 스위치를 유지한다. 좌표 변경은 레이어 이동으로 처리한다.
 
 - 이전 clusterMap과 panel 좌표는 저장 호환용 숨김 설정이다. Reset은 표시 중인 설정만 복구한다.
-- HUD는 560×280 가시 창의 좌상단이 (0,0)이다. MGU와 저장 파일의 hudX, hudY, BENCH 설정 패널은 이 원점 기준이다. 조정 단위는 1px이다. 폭은 128px로 고정한다.
-- 800×480 전체 타깃의 가시 창은 (120,100)에서 시작한다. [Hud.x/y](hud.js)에서 출력 명령을 만들 때만 (120,100)을 더한다. 기본값 (62,200)은 (182,300)에 나타난다. 상대 최솟값 (30,200)은 (150,300), 최댓값 (80,250)은 (200,350)이 된다. 두께와 계기판 좌표에는 오프셋을 적용하지 않는다.
-- [layout.js](layout.js)는 0.1.3의 정수 X 150–200을 30–80으로, Y 300–350을 200–250으로 이관한다. 축마다 판정한 뒤 같은 키에 저장한다. 이미 이관한 값과 정상 두께·스위치·계기판 위치를 보존한다. 예전 값 (175,327)은 (55,227)로 저장되고 재기동 후에도 같은 곳에 보인다.
+- HUD 가시 창의 왼쪽 위를 원점으로 흰 선 왼쪽 끝을 지정한다. 음수는 가시 창 바깥을 향하므로 실차에서 잘릴 수 있다.
+- [Hud.x/y](hud.js)에서 (120+X, 100+Y−3)으로 변환해 기준선 바로 위에 배치한다. 1px 단위로 조정한다.
+- [layout.js](layout.js)는 0.1.3 절대 X 150–200, Y 300–350을 축별 상대 좌표로 이관한다.
 - HUD 조정 범위는 속도·Sport RPM 예약 구역과 겹친다. 순정선과 실제 겹치는지, 속도·경고를 가리지 않는지는 차종과 표시 레이어 순서에 따라 달라진다. 경고 우선권을 해제하지 않는다. 승인된 정차 확인 전에는 HUD를 OFF로 유지한다.
 
 ## 데이터
@@ -235,7 +235,7 @@ DRIVE_MODE_FRAMES=/tmp/taro-cid "$NODE_BIN" kit/tools/test_taro_drive_mode.js
 
 ## 화면 조정
 
-드롭다운의 위치·두께를 변경하면 [Widget](widget.js)이 해당 대상의 좌표 또는 높이만 보낸다. 신호 선택과 화면 배치에 영향을 주는 설정은 분리해 유지한다. 실차가 다른 해상도를 광고하면 출력을 생략한다. [타깃 규약](../../AGENTS.md#drive-mode-rendering)을 따른다.
+위치를 변경하면 [Widget](widget.js)이 해당 대상의 좌표만 보낸다. 신호 선택과 화면 배치에 영향을 주는 설정은 분리해 유지한다. 실차가 다른 해상도를 광고하면 출력을 생략한다. [타깃 규약](../../AGENTS.md#drive-mode-rendering)을 따른다.
 
 ## 내비게이션 경로 안내 · MAP BENCH
 

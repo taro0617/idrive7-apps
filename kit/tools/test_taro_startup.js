@@ -160,7 +160,7 @@ async function test() {
     await settle();
     assert.deepStrictEqual(frames, ['hud']);
     assert.strictEqual(hud.layers.get(1).x, 187);
-    assert.strictEqual(hud.layers.get(1).h, 4);
+    assert.strictEqual(hud.layers.get(1).h, 3);
     map.hello();
     assert.strictEqual(count('map'), 5);
     map.hello();

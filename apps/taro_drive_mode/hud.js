@@ -1,7 +1,7 @@
 'use strict';
 
 const { Widget } = require('./widget');
-const { layout, coordinate } = require('./layout');
+const { layout } = require('./layout');
 const { icons } = require('./panel');
 const { sprites, hudTiles } = require('./gear');
 const { ImageLayers, ShiftLights } = require('./detail');
@@ -12,52 +12,59 @@ function intersects(a, b) {
         a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
-// Most frequent fully opaque RGB in the original Eco and Sport tiles.
-// A 1x1 straight-alpha texel fills the image quad at the requested size.
 class Hud extends Widget {
     constructor(log, settings, lights) {
         super('hud', log, settings);
-        this.iw = this.ih = 1;
         this.cache = new Map();
         this.lights = lights || new ShiftLights(settings);
         this.strip = new ImageLayers('hud', settings, this.lights);
         this.frame = null;
         this.mark = null;
         this.markLayers = new Set();
-        this.bar = null;
+        this.modeIcon = null;
     }
 
     visual(name) {
-        let color;
-        switch (icons[name]) {
-        case 'eco': color = '00a6e8ff'; break;
-        case 'sport':
-        case 'sport_plus':
-        case 'sport_individual': color = 'd51000ff'; break;
-        default: return null;
+        return this.modeSprite(icons[name]);
+    }
+
+    modeSprite(mode) {
+        if (!mode || mode === 'comfort') return null;
+        if (!this.cache.size) {
+            try {
+                const read = openPack('gear');
+                for (const key of ['eco', 'sport', 'sport_plus', 'sport_individual']) {
+                    const pixels = read('hud_mode_' + key + '.rgba');
+                    if (pixels.length !== this.iw * this.ih * 4) throw new Error(key);
+                    this.cache.set(key, pixels);
+                }
+            } catch (err) {
+                this.cache.clear();
+                this.log.warn('HUD Drive Mode: ' + err);
+                return null;
+            }
         }
-        if (!this.cache.has(color)) this.cache.set(color, Buffer.from(color, 'hex'));
-        return color;
+        return this.cache.has(mode) ? mode : null;
     }
 
     update(state) {
-        const color = state && state.quality === 'valid' ? this.visual(state.name) : null;
-        this.render(color, this.frame);
+        const icon = state && state.quality === 'valid' ? this.visual(state.name) : null;
+        this.render(icon, this.frame);
     }
 
-    render(color, stage, mark = this.mark) {
-        const old = this.bar, previous = this.frame;
-        this.bar = color;
+    render(icon, stage, mark = this.mark) {
+        const old = this.modeIcon, previous = this.frame;
+        this.modeIcon = icon;
         this.frame = stage;
         const changed = this.mark !== mark;
         this.mark = mark;
-        const next = color || (stage !== null ? 'shift' : mark ? 'gear' : null);
+        const next = icon || (stage !== null ? 'shift' : mark ? 'gear' : null);
         if (this.value !== next) return this.setVisual(next);
-        if (changed || old !== color || previous !== stage) this.present();
+        if (changed || old !== icon || previous !== stage) this.present();
     }
 
     setFrame(stage, mark = this.mark) {
-        if (this.frame !== stage || mark !== this.mark) return this.render(this.bar, stage, mark);
+        if (this.frame !== stage || mark !== this.mark) return this.render(this.modeIcon, stage, mark);
         const cameras = this.lights.cameras;
         if (stage !== null && cameras && (this.lastCamera !== cameras.get('hud') ||
             this.cameraRevision !== cameras.revision)) this.present();
@@ -112,7 +119,7 @@ class Hud extends Widget {
         const camera = surface.camera && surface.camera.visible && surface.camera.box;
         const warning = camera ? this.cameraRevision : null;
         if (this.drawnMark === this.mark && this.drawnLight === light &&
-            this.drawnCamera === warning && this.drawnBar === this.ref) return;
+            this.drawnCamera === warning && this.drawnIcon === this.ref) return;
         const hide = (id) => {
             const cached = surface.layers.get(id);
             if (cached && cached.visible) {
@@ -159,16 +166,16 @@ class Hud extends Widget {
         this.drawnMark = this.mark;
         this.drawnCamera = warning;
         this.drawnLight = light;
-        this.drawnBar = this.ref;
+        this.drawnIcon = this.ref;
     }
 
     draw() {
         const cr = this.client;
         if (!this.supports(cr)) return this.drop();
-        if (this.bar && (!this.ref || this.lastBar !== this.bar)) {
+        if (this.modeIcon && (!this.ref || this.lastIcon !== this.modeIcon)) {
             super.draw();
-            this.lastBar = this.bar;
-        } else if (!this.bar && this.ref) super.drop();
+            this.lastIcon = this.modeIcon;
+        } else if (!this.modeIcon && this.ref) super.drop();
         this.drawLights(cr);
         this.drawIndicator(cr);
     }
@@ -202,9 +209,9 @@ class Hud extends Widget {
     }
 
     drop() {
-        this.drawnMark = this.drawnCamera = this.drawnLight = this.drawnBar = null;
+        this.drawnMark = this.drawnCamera = this.drawnLight = this.drawnIcon = null;
         this.markLayers.clear();
-        this.lastBar = null;
+        this.lastIcon = null;
         if (this.client) this.strip.drop(this.client);
         super.drop();
     }
@@ -218,8 +225,7 @@ class Hud extends Widget {
     // cluster-render expects target pixels. Both image() and set() go
     // through these accessors, always starting from the saved local values.
     x() { return layout.hud.window.x + super.x(); }
-    y() { return layout.hud.window.y + super.y(); }
-    height() { return coordinate(this.settings, 'hudThickness'); }
+    y() { return layout.hud.window.y + super.y() - this.ih; }
 }
 
 module.exports = { Hud };

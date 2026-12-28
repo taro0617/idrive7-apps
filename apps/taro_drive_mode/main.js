@@ -21,6 +21,7 @@ function background(ctx) {
     const init = (message) => ctx.log.info('[DriveInit] ' + Date.now() + ' ' + message);
     const { ShiftLights } = require('./detail');
     function stopCalibration() {
+        if (settings.get('hudModePreview') !== 'off') settings.set('hudModePreview', 'off', 'app');
         for (const key of ['clusterCameraPreview', 'hudCameraPreview', 'hudDriveLogicPreview', 'hudGearPreview']) {
             if (settings.get(key)) settings.set(key, false, 'app');
         }
@@ -153,10 +154,12 @@ function background(ctx) {
     function paint() {
         const current = liveSession() ? state : null;
         const on = outputReady(hud) && enabled('hud');
-        const color = on && current && current.quality === 'valid' ? hud.visual(current.name) : null;
+        const preview = settings.get('hudModePreview');
+        const icon = !on ? null : preview && preview !== 'off' ? hud.modeSprite(preview) :
+            current && current.quality === 'valid' ? hud.visual(current.name) : null;
         const frame = hudLight();
-        if (nativeSignals && on && !current && frame === null && !hud.value) hud.prepare();
-        else hud.render(color, frame);
+        if (nativeSignals && on && !current && !icon && frame === null && !hud.value) hud.prepare();
+        else hud.render(icon, frame);
         if (active.has('FES') && checkVisible) diag.fes(current && current.value);
         if (listener) listener(current);
     }
@@ -411,6 +414,7 @@ function background(ctx) {
 
     ctx.settings.onChange((key) => {
         if (!key || ['hud', 'cluster', 'clusterDetail', 'clusterIcon', 'clusterAuto'].includes(key)) return sync();
+        if (key === 'hudModePreview') return paint();
         if (key.startsWith('hudGear') || key.startsWith('hudDriveLogic')) {
             if (key.endsWith('Preview') && enabled(key)) {
                 const other = key === 'hudGearPreview' ? 'hudDriveLogicPreview' : 'hudGearPreview';
@@ -435,7 +439,7 @@ function background(ctx) {
         }
         if (key === 'clusterBackgroundEnabled') return panel.reposition();
         const moveMode = modeOffsets.indexOf(key) >= 0;
-        if (!moveMode && !['clusterX', 'clusterY', 'hudX', 'hudY', 'hudThickness'].includes(key)) return;
+        if (!moveMode && !['clusterX', 'clusterY', 'hudX', 'hudY'].includes(key)) return;
         const accepted = coordinate(settings, key);
         if (accepted !== settings.get(key)) return settings.set(key, accepted, 'app');
         if (moveMode) panel.reposition();

@@ -90,6 +90,13 @@ def compile_sprites(app, store=False):
                 if tile[:2] != (34, height):
                     raise ValueError('Unexpected HUD Drive Logic size: ' + file.name)
                 save('hud_dl%d' % stage, *tile)
+            hud_modes = ('eco', 'sport', 'sport_plus', 'sport_individual')
+            for mode in hud_modes:
+                file = root.parent.parent / 'hud/drive_mode' / ('drive_mode_%s_hud.png' % mode)
+                tile = read(file)
+                if tile[:2] != (28, 3):
+                    raise ValueError('Unexpected HUD Drive Mode size: ' + file.name)
+                save('hud_mode_' + mode, *tile)
             hud = root.parent.parent / 'speed_limit' / 'hud'
             if not hud.is_dir():
                 hud = root.parent.parent / 'speedlimit' / 'hud'
@@ -147,6 +154,7 @@ def compile_sprites(app, store=False):
         expected = set('PRND0123456789-') | {'bar', 'exhaust'} | {'auto%d' % i for i in range(1, 9)} | {'dl1', 'dl2', 'dl3'}
         if not store:
             expected.add('background')
+            expected.update('hud_mode_' + mode for mode in hud_modes)
             expected.update(('hud_dl1', 'hud_dl2', 'hud_dl3'))
             expected.update(stem + '_' + colour for stem, (_, colours) in speed.items() for colour in colours)
             expected.update('camera_' + name for name in (

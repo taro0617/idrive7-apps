@@ -44,7 +44,7 @@ function sprites(hudOnly) {
     const images = {};
     Object.defineProperty(images, 'geometry', { value: {} });
     (hudOnly ? hudKeys : Object.keys(sizes)).forEach((key) => {
-        if (!hudOnly && key.startsWith('hud_dl')) return;
+        if (!hudOnly && key.startsWith('hud_')) return;
         if (common[key]) {
             images[key] = common[key];
             return;

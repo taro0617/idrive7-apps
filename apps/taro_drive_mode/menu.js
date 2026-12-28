@@ -80,6 +80,7 @@ module.exports = function menu(ctx, drive) {
                 return s.key.startsWith(group.id);
             }
             if (s.group === 'Drive Logic' || s.group === 'Gear Display') return group.id === 'hud';
+            if (s.key === 'hudX' || s.key === 'hudY') return group.id === 'hud';
             if (s.hidden || s.key === group.id) return false;
             if (['clusterShiftTest', 'clusterShiftAuto', 'clusterShiftManual', 'clusterShiftP', 'clusterShiftStart',
                 'clusterShiftRed', 'clusterShiftFlash', 'clusterShiftInterval'].includes(s.key)) return true;
@@ -114,7 +115,7 @@ module.exports = function menu(ctx, drive) {
         });
         const move = sheet.move;
         sheet.move = function (delta) {
-            const fine = this.open && /^(?:clusterCamera|hud(?:Camera|DriveLogic|Gear))[XY]$/.test(this.open.key);
+            const fine = this.open && /^(?:clusterCamera|hud(?:Camera|DriveLogic|Gear)?)[XY]$/.test(this.open.key);
             return move.call(this, fine ? Math.sign(delta) : delta);
         };
         if (group.id === 'cluster') {
@@ -173,7 +174,7 @@ module.exports = function menu(ctx, drive) {
             const compact = ctx.settings.get('clusterIcon') === true;
             const variant = detail ? 'MAP   /   Detail' : compact ? 'MAP   /   Engine' : 'MAP   /   Off';
             const values = item.key === 'cluster' ? variant : group.fields.filter((s) => s.type === 'number' && s.group !== 'Shift Light' && s.group !== 'Speed Camera').map((s) => {
-                const axis = s.key === 'hudThickness' ? 'Thickness' : s.key.slice(-1);
+                const axis = s.key.slice(-1);
                 return axis + '  ' + ctx.settings.get(s.key);
             }).join('      ');
             cv.text(values, 883, y + 48, 29, ice, { literal: true });

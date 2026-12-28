@@ -341,20 +341,20 @@ CLUSTER는 실제 DKOMBI/HUD 출력에 사용하는 cluster-render 구현과 프
 | 타깃과 가시 영역 | MGU 설정 | 기본값 | 범위와 간격 |
 |---|---|---:|---|
 | DKOMBI map 1088×480 | MAP Icon | (309,411) | 51×49 고정 |
-| HUD 가시 창 560×280 | HUD Settings / Line Position X (relative) | 62 | 30–80, 1px |
-| 수평선 좌상단, 폭 128px 고정 | Line Position Y (relative) | 200 | 200–250, 1px |
-| 수평선 높이 | Line Thickness | 3 | 2–5, 1px |
+| HUD 가시 창 560×280 | Drive Mode Position X | 62 | -120–149, 1px |
+| 순정선 왼쪽 끝 기준 | Drive Mode Position Y | 200 | -97–280, 1px |
+| 28×3 RGBA8 | HUD Drive Mode Preview | OFF | ECO, SPORT, SPORT PLUS, SPORT INDIVIDUAL, COMFORT |
 
-- **HUD 상대 좌표**. BENCH의 [HUD_WINDOW](../apps/shared/visible.js)는 800×480 타깃 안의 (120,100,560,280)이다. 창 좌상단 (0,0)이 MGU·저장·초기화의 원점이다. 가시 픽셀은 X 0–559, Y 0–279다. 가시 범위와 조정 가능 범위를 구별한다. MAP은 자체 원점을 쓴다.
-- [cluster-render 계약](../idrive-apps/native/cluster-render/PROTOCOL.md#L108)은 타깃의 좌상단 기준이다. [Hud.x/y](apps/taro_drive_mode/hud.js)에서만 (X+120,Y+100)으로 변환한다. 레이어 생성·이동·재접속 시 항상 저장된 상대값에서 시작한다. 폭과 두께는 그대로 보낸다. BENCH 전용 보정, 누적 이동, 임의의 해상도 비례 환산을 금지한다. 가시 창 상대 좌표를 직접 받는 API는 지원 계약을 확인한 뒤 변환을 생략한다.
+- HUD_WINDOW 원점 (120,100)을 기준으로 상대 좌표를 저장한다. 음수는 창 바깥이므로 가시성을 확인한다.
+- [Hud.x/y](apps/taro_drive_mode/hud.js)는 (120+X,100+Y−3)에 원본 이미지를 표시한다. 순정선은 차량이 그린다.
 - [저장값 이관](apps/taro_drive_mode/layout.js)은 시작 시 0.1.3 절대 좌표인 hudX 150–200에서 120, hudY 300–350에서 100을 빼고 기존 키에 저장한다. 축마다 판정하며 새 범위와 겹치지 않아 재시작해도 중복 차감되지 않는다. 부분 이관·한 축 누락·잘못된 값·다른 설정 보존과 재시작을 시험한다. 새 규격이 과거 범위와 겹치게 되면 별도 데이터 버전을 도입한다.
-- BENCH의 실제 색상 픽셀 및 /events 레이어를 대조한다. 기본 (62,200)은 타깃 [182,310)×[300,303)에 대응한다. 경계값과 1px 이동 전후, 재시작 및 렌더러 재접속에서 같은 원점을 적용한다. 승인된 정차 실차 검증 전까지 실차의 픽셀 일치와 순정 경고 가시성은 미확인이다.
-- HUD의 모든 조정 범위는 HUD_WINDOW 안이고 BENCH의 HUD_BMW 순정 예약 영역과 겹친다. BENCH에 표시되는 경계선은 OEM 레이어 합성 증거가 아니다. 속도, RPM, 경고, 안전띠, 안내를 보호하며 exclusive·contend·guide_hold 또는 순정 표시 강제 해제를 사용하지 않는다.
+- BENCH에서 기본 영역 [182,210)×[297,300)의 RGBA를 원본 PNG와 비교하고 1px 이동과 재접속을 검증한다.
+- HUD 가시 창과 속도, RPM, 안내, 경고 영역을 정차 상태에서 확인한다. ambient 비독점 레이어를 유지한다.
 - [mode.js](apps/taro_drive_mode/mode.js)가 FES raw를 해석한다. [panel.js](apps/taro_drive_mode/panel.js)는 확인된 Comfort 전체를 comfort, Eco 전체를 eco로 묶고 Sport, Sport+, Sport Individual을 sport, sport_plus, sport_individual로 구분한다. 확인된 PHEV 세부 모드만 포함한다. 원본 이름과 표시 이름을 보존한다. 확인되지 않은 계열, 무효·미수신에는 타일을 만들지 않는다.
-- [hud.js](apps/taro_drive_mode/hud.js)는 Eco 파랑 #00A6E8과 Sport 공통 빨강 #D51000을 사용한다. 원본 불투명 픽셀의 최빈색과 일치해야 한다. HUD에 아이콘·텍스트·흰 선을 넣지 않는다. Comfort·미지원·무효는 레이어와 연결이 없어야 한다. 색상 전환 때만 단색 RGBA를 전송하고 폭과 두께는 quad 크기로 처리한다.
+- [hud.js](apps/taro_drive_mode/hud.js)는 assets/hud/drive_mode의 eco, sport, sport_plus, sport_individual 전용 PNG를 로컬 gear.pack에서 읽는다. COMFORT와 무효 상태는 해당 모드 이미지를 숨긴다.
 - 사용자 제공 또는 권리가 확인된 무손실 WebP를 assets/에 보존한다. BASE build.py의 panelIcons 경로로 dwebp, pack_data를 사용한다. 51×49 straight RGBA8, R/G/B/A 순서, 무헤더 .rgba 한 장 9,996바이트다. 크기·색·알파를 유지한다. .packignore로 원본의 중복 배포를 방지한다. 생성 .rgba, panel_icons.pack, 빌드 폴더와 SDK 포함 패키지를 Git에서 제외한다. 원본과 빌드 선언을 관리한다. [리소스 계약](docs/APP_DEVELOPMENT.md#panel-icons)
 - UI에서 기존 Kit 숫자 목록과 Native dropDownMenu를 쓴다. 대상별 Reset to Default는 해당 메뉴의 보이는 항목만 복구한다. 유효했던 설정과 ON/OFF를 유지하고 범위 밖·비정수 저장값은 그 항목의 기본값으로 복구한다. ID7 Native 선택 action.row는 Kit만 처리한다. 현재 화면의 변경은 즉시 반영하며 다른 타깃과 공유 구독을 다시 만들지 않는다.
-- 타깃별 한 연결에서 COMPACT와 HUD는 각각 한 ref를 관리한다. 초기화 때 계기판 타일을 캐시한다. 같은 아이콘과 색상은 재전송하지 않는다. Sport 내부에서는 계기판만 갱신한다. 위치·두께만 변하면 같은 ref에 set을 보낸다. 좌표만 바꾸기 위해 픽셀을 만들거나 파일을 다시 읽지 않는다. OFF·오류·신호 가용성 소실·종료 시 자체 표시를 정리한다. FES 복귀는 새 입력을 기다리고, 렌더러 복귀는 크기 확인 후 유효 상태만 다시 보낸다. on-change 무통지 시간을 임의 timeout으로 추정하지 않는다.
+- HUD 모드 이미지를 캐시하고 동일 이미지 전송을 생략한다. 설정 좌표는 기존 ref에 반영한다. OFF, 신호 소실, 종료 시 해당 레이어를 정리하고 재연결 시 유효한 상태를 복원한다.
 - BASE에서 `./build.sh` 실행 후 `"$(python3 kit/tools/node22.py)" kit/tools/test_taro_drive_mode.js`와 `./mgu_run.sh`를 사용한다. BENCH는 `./cluster_run.sh`와 `./hud_run.sh`로 각각 실행한다. [실행 안내](apps/taro_drive_mode/README.md)와 BENCH_TARGET 지원·앱 링크·Node 버전을 확인한다. /drive, /setting, /events, /px와 브라우저 출력을 함께 검사한다. 상태 전환·반복·좌표 양끝·재시작·복원·OFF·무효·재접속을 시험한다. 픽셀·레이어·제어 패킷 수를 구분하고 순정 가시성 미검증을 명시한다.
 
 ## 9. 테스트 및 완료 기준

@@ -8,7 +8,7 @@ const layout = {
     // MAP local pixels. The compact tile is outside the detail safe area by design.
     map: { size: '1088x480', viewportWidth: 1088, x: 309, y: 411, width: 51, height: 49,
         safe: { x: 286, y: 72, width: 504, height: 368 } },
-    hud: { size: '800x480', width: 128, window: { x: 120, y: 100, width: 560, height: 280 } },
+    hud: { size: '800x480', width: 28, height: 3, window: { x: 120, y: 100, width: 560, height: 280 } },
 };
 
 const modeTuning = ['clusterIconTextGap', 'clusterCompactTextX', 'clusterCompactTextY',
@@ -36,7 +36,7 @@ function coordinate(settings, key) {
 // A 0.1.2 settings file can contain coordinates in the former upper strip.
 // Repair each invalid axis independently. Leave the user's two switches alone.
 function normalize(settings) {
-    for (const key of ['clusterX', 'clusterY', 'hudX', 'hudY', 'hudThickness'].concat(modeOffsets)) {
+    for (const key of ['clusterX', 'clusterY', 'hudX', 'hudY'].concat(modeOffsets)) {
         const value = coordinate(settings, key);
         if (value !== settings.get(key)) settings.set(key, value, 'app');
     }
