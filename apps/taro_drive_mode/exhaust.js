@@ -210,8 +210,10 @@ function vehicleLink(ctx, sessionLive) {
     };
 }
 
+// Display-only build. Keep the adapter available for isolated mock tests.
+const EXHAUST_CONTROL_ENABLED = false;
 function linkFor(ctx, sessionLive) {
-    return vehicleLink(ctx, sessionLive);
+    return EXHAUST_CONTROL_ENABLED ? vehicleLink(ctx, sessionLive) : null;
 }
 
 module.exports = { Exhaust, vehicleLink, linkFor };

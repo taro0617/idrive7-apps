@@ -94,7 +94,7 @@ def compile_sprites(app, store=False):
             for mode in hud_modes:
                 file = root.parent.parent / 'hud/drive_mode' / ('drive_mode_%s_hud.png' % mode)
                 tile = read(file)
-                if tile[:2] != (28, 3):
+                if tile[:2] != (36, 4):
                     raise ValueError('Unexpected HUD Drive Mode size: ' + file.name)
                 save('hud_mode_' + mode, *tile)
             hud = root.parent.parent / 'speed_limit' / 'hud'
@@ -125,7 +125,7 @@ def compile_sprites(app, store=False):
                 save('camera_' + name, *size, pixels)
 
             for colour in ('black', 'red'):
-                hud_image('speed_background_hud_' + colour, (57, 57))
+                hud_image('speed_background_hud_' + colour, (51, 53))
             for colour in ('black', 'white'):
                 hud_image('speed_number_hud_' + colour, (504, 126))
             hud_image('speed_meter_number_hud_black', (78, 11))

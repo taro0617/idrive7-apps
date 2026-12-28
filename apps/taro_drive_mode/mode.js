@@ -36,6 +36,7 @@ modes.forEach(([code, name, label]) => {
 });
 
 function decode(raw) {
+    if (raw && typeof raw === 'object') raw = raw.name === undefined ? raw.value : raw.name;
     let key = raw;
     if (typeof raw === 'string') {
         key = raw.trim().toUpperCase();

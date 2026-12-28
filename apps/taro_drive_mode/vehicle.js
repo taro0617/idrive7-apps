@@ -81,8 +81,7 @@ function confirmedPosition(actual, backup) {
     return primary || undefined;
 }
 
-function gearInfo(actual, backup, md, selector) {
-    const position = confirmedPosition(actual, backup);
+function gearInfo(actual, backup, md, selector, position = confirmedPosition(actual, backup)) {
     const n = actual && Car.gearOf(actual.statusActualGearDrive);
     const code = md && md[program];
     const stage = md && !invalid(code) ? step(md[logic]) : '';
@@ -91,7 +90,7 @@ function gearInfo(actual, backup, md, selector) {
     }
     const forward = backup && Car.selectionOf(backup.statusGearSelectionDrive);
     const number = n === undefined && position === 'D' && forward && forward.stage === 'D' ? forward.gear : n;
-    const gear = Number.isInteger(number) && number > 0 && number <= 8 ? String(number) : '--';
+    const gear = position === 'D' && Number.isInteger(number) && number > 0 && number <= 8 ? String(number) : '--';
     let drive = '';
     if (position === 'D') {
         if (code === 'M_MINUS_PROGRAMM') drive = 'M';
@@ -105,8 +104,11 @@ function gearInfo(actual, backup, md, selector) {
         if (selector === 'D') mode = 'Paddle';
         else if (selector !== 'MS') mode = 'Unknown';
     }
-    const dl = mode === 'Unknown' || mode === 'S' ? '' : stage;
-    return { gear, mode, shift: mode === 'Unknown' ? '' : drive + dl, program: drive, step: dl };
+    // A missing display program cannot prove automatic/manual. A known
+    // stage has its own validity and can still be shown in confirmed D.
+    const dl = position === 'D' && (mode !== 'Unknown' || code === undefined) ? stage : '';
+    const shift = mode === 'Unknown' ? '' : drive + (mode === 'S' ? '' : dl);
+    return { gear, mode, shift, program: drive, step: dl };
 }
 
 function setup(value, schema) {
@@ -137,23 +139,26 @@ function snapshot(model, state) {
         return f.live ? f.sample : undefined;
     };
     const actual = read('VI'), backup = read('VI', 1);
+    let position = confirmedPosition(actual, backup);
+    // VI events are asynchronous. Only a newer explicit D plus a forward
+    // gear in the same struct can supersede an old conflicting selection.
+    // Never discard the selector contract used to distinguish M from paddles.
+    if (!position && backup && model.VI.selectionOlder &&
+        confirmedPosition(actual) === 'D' && Car.gearOf(actual.statusActualGearDrive) > 0) position = 'D';
     const a = leverGate(actual, model.VI.fields[0].schema);
     const b = leverGate(backup, model.VI.fields[1].schema);
     // Absent contract: keep legacy program handling. A known but invalid,
     // disconnected or conflicting selector must not resurrect a manual mode.
     let selector = a === undefined ? b : a;
     if (a !== undefined && b !== undefined && a !== b) selector = null;
-    const position = confirmedPosition(actual, backup);
     const md = displaySample(read('MD'), model.MD.fields[0].schema);
-    const gear = gearInfo(actual, backup, md, selector);
+    const gear = gearInfo(actual, backup, md, selector, position);
     const settings = setup(read('MD', 1), model.MD.fields[1].schema);
     const native = enumName(read('NAV'), model.NAV.fields[0].schema) || read('NAV');
     const guidance = route(native);
     const engine = settings.engine !== '--';
     return {
-        // MAP retains its program gate. A confirmed Sport program on HUD
-        // uses only the explicit MD enum, never the ratio or an S ordinal.
-        driveLogic: position === 'D' && gear.mode === 'S' ? step(md[logic]) : gear.step,
+        driveLogic: gear.step,
         selector, position, gear: gear.gear, shift: gear.shift, mode: gear.mode, step: gear.step, guidance, native,
         engineLabel: engine ? 'ENGINE' : 'FES',
         engine: engine ? settings.engine : (state && state.value) || '--',
@@ -163,14 +168,17 @@ function snapshot(model, state) {
 
 // Resolve wire ordinals only through the installed schema. Keep CHECK raw.
 function displaySample(v, schema) {
-    if (!v || !schema || !Array.isArray(schema.e)) return v;
+    if (!v) return v;
+    if (typeof v[program] === 'string' && typeof v[logic] === 'string') return v;
+    const fields = schema && Array.isArray(schema.e) ? schema.e : [];
     let out = v;
-    for (const field of schema.e) {
-        if (!field || (field.n !== program && field.n !== logic)) continue;
-        const name = enumName(v[field.n], field);
-        if (name === undefined || name === v[field.n]) continue;
+    for (const key of [program, logic]) {
+        const value = v[key];
+        if (typeof value === 'string' || value == null) continue;
+        const name = enumName(value, fields.find((field) => field && field.n === key));
+        if (name === undefined) continue;
         if (out === v) out = Object.assign({}, v);
-        out[field.n] = name;
+        out[key] = name;
     }
     return out;
 }

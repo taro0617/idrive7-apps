@@ -1,3 +1,14 @@
+# Exhaust Flap · 0.1.58
+
+- 앱 연결은 OFF로 고정하며 실제 상태는 UNKNOWN으로 유지한다. UNKNOWN·OEM은 흰색 50%, 모의 OPEN은 100%다. MAP Detail과 Compact의 기존 위치·크기와 충돌 검사를 함께 사용한다. [검증 항목](README.md#exhaust-flap--0158).
+
+# 수신 및 표시 확인 · 0.1.56
+
+- CHECK에서 VI 두 필드와 MD dataDisplayGearbox의 구독, 실제 표본 수, 마지막 수신 시각, 원시값과 MAP 레이아웃을 함께 확인한다. Preview는 수신 증거로 사용하지 않는다. HUD Gear Display와 HUD Drive Logic은 별도 스위치다.
+- 실제 위치 D와 전진 단수가 같은 VI 본문에 있고 보조 위치보다 나중에 바뀌면 그 이전 보조 위치와의 충돌만 해제한다. 새로 충돌하거나 명시적인 D가 없으면 위치를 만들지 않는다. 이전 시동·세션은 참조하지 않는다.
+- 명시적 D에서 프로그램 미수신 시 실단수와 유효한 DL 단계만 각각 표시할 수 있다. S의 명칭에는 단계를 붙이지 않고 별도 DL 단계 이미지만 유효값에 따라 켠다. 안내 중에는 compact, 안내 종료 후에는 캐시된 유효값을 즉시 사용한다.
+- HUD P/R/N은 마지막 전환 후 200ms 대기한다. 재수신은 마감 시각을 밀지 않는다. 다른 위치·신호 손실·비활성·종료 시 예약을 취소한다. 계기판은 즉시 반영한다.
+
 # HUD 기어 보정 · 0.1.52
 
 [HUD 설정](README.md)과 [Kit 테스트](../../kit/tools/test_taro_startup.js). VI와 MD의 기존 상태 판정 및 세션 정리 정책을 사용한다. P/R/N에서 프로그램 잔여값이 있어도 HUD는 단계 표시를 숨긴다. 무효 위치, stage 또는 서비스 단절 시 해당 오버레이를 해제한다. 실제 D 위치에서 유효한 S 프로그램과 명시적 _1/_2/_3이 같이 들어올 때만 S 단계로 처리한다. G02의 D/M 수신 관찰과 S 모의 시험을 구분한다. MAP의 S 단계 표시 제한과 기어 위치 정의는 유지한다.
@@ -33,7 +44,7 @@ G02 사용자 관측에서 D와 M 모두 _1·_2·_3을 수신했다. 순정 BC·
 | NAV | de.bmw.infotainment.navigation.guiding.Guidance | Main_Instance | guidanceState (rs) |
 
 - FES는 초기 조회와 변경 알림을 공유한다. 연결과 수신 등록이 끝나면 지원 getter를 3초 timeout으로 읽는다. 사용 가능한 getter에서 빈 응답 또는 알 수 없는 FES를 받으면 재시도한다. 서비스 가용 통지의 첫 전환을 놓치는 경우에 대비해 등록 직후와 시작 구간에서만 로컬 프록시 상태를 확인한다. 실패 시 350ms, 1200ms 이후 두 번 더 시도한다. 구독 세션과 수신 순번으로 늦은 응답을 버린다. 통지 전용 필드는 초기 통지 보장이 확인되지 않아 첫 표본까지 비워 둔다. Getter 없는 필드는 2.5초 동안 첫 표본이 없고 개별 구독 ID와 해제 API가 확인되면 한 번만 구독을 갱신한다. 주기 조회는 없다. CHECK의 age는 계속 증가한다. 서비스 재연결 시 새로 읽는다. 알림 자체의 순서 역전이나 가용성 통지 없는 송신 정지는 판별할 수 없다.
-- VI의 statusActualStageDrive 및 statusActualGearDrive를 kit/runtime/car.js의 기어 해석과 함께 쓴다. 보조 신호는 statusGearSelectionDrive다. P/R/N은 문자만 표시한다. MD 원본은 CHECK에서 확인한다. D 전진 위치가 있고 MD 프로그램이 DUNKELSCHALTUNG이면 D, M_MINUS_PROGRAMM이면 수동 프로그램이다. 패들과 기어봉 구분은 아래 계약을 따른다. S_MINUS_PROGRAMM은 참고 차량의 S이며 단계는 붙이지 않는다. _1, _2, _3만 각각 DL 1, 2, 3이다. SIGNAL_UNGUELTIG, 공백, 모르는 숫자는 단계를 숨긴다. CHECK 원본은 유지한다.
+- VI의 statusActualStageDrive 및 statusActualGearDrive를 kit/runtime/car.js의 기어 해석과 함께 쓴다. 보조 신호는 statusGearSelectionDrive다. P/R/N은 문자만 표시한다. MD 원본은 CHECK에서 확인한다. D 전진 위치가 있고 MD 프로그램이 DUNKELSCHALTUNG이면 D, M_MINUS_PROGRAMM이면 수동 프로그램이다. 패들과 기어봉 구분은 아래 계약을 따른다. S_MINUS_PROGRAMM은 참고 차량의 S다. 프로그램 문자열은 S로 유지하고 DL 이미지는 유효한 단계만 표시한다. _1, _2, _3만 각각 DL 1, 2, 3이다. SIGNAL_UNGUELTIG, 공백, 모르는 숫자는 단계를 숨긴다. CHECK 원본은 유지한다.
 - controlDisplayEngineMode는 [기존 앱과 참고 코드](../../docs/INTERFACES.md)의 KOMFORT/SPORT/SPORT_PLUS를 사용한다. 개별 값이 없으면 제목을 FES로 바꿔 전체 모드를 명시한다. 둘 다 없으면 --다. STEERING과 SUSPENSION은 설치된 구조체에서 개별 제어 필드와 의미가 명확한 enum이 함께 확인될 때만 표시한다. 대상 차량의 두 필드와 지원 여부는 미확인이다. Sport Individual도 전체 FES로 채우지 않는다.
 - 순정 Guidance의 초기 조회와 알림을 사용한다. 안내 시작과 종료 시 기존 기어 및 주행 모드 구독을 유지한다.
 

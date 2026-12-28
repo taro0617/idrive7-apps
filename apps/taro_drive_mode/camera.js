@@ -390,7 +390,7 @@ class Cameras {
 
 // The packed HUD sheets are straight RGBA8. Coordinates refer to the
 // untrimmed 42px cells, including their original transparent margins.
-const SIZE = 57;
+const SIGN_W = 51, SIGN_H = 53;
 const phases = ['camera_off', 'camera_on'];
 let sprites;
 function hudAssets() {
@@ -407,7 +407,7 @@ function hudAssets() {
 
 function over(dst, src, stride, sx, sy, w, h, dx, dy) {
     for (let row = 0; row < h; row++) {
-        let i = ((row + sy) * stride + sx) * 4, j = ((row + dy) * SIZE + dx) * 4;
+        let i = ((row + sy) * stride + sx) * 4, j = ((row + dy) * SIGN_W + dx) * 4;
         for (let col = 0; col < w; col++, i += 4, j += 4) {
             const alpha = src[i + 3];
             if (!alpha) continue;
@@ -425,13 +425,13 @@ function distanceLine(dst, img, metres) {
     const run = String(metres);
     let width = 11 + run.length - 1; // 1px before the 10px unit
     for (let i = 0; i < run.length; i++) width += run[i] === '1' ? 5 : 7;
-    let x = Math.floor((SIZE - width) / 2);
+    let x = Math.floor((SIGN_W - width) / 2);
     for (let i = 0; i < run.length; i++) {
         const digit = Number(run[i]), w = digit === 1 ? 5 : 7;
-        over(dst, img.digits, 78, digitX[digit], 0, w, 11, x, 44);
+        over(dst, img.digits, 78, digitX[digit], 0, w, 11, x, 40);
         x += w + 1;
     }
-    over(dst, img.unit, 10, 0, 0, 10, 8, x, 47);
+    over(dst, img.unit, 10, 0, 0, 10, 8, x, 43);
 }
 
 class Widget {
@@ -441,7 +441,7 @@ class Widget {
         this.model = surface.lights.cameras;
         this.visible = false;
         this.frames = [];
-        this.box = { w: SIZE, h: SIZE, opacity: 1 };
+        this.box = { w: SIGN_W, h: SIGN_H, opacity: 1 };
     }
 
     conceal(key) {
@@ -462,13 +462,13 @@ class Widget {
         const index = red ? 1 : 0;
         let frame = this.frames[index];
         if (!frame) {
-            frame = this.frames[index] = { iw: SIZE, ih: SIZE, rgba: Buffer.alloc(SIZE * SIZE * 4) };
+            frame = this.frames[index] = { iw: SIGN_W, ih: SIGN_H, rgba: Buffer.alloc(SIGN_W * SIGN_H * 4) };
         }
         const img = sprites, data = this.data;
         if (frame.limit !== data.limit || frame.distance !== data.distance) {
             const cell = img.cells[data.limit / 5 - 1];
             img.backgrounds[index].copy(frame.rgba);
-            over(frame.rgba, img.limits[index], 504, cell[0], cell[1], 42, 42, 7, 7);
+            over(frame.rgba, img.limits[index], 504, cell[0], cell[1], 42, 42, 4, 5);
             distanceLine(frame.rgba, img, data.distance);
             frame.limit = data.limit;
             frame.distance = data.distance;
@@ -495,20 +495,21 @@ class Widget {
         const left = settings.get('hudCameraX');
         const centre = settings.get('hudCameraY');
         const win = layout.hud.window;
-        // The first selectable pixel is the window's left edge.
-        this.box.x = win.x + Math.max(0, Math.min(win.width - SIZE, left - 1));
+        // Keep the saved one-based origin; 0 is one pixel left of the window.
+        const offset = Number.isInteger(left) ? left - 1 : 0;
+        this.box.x = Math.max(0, win.x + Math.min(win.width - SIGN_W, offset));
         // Y is local to the visible window. Allow signed calibration on the
         // full HUD target; visibility on the windshield varies by vehicle.
         const bottom = 480;
-        this.box.y = win.y + (Number.isInteger(centre) ? centre : 200) - Math.floor(SIZE / 2);
+        this.box.y = win.y + (Number.isInteger(centre) ? centre : 251) - Math.floor(SIGN_H / 2);
         // Prefer the requested location. When a calibrated shift strip crosses it,
         // keep the sign below that strip or alongside it inside the HUD window.
-        if (anchor && this.box.x < anchor.x + anchor.w && this.box.x + SIZE > anchor.x &&
-            this.box.y < anchor.y + anchor.h && this.box.y + SIZE > anchor.y) {
-            if (anchor.y + anchor.h + SIZE <= bottom) this.box.y = anchor.y + anchor.h;
-            else if (anchor.y >= SIZE) this.box.y = anchor.y - SIZE;
-            else if (anchor.x - SIZE >= win.x) this.box.x = anchor.x - SIZE;
-            else if (anchor.x + anchor.w + SIZE <= win.x + win.width) this.box.x = anchor.x + anchor.w;
+        if (anchor && this.box.x < anchor.x + anchor.w && this.box.x + SIGN_W > anchor.x &&
+            this.box.y < anchor.y + anchor.h && this.box.y + SIGN_H > anchor.y) {
+            if (anchor.y + anchor.h + SIGN_H <= bottom) this.box.y = anchor.y + anchor.h;
+            else if (anchor.y >= SIGN_H) this.box.y = anchor.y - SIGN_H;
+            else if (anchor.x - SIGN_W >= win.x) this.box.x = anchor.x - SIGN_W;
+            else if (anchor.x + anchor.w + SIGN_W <= win.x + win.width) this.box.x = anchor.x + anchor.w;
             else return this.hide();
         }
         this.cr = cr;

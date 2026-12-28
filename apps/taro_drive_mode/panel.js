@@ -44,7 +44,7 @@ class Panel extends Widget {
         const requested = on && (preview || this.settings.get('clusterDetail') === true);
         const idle = view.guidance === 'Idle';
         // Ignore an empty startup snapshot, even if guidance synchronizes first.
-        const allowed = requested && idle && (preview || view.gear !== '--' || view.engine !== '--' || view.mode !== 'Unknown');
+        const allowed = requested && idle && (preview || view.gear !== '--' || view.engine !== '--' || view.mode !== 'Unknown' || !!view.step);
         const compact = on && this.settings.get('clusterIcon') !== false &&
             (!requested || this.settings.get('clusterAuto') !== false || view.guidance === 'Unknown');
         this.view = view;

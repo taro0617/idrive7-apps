@@ -92,6 +92,7 @@ function clusterPixels() {
         return out;
     }
     const compact = source('meter_number_small_black'), white = source('bar_white');
+    assert.strictEqual(values.clusterCameraScale, 100);
     const cases = [[600,119], [450,149], [300,179], [150,209], [99,219], [9,237], [0,239]];
     try {
         for (const limit of [30, 50, 80, 100, 110, 120]) {
@@ -102,6 +103,9 @@ function clusterPixels() {
                 const body = ref('face_off'), bar = ref('bar_off'), digits = ref('digits_off');
                 assert.deepStrictEqual([body.x, body.y, body.iw, body.ih], [395,49,300,62]);
                 assert.deepStrictEqual([bar.x - body.x, bar.y - body.y], [57,13]);
+                for (const tile of [body, bar, digits]) {
+                    assert.deepStrictEqual([tile.w, tile.h], [tile.iw, tile.ih]);
+                }
                 assert(bar.z < body.z && body.z < digits.z);
                 assert.deepStrictEqual(region(body.pixels, 300, 70, 21, 28, 20), source('camera_black'));
                 assert.deepStrictEqual(region(body.pixels, 300, 143, 30, 15, 12), source('meter_m_black'));
@@ -121,6 +125,13 @@ function clusterPixels() {
             }
         }
         render(80, 600, true);
+        for (const key of ['face', 'digits', 'bar']) {
+            const geometry = (phase) => {
+                const layer = ref(key + '_' + phase);
+                return [layer.x, layer.y, layer.w, layer.h];
+            };
+            assert.deepStrictEqual(geometry('on'), geometry('off'));
+        }
         const total = writes, stable = edits;
         for (let i = 0; i < 100; i++) view.ring(i % 2 !== 0);
         assert.strictEqual(map.layers.size, 6);
@@ -197,11 +208,29 @@ async function run() {
         send(fixture('point', 601, 83));
         assert.strictEqual(model.live, null);
         const hud = surfaces[1].surface;
-        const atlas = require(path.join(root, 'binary'))('gear')('camera_speed_meter_number_hud_black.rgba');
+        const readHud = require(path.join(root, 'binary'))('gear');
+        const atlas = readHud('camera_speed_meter_number_hud_black.rgba');
+        const metre = readHud('camera_speed_meter_m_hud_black.rgba');
+        const cells = JSON.parse(readHud('hud_cells.json').toString());
+        const limits = readHud('camera_speed_number_hud_black.rgba');
+        const base = readHud('camera_speed_background_hud_black.rgba');
         const origins = [71, 0, 7, 15, 23, 31, 39, 47, 55, 63];
         for (let limit = 5; limit <= 160; limit += 5) {
             surfaces[1].widget.draw(cr, surfaces[1].anchor, { limit, distance: 600, flash: false });
             assert(surfaces[1].widget.visible);
+            const frame = hud.layers.get('camera_off').ref.snapshot;
+            const [sx, sy] = cells[limit / 5 - 1];
+            assert.strictEqual(frame.length, 51 * 53 * 4);
+            for (let y = 0; y < 42; y++) {
+                for (let x = 0; x < 42; x++) {
+                    const src = ((sy + y) * 504 + sx + x) * 4;
+                    const dst = ((5 + y) * 51 + 4 + x) * 4;
+                    if (limits[src + 3] === 255) assert.strictEqual(frame[dst], limits[src]);
+                    if (limits[src + 3]) assert(5 + y < 40, 'limit must clear the distance row');
+                }
+            }
+            // Camera glyph and its dark tile are part of the supplied background.
+            assert.deepStrictEqual(frame.slice(0, 16 * 51 * 4), base.slice(0, 16 * 51 * 4));
         }
         send(fixture('point', 600, 80, 81));
         assert.strictEqual(model.live, null);
@@ -209,15 +238,15 @@ async function run() {
         for (const d of [600, 123, 456, 111, 78, 99, 9, 1]) {
             surfaces[1].widget.draw(cr, surfaces[1].anchor, { limit: 80, distance: d, flash: false });
             const layer = hud.layers.get('camera_off').ref;
-            assert.deepStrictEqual([layer.x, layer.y, layer.w, layer.h], [120, 272, 57, 57]);
+            assert.deepStrictEqual([layer.x, layer.y, layer.w, layer.h], [120, 325, 51, 53]);
             const run = String(d);
             const width = run.length * 8 + 10 - 2 * (run.split('1').length - 1);
-            let x = Math.floor((57 - width) / 2);
+            let x = Math.floor((51 - width) / 2);
             for (const digit of run) {
                 const w = digit === '1' ? 5 : 7;
                 for (let row = 0; row < 11; row++) {
                     const src = (78 * row + origins[Number(digit)]) * 4;
-                    const dst = ((44 + row) * 57 + x) * 4;
+                    const dst = ((40 + row) * 51 + x) * 4;
                     for (let i = 0; i < w * 4; i += 4) {
                         if (atlas[src + i + 3] === 255) assert.strictEqual(layer.snapshot[dst + i], atlas[src + i]);
                         if (!atlas[src + i + 3]) assert.strictEqual(layer.snapshot[dst + i], 255);
@@ -225,22 +254,29 @@ async function run() {
                 }
                 x += w + 1;
             }
+            for (let row = 0; row < 8; row++) {
+                const dst = ((43 + row) * 51 + x) * 4;
+                for (let col = 0; col < 10; col++) {
+                    const src = (row * 10 + col) * 4;
+                    if (metre[src + 3] === 255) assert.strictEqual(layer.snapshot[dst + 4 * col], metre[src]);
+                }
+            }
         }
         const sign = hud.layers.get('camera_off').ref;
         const uploads = sign.uploads;
-        for (const x of [1, 2, 3, 57, 58, 504, 1]) {
+        for (const x of [1, 0, -1, -119, 2, 3, 57, 58, 504, 1]) {
             values.hudCameraX = x;
             model.revision++;
             surfaces[1].widget.draw(cr, surfaces[1].anchor, { limit: 80, distance: 1, flash: false });
             assert.strictEqual(sign.x, 120 + x - 1);
-            assert.strictEqual(sign.y, 272);
+            assert.strictEqual(sign.y, 325);
             assert.strictEqual(sign.uploads, uploads);
         }
         for (const y of [-72, -1, 0, 106, 150, 280, 351]) {
             values.hudCameraY = y;
             model.revision++;
             surfaces[1].widget.draw(cr, surfaces[1].anchor, { limit: 80, distance: 1, flash: false });
-            assert.strictEqual(sign.y, 100 + y - 28);
+            assert.strictEqual(sign.y, 100 + y - 26);
             assert.strictEqual(sign.uploads, uploads);
         }
         values.hudCameraY = 200;
@@ -271,7 +307,11 @@ async function run() {
         }
         const warning = hud.layers.get('camera_on').ref;
         const steady = hud.layers.get('camera_off').ref;
-        assert.deepStrictEqual(warning.snapshot.slice(44 * 57 * 4), steady.snapshot.slice(44 * 57 * 4));
+        for (const layer of [steady, warning]) {
+            assert.deepStrictEqual([layer.x, layer.y, layer.iw, layer.ih, layer.w, layer.h],
+                [sign.x, sign.y, 51, 53, 51, 53]);
+        }
+        assert.deepStrictEqual(warning.snapshot.slice(40 * 51 * 4), steady.snapshot.slice(40 * 51 * 4));
         assert(!warning.snapshot.equals(steady.snapshot));
         const currentTimer = model.timer;
         for (const d of [101, 99, 9, 1]) {

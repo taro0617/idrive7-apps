@@ -114,7 +114,8 @@ async function test() {
     };
     const ctx = { signals: { hasNative: () => true }, log: { info() {} } };
     let awake = true;
-    const link = linkFor(ctx, () => awake);
+    assert.strictEqual(linkFor(ctx, () => awake), null, 'fixed OFF does not bind a native control link');
+    const link = vehicleLink(ctx, () => awake);
     assert(!await link.open());
     assert(!await link.oem());
     assert.strictEqual(writes, 0);

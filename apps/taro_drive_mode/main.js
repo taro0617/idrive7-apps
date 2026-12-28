@@ -164,6 +164,27 @@ function background(ctx) {
         if (listener) listener(current);
     }
 
+    // Delay only the HUD letter. Repeated frames for the same position
+    // must not postpone its deadline. No vehicle reads in this callback.
+    let pendingLetter = null, letterTimer = null;
+    function stableLetter(next) {
+        const letter = /^[PRN]$/.test(next) ? next : null;
+        if (pendingLetter !== letter) {
+            clearTimeout(letterTimer);
+            letterTimer = null;
+            pendingLetter = letter;
+            if (letter) {
+                letterTimer = setTimeout(() => {
+                    letterTimer = null;
+                    if (liveSession() && !starting && enabled('hud') && enabled('hudGearEnabled')) {
+                        hud.setFrame(hudLight(), letter);
+                    }
+                }, 200);
+            }
+        }
+        return letterTimer ? null : next;
+    }
+
     function cluster() {
         const view = snapshot(model, state);
         if (panel.view && panel.view.guidance !== view.guidance) {
@@ -197,6 +218,8 @@ function background(ctx) {
             if (view.position === 'P' && calibrating) mark = letterPreview ? 'P' : '3';
             else mark = hudIndicator(view, settings);
         }
+        if (calibrating && (benchSample || view.position === 'P')) stableLetter(null);
+        else mark = stableLetter(mark);
         hud.setFrame(hudLight(), mark);
         if (nativeSignals && on && !state && (detail() || enabled('clusterIcon'))) panel.prepare();
         if (!checkVisible) return;
@@ -281,7 +304,8 @@ function background(ctx) {
                 diag.data(id, index, payload);
                 if (wasLive && old === f.changes) return;
             } else {
-                if (f.live && f.sample === payload && id !== 'VI') return;
+                const snapshotField = id === 'VI' || id === 'NAV';
+                if (f.live && f.sample === payload && !snapshotField) return;
                 if (id === 'VI' && f.live && f.sample && payload) {
                     const prev = f.sample;
                     const sameGate = leverGate(payload, f.schema) === leverGate(prev, f.schema);
@@ -289,9 +313,10 @@ function background(ctx) {
                         prev.statusActualGearDrive === payload.statusActualGearDrive &&
                         prev.statusActualStageDrive === payload.statusActualStageDrive)) return;
                 }
+                if (id === 'VI') model.VI.selectionOlder = index === 0;
                 // Keep an immutable comparison of the selector even when the
                 // SDK reuses its struct object on the next notification.
-                f.sample = id === 'VI' && payload ? Object.assign({}, payload) : payload;
+                f.sample = snapshotField && payload && typeof payload === 'object' ? Object.assign({}, payload) : payload;
                 f.live = true;
             }
             cluster();
@@ -317,6 +342,7 @@ function background(ctx) {
                 svc.availability = value;
                 if (value !== 'Online') svc.fields.forEach((f) => { f.live = false; f.sample = null; });
             }
+            if (id === 'VI' && value !== 'Online') model.VI.selectionOlder = false;
             if (id === 'FES' && value === 'Closed') state = null;
             else if (id === 'FES' && value !== 'Online') fes(null, 'disconnected');
             cluster();
@@ -398,6 +424,7 @@ function background(ctx) {
     }
 
     function stop() {
+        stableLetter(null);
         if (stopped) return;
         stopped = true;
         clearTests();
@@ -413,6 +440,10 @@ function background(ctx) {
     }
 
     ctx.settings.onChange((key) => {
+        // The switch mirrors the controller; direct settings edits cannot arm it.
+        if (key === 'exhaustFlap' && settings.get(key) !== exhaust.requested) {
+            return settings.set(key, exhaust.requested, 'app');
+        }
         if (!key || ['hud', 'cluster', 'clusterDetail', 'clusterIcon', 'clusterAuto'].includes(key)) return sync();
         if (key === 'hudModePreview') return paint();
         if (key.startsWith('hudGear') || key.startsWith('hudDriveLogic')) {
@@ -534,6 +565,7 @@ function background(ctx) {
         toggleExhaust() {
             // Hand-back never needs a gear, screen or prior check-page visit.
             if (exhaust.requested) return exhaust.request(false);
+            if (!flapLink) return;
             if (reading) return exhaust.publish('UNKNOWN', 'READ IN PROGRESS');
             if (flapLink && !exhaustLive()) return exhaust.publish('UNKNOWN', 'IGNITION UNKNOWN');
             endPreview();

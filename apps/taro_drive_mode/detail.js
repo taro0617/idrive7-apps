@@ -278,7 +278,7 @@ class Detail extends ImageLayers {
 
     changed(view, engine, compact) {
         const old = this.previous;
-        if (old && this.compact === compact && this.engine === engine && this.flap === view.flap && old.flapPreview === view.flapPreview && (compact || (old.mode === view.mode && old.gear === view.gear && old.step === view.step))) return false;
+        if (old && this.compact === compact && this.engine === engine && this.flap === view.flap && old.flapPreview === view.flapPreview && (compact || (old.position === view.position && old.mode === view.mode && old.gear === view.gear && old.step === view.step))) return false;
         this.flap = view.flap;
         this.compact = compact;
         this.previous = view;
@@ -350,7 +350,9 @@ class Detail extends ImageLayers {
             const next = compact ? new Map() : plan(view, this.sprites);
             addModes(next, this.sprites, this.settings, engine, compact);
             const testing = view.flapPreview === 1 || view.flapPreview === 0.5;
-            const alpha = testing ? view.flapPreview : view.flap === 'OPEN' ? 1 : view.flap === 'OEM' ? 0.5 : 0;
+            // OFF is a display fallback only. Keep UNKNOWN in diagnostics.
+            const off = view.flap === 'OEM' || view.flap === 'UNKNOWN';
+            const alpha = testing ? view.flapPreview : view.flap === 'OPEN' ? 1 : off ? 0.5 : 0;
             if (alpha && this.sprites.exhaust) {
                 const spec = (axis) => this.settings.get('clusterExhaust' + axis);
                 const icon = this.sprites.exhaust;

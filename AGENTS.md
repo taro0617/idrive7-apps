@@ -343,12 +343,12 @@ CLUSTER는 실제 DKOMBI/HUD 출력에 사용하는 cluster-render 구현과 프
 | DKOMBI map 1088×480 | MAP Icon | (309,411) | 51×49 고정 |
 | HUD 가시 창 560×280 | Drive Mode Position X | 62 | -120–149, 1px |
 | 순정선 왼쪽 끝 기준 | Drive Mode Position Y | 200 | -97–280, 1px |
-| 28×3 RGBA8 | HUD Drive Mode Preview | OFF | ECO, SPORT, SPORT PLUS, SPORT INDIVIDUAL, COMFORT |
+| 36×4 RGBA8 | HUD Drive Mode Preview | OFF | ECO, SPORT, SPORT PLUS, SPORT INDIVIDUAL, COMFORT |
 
 - HUD_WINDOW 원점 (120,100)을 기준으로 상대 좌표를 저장한다. 음수는 창 바깥이므로 가시성을 확인한다.
-- [Hud.x/y](apps/taro_drive_mode/hud.js)는 (120+X,100+Y−3)에 원본 이미지를 표시한다. 순정선은 차량이 그린다.
+- [Hud.x/y](apps/taro_drive_mode/hud.js)는 (120+X,100+Y−4)에 원본 이미지를 표시한다. 순정선은 차량이 그린다.
 - [저장값 이관](apps/taro_drive_mode/layout.js)은 시작 시 0.1.3 절대 좌표인 hudX 150–200에서 120, hudY 300–350에서 100을 빼고 기존 키에 저장한다. 축마다 판정하며 새 범위와 겹치지 않아 재시작해도 중복 차감되지 않는다. 부분 이관·한 축 누락·잘못된 값·다른 설정 보존과 재시작을 시험한다. 새 규격이 과거 범위와 겹치게 되면 별도 데이터 버전을 도입한다.
-- BENCH에서 기본 영역 [182,210)×[297,300)의 RGBA를 원본 PNG와 비교하고 1px 이동과 재접속을 검증한다.
+- BENCH에서 기본 영역 [182,218)×[296,300)의 RGBA를 원본 PNG와 비교하고 1px 이동과 재접속을 검증한다.
 - HUD 가시 창과 속도, RPM, 안내, 경고 영역을 정차 상태에서 확인한다. ambient 비독점 레이어를 유지한다.
 - [mode.js](apps/taro_drive_mode/mode.js)가 FES raw를 해석한다. [panel.js](apps/taro_drive_mode/panel.js)는 확인된 Comfort 전체를 comfort, Eco 전체를 eco로 묶고 Sport, Sport+, Sport Individual을 sport, sport_plus, sport_individual로 구분한다. 확인된 PHEV 세부 모드만 포함한다. 원본 이름과 표시 이름을 보존한다. 확인되지 않은 계열, 무효·미수신에는 타일을 만들지 않는다.
 - [hud.js](apps/taro_drive_mode/hud.js)는 assets/hud/drive_mode의 eco, sport, sport_plus, sport_individual 전용 PNG를 로컬 gear.pack에서 읽는다. COMFORT와 무효 상태는 해당 모드 이미지를 숨긴다.

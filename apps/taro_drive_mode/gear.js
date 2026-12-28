@@ -104,8 +104,11 @@ function plan(view, images) {
     const spec = geometry;
     const cx = spec.group.x, cy = spec.group.y;
     const mode = view.mode, auto = mode === 'D' || mode === 'Paddle';
-    const digit = /^[1-8]$/.test(view.gear) && (auto || mode === 'M');
-    const dl = (auto || mode === 'M') ? Number(levelOf(view.step)) : 0;
+    // The actual gear remains useful even when MD has not supplied a
+    // program. Leave the program slot empty rather than inventing a D.
+    const numberOnly = mode === 'S' || (mode === 'Unknown' && view.position === 'D');
+    const digit = /^[1-8]$/.test(view.gear) && (auto || numberOnly || mode === 'M');
+    const dl = (auto || numberOnly || mode === 'M') ? Number(levelOf(view.step)) : 0;
     function size(key, box) {
         const src = images[key];
         const factor = box.width ? box.width / src.iw : box.h / src.ih;
@@ -158,15 +161,15 @@ function plan(view, images) {
     }
     const frame = cache.frame;
     let left, bottom;
-    if (auto || mode === 'M') {
+    if (auto || numberOnly || mode === 'M') {
         // The empty automatic slot remains reserved in manual mode.
         const letter = frame.letter;
         const x = cx + frame.mainX;
         const y = Math.round(cy - letter.h / 2);
         bottom = y + letter.top + letter.height + spec.mode.baselineY;
         left = x + letter.width + frame.autoGap;
-        if (auto) {
-            place(letter, x - letter.left + spec.mode.baselineX + spec.auto.dx, y + spec.mode.baselineY, 1);
+        if (auto || numberOnly) {
+            if (auto) place(letter, x - letter.left + spec.mode.baselineX + spec.auto.dx, y + spec.mode.baselineY, 1);
             if (digit) {
                 const num = frame.slot.digits[view.gear];
                 const nx = x - digitGap - num.w + spec.auto.digitX;
