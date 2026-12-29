@@ -1,43 +1,8 @@
 'use strict';
 
-const fonts = require('./kit/fonts');
 const bg = '#0a1019';
 const ice = '#60d6ff';
 const white = '#f3f5fc';
-
-// Original single-stroke Hangul for the two fixed labels in the default
-// emulator package. A Korean Kit build can typeset the full string directly.
-const strokes = {
-    드: [[[30, 4], [6, 4], [6, 24], [30, 24]], [[1, 33], [35, 33]]],
-    라: [[[2, 4], [18, 4], [18, 16], [2, 16], [2, 29], [20, 28]], [[28, 1], [28, 36]], [[28, 15], [36, 15]]],
-    이: [[[30, 1], [30, 36]]],
-    브: [[[6, 2], [6, 24], [30, 24], [30, 2]], [[6, 13], [30, 13]], [[1, 33], [35, 33]]],
-    모: [[[6, 3], [30, 3], [30, 21], [6, 21], [6, 3]], [[18, 21], [18, 33]], [[1, 33], [35, 33]]],
-    계: [[[1, 5], [13, 5], [12, 15], [9, 22], [2, 29]], [[22, 2], [22, 35]], [[31, 1], [31, 36]],
-        [[13, 12], [22, 12]], [[12, 21], [22, 21]]],
-    기: [[[2, 5], [19, 5], [18, 16], [14, 23], [5, 30]], [[31, 1], [31, 36]]],
-    판: [[[1, 4], [21, 4]], [[5, 4], [6, 20]], [[17, 4], [16, 20]], [[1, 20], [21, 20]],
-        [[28, 1], [28, 26]], [[28, 12], [36, 12]], [[7, 26], [7, 35], [30, 35]]],
-};
-
-function drawLabel(cv, text, x, y) {
-    if (fonts.has && fonts.has('korean')) {
-        cv.text(text, x, y + 16, 43, white, { literal: true });
-        return;
-    }
-    for (const ch of text) {
-        if (ch === ' ') { x += 17; continue; }
-        if (!strokes[ch]) {
-            x += cv.text(ch, x, y + 16, 46, white, { literal: true });
-            continue;
-        }
-        for (const path of strokes[ch]) {
-            cv.polyline(path.map(([a, b]) => [x + a, y + b - 18]), 3.6, white);
-        }
-        if (ch === '이') cv.arc(x + 11, y - 1, 8, 11.5, 0, 360, white);
-        x += 45;
-    }
-}
 
 function symbol(cv, key, x, y, color) {
     if (key === 'hud') {
@@ -54,11 +19,11 @@ function symbol(cv, key, x, y, color) {
 }
 
 module.exports = function menu(ctx, drive) {
-    require('./check')(ctx, drive);
+    const diagnostics = require('./check')(ctx, drive);
     function target(cv, x, y, w, h, run, key, radius) {
         cv.target(x, y, w, h, () => {
             const debug = drive.debug;
-            if (debug && debug.ready) debug.event('panel.click', { key, x, y, w, h, screen: 'MAIN' });
+            if (debug && debug.ready) debug.event('panel.click', { key, x, y, w, h, screen: ctx.ui.isVisible('GENERAL') ? 'GENERAL' : 'MAIN' });
             let result;
             try { result = run(); }
             catch (err) {
@@ -71,6 +36,8 @@ module.exports = function menu(ctx, drive) {
         }, key, radius);
     }
     const { listSheet } = require('./kit/sheet');
+    const { order, adjustable, labels } = require('./calibration');
+    const { hudOutput } = require('./features');
     const rows = ctx.spec.settings.filter((s) => s.key === 'hud' || s.key === 'cluster');
     const panels = [
         { id: 'cluster', title: 'Cluster Settings', reset: 'RESET_CLUSTER' },
@@ -89,7 +56,7 @@ module.exports = function menu(ctx, drive) {
         ctx.ui.onClick(action.id, action.open);
     }
     for (const group of panels) {
-        group.fields = ctx.spec.settings.filter((s) => {
+        group.fields = order(ctx.spec.settings.filter((s) => {
             if (s.group === 'Speed Camera') {
                 if (group.id === 'cluster') return s.key.startsWith('clusterCamera') && !s.key.endsWith('Height');
                 return s.key.startsWith(group.id);
@@ -101,7 +68,7 @@ module.exports = function menu(ctx, drive) {
                 'clusterShiftRed', 'clusterShiftFlash', 'clusterShiftInterval'].includes(s.key)) return true;
             if (s.group === 'Drive Mode Spacing') return group.id === 'cluster';
             return s.key.indexOf(group.id) === 0;
-        });
+        }));
         // The legacy panel axes are stored but have no visible MAP controls.
         // Include them only when the user explicitly resets Cluster Settings.
         const resetFields = group.id === 'cluster' ? group.fields.concat(
@@ -115,10 +82,17 @@ module.exports = function menu(ctx, drive) {
         ctx.ui.onClick(group.reset, group.resetDefaults);
     }
 
-    function openSettings(group) {
+    let currentGroup, updating = false;
+    ctx.ui.onVisible((screen, shown) => {
+        if (screen !== 'POSITION' || !shown || !currentGroup || updating) return;
+        updating = true;
+        const group = currentGroup;
+        labels(ctx.ui, group.fields).then(() => { updating = false; }, () => { updating = false; });
+    });
+    function groupSheet(group) {
         const settings = Object.create(ctx.settings);
-        settings.schema = group.fields.map((s) => s.sheetSteps ?
-            Object.assign({}, s, { hidden: false }) : s);
+        settings.schema = [ctx.settings.item(group.id)].concat(group.fields.map((s) => s.sheetSteps ?
+            Object.assign({}, s, { hidden: false }) : s));
         const sheet = listSheet(settings, group.title, {
             extra: () => {
                 const actions = [{ label: 'Reset to Default', open: group.resetDefaults }];
@@ -130,7 +104,7 @@ module.exports = function menu(ctx, drive) {
         });
         const move = sheet.move;
         sheet.move = function (delta) {
-            const fine = this.open && (this.open.group === 'Gear X Offset' ||
+            const fine = this.open && (adjustable(this.open) || this.open.group === 'Gear X Offset' ||
                 /^(?:clusterCamera|hud(?:Camera|DriveLogic|Gear)?)[XY]$/.test(this.open.key));
             return move.call(this, fine ? Math.sign(delta) : delta);
         };
@@ -142,14 +116,16 @@ module.exports = function menu(ctx, drive) {
                 const result = choose.call(this);
                 if (axis()) {
                     const axis = drive.cameraAxis(this.open.key);
-                    this.open.steps = [0];
-                    for (let i = axis.min; i <= axis.max; i++) this.open.steps.push(i);
-                    this.sub = axis.current - axis.min + 1;
+                    const row = this.open.steps.indexOf(axis.current);
+                    if (row >= 0 && !ctx.settings.get(this.open.key)) this.sub = row;
                 }
                 return result;
             };
         }
-        if (ctx.sheet && ctx.sheet(sheet)) return;
+        return sheet;
+    }
+    function openSettings(group) {
+        if (ctx.sheet && ctx.sheet(groupSheet(group))) return;
         // Kit has a single native settings container. Reuse its wired rows.
         positionActions.forEach((a) => ctx.ui.visible(a.id, group.id === 'cluster'));
         for (const item of panels) {
@@ -163,10 +139,62 @@ module.exports = function menu(ctx, drive) {
             item.fields.filter((s) => !s.hidden && s.group !== 'Shift Light' && s.group !== 'Speed Camera').forEach((s) =>
                 ctx.ui.visible('SET_' + s.key.toUpperCase(), item === group));
         }
-        rows.forEach((s) => ctx.ui.visible('SET_' + s.key.toUpperCase(), false));
+        rows.forEach((s) => ctx.ui.visible('SET_' + s.key.toUpperCase(), s.key === group.id));
         ctx.spec.settings.filter((s) => s.hidden).forEach((s) => ctx.ui.visible('SET_' + s.key.toUpperCase(), false));
+        currentGroup = group;
         return ctx.ui.open('POSITION');
     }
+    const capture = () => ctx.settings.get('signalCapture') === true;
+    const developer = () => ctx.settings.get('developerMode') === true;
+    function generalSettings() {
+        // Kit owns touch and the controller only on its first canvas. Keep
+        // the native HU state on MAIN while the list and its children are up.
+        const settings = Object.create(ctx.settings);
+        settings.schema = ['developerMode', 'signalCapture'].map((key) =>
+            Object.assign({}, ctx.settings.item(key), { hidden: false, group: null }));
+        const actions = panels.map((group) => ({ label: group.title, open: () => groupSheet(group) }));
+        const sheet = listSheet(settings, 'TARO Settings', {
+            first: () => actions,
+            extra: () => developer() ? [
+                { label: 'Debug UI / Logs', open: diagnostics },
+            ] : [],
+        });
+        sheet.onClose = () => { if (sheet.child && sheet.child.onClose) sheet.child.onClose(); };
+        if (ctx.sheet && ctx.sheet(sheet)) return;
+        return ctx.ui.open('GENERAL');
+    }
+    // Software fallback when the renderer cannot own a Kit sheet.
+    let settingsDirty = true;
+    function refreshSettings() {
+        settingsDirty = true;
+        settingsLoop.kick();
+    }
+    function drawSettings() {
+        if (!settingsDirty) return;
+        settingsDirty = false;
+        const cv = ctx.canvas(1600, 520).clear(bg);
+        function row(index, label, key, action, value) {
+            const top = 8 + index * 100;
+            cv.text(label, 80, top + 48, 36, white, { literal: true });
+            cv.text(value || '>', 1500, top + 48, 34, ice, { align: 'right', literal: true });
+            cv.line(65, top + 96, 1535, top + 96, 2, '#273443');
+            target(cv, 55, top, 1490, 96, action, key, 10);
+        }
+        row(0, 'Cluster Settings', 'TARO_MAP', () => openSettings(panels.find((g) => g.id === 'cluster')));
+        row(1, 'HUD Settings', 'TARO_HUD', () => openSettings(panels.find((g) => g.id === 'hud')));
+        row(2, 'Gearbox Signal Capture', 'TARO_CAPTURE',
+            () => ctx.settings.set('signalCapture', !capture(), 'user'), capture() ? 'ON' : 'OFF');
+        row(3, 'Developer Mode', 'TARO_DEV',
+            () => ctx.settings.set('developerMode', !developer(), 'user'), developer() ? 'ON' : 'OFF');
+        if (developer()) row(4, 'Debug UI / Logs', 'TARO_DEBUG', () => { if (developer()) return ctx.ui.open('CHECK'); });
+        return ctx.ui.image('GENERAL_GFX', cv);
+    }
+    const settingsLoop = ctx.loop('GENERAL', 4, drawSettings);
+    ctx.ui.onVisible((page, shown) => { if (page === 'GENERAL' && shown) refreshSettings(); });
+    ctx.settings.onChange((key) => { if (key === 'developerMode' || key === 'signalCapture') refreshSettings(); });
+    ctx.onLayout(refreshSettings);
+    if (ctx.app) ctx.app.on('shutdown', settingsLoop.stop);
+
     let mode = null;
     let dirty = true;
     function draw() {
@@ -177,12 +205,20 @@ module.exports = function menu(ctx, drive) {
         cv.line(850, 200, 1550, 200, 2, '#273443');
         rows.forEach((item, i) => {
             const y = 119 + i * 162;
-            const on = ctx.settings.get(item.key);
-            symbol(cv, item.key, 119, y, on ? ice : '#94a8bb');
-            drawLabel(cv, item.label, 203, y);
-            cv.roundRect(713, y - 26, 52, 52, 9, on ? ice : '#94a8bb');
-            if (on) cv.polyline([[724, y], [735, y + 11], [754, y - 11]], 6, bg);
-            else cv.roundRect(717, y - 22, 44, 44, 6, bg);
+            const isHud = item.key === 'hud';
+            const selected = ctx.settings.get(item.key);
+            const on = isHud ? hudOutput(ctx.settings) !== 'off' : selected;
+            symbol(cv, item.key, 119, y, on ? ice : '#8e99a2');
+            cv.text(item.label, 203, y, 39, white, { literal: true });
+            if (isHud) {
+                cv.roundRect(565, y - 37, 220, 74, 12, '#263644');
+                const label = selected === 'basic' ? 'Normal' : on ? 'ON' : 'OFF';
+                cv.text(label, 675, y, 36, on ? ice : white, { align: 'center', literal: true });
+            } else {
+                cv.roundRect(713, y - 26, 52, 52, 9, on ? ice : '#94a8bb');
+                if (on) cv.polyline([[724, y], [735, y + 11], [754, y - 11]], 6, bg);
+                else cv.roundRect(717, y - 22, 44, 44, 6, bg);
+            }
             target(cv, 55, y - 73, 750, 146, () => ctx.settings.cycle(item.key, 'user'), item.key, 10);
             const group = panels.find((p) => p.id === item.key);
             cv.text(group.title, 882, y - 1, 41, white, { literal: true });
@@ -207,8 +243,8 @@ module.exports = function menu(ctx, drive) {
         }
         target(cv, 55, 383, 742, 124, () => drive.toggleExhaust(), 'exhaustFlap', 10);
         cv.roundRect(1290, 398, 260, 96, 18, '#173448');
-        cv.text('CHECK', 1420, 447, 36, ice, { align: 'center', literal: true });
-        target(cv, 1270, 380, 300, 132, () => ctx.ui.open('CHECK'), 'check', 10);
+        cv.text('Settings', 1420, 447, 36, ice, { align: 'center', literal: true });
+        target(cv, 1270, 380, 300, 132, generalSettings, 'check', 10);
         cv.text(mode || '-', 1035, 449, 35, mode ? ice : '#52687e',
             { align: 'center', font: 'bold', literal: true });
         return ctx.ui.image('MAIN_GFX', cv);

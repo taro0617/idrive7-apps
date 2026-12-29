@@ -4,13 +4,7 @@ const openPack = require('./binary');
 const { Widget } = require('./widget');
 const { layout } = require('./layout');
 
-const icons = Object.freeze({
-    COMFORT: 'comfort', COMFORT_PLUS: 'comfort', COMFORT_INDIVIDUAL: 'comfort',
-    ECO_PRO_EFFICIENT: 'eco', ECO_PRO_PLUS: 'eco', ECO_PRO_INDIVIDUAL: 'eco',
-    SPORT_DYNAMIC: 'sport', SPORT_EXPERT: 'sport_plus', SPORT_INDIVIDUAL: 'sport_individual',
-    PHEV_SPORT_STANDARD: 'sport', PHEV_SPORT_PLUS: 'sport_plus', PHEV_SPORT_INDIVIDUAL: 'sport_individual',
-    PHEV_HYBRID_ECO: 'eco', PHEV_HYBRID_COMFORT: 'comfort',
-});
+const { mapView, icons } = require('./presentation');
 
 function loadIcons() {
     const { width, height } = layout.panel;
@@ -40,20 +34,9 @@ class Panel extends Widget {
     }
 
     render(on, state, view) {
-        const preview = on && this.settings.get('clusterShiftPreview') === true;
-        const requested = on && (preview || this.settings.get('clusterDetail') === true);
-        const idle = view.guidance !== 'Active';
-        // Ignore an empty startup snapshot, even if guidance synchronizes first.
-        const allowed = requested && idle && (preview || view.gear !== '--' || view.engine !== '--' || view.mode !== 'Unknown' || !!view.step);
-        const compact = on && this.settings.get('clusterIcon') !== false &&
-            (!requested || (!idle && this.settings.get('clusterAuto') !== false));
         this.view = view;
         this.lights.sample(this.lights.rpm, view.mode);
-        const family = state && state.quality === 'valid' && icons[state.name];
-        const engine = !family ? null : state.name === 'ECO_PRO_INDIVIDUAL' ? 'efficient_individual' :
-            family === 'eco' ? 'efficient' : family === 'sport_plus' ? 'sportplus' : family;
-        const value = allowed ? 'detail' : compact && engine ? 'compact' :
-            on && this.lights.cameras && this.lights.cameras.get('cluster') ? 'camera' : null;
+        const { value, engine } = mapView(on, state, view, this.settings, this.lights);
         if (value !== this.value && this.value) this.drop();
         this.engine = engine;
         if (value !== this.value) this.update(value && { quality: 'valid', name: value });

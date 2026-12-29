@@ -10,12 +10,13 @@ const EventEmitter = require('events');
 const { headUnit } = require('./hu-stub');
 const stage = path.resolve(__dirname, '../../dist/taro_drive_mode');
 const js = path.join(stage, 'source/javascript');
-const { definitions } = require(path.join(js, 'vehicle'));
+const { definitions } = require(path.join(js, 'services'));
 const { field, member } = require(path.join(js, 'mode'));
 const { program, logic } = require(path.join(js, 'gearbox'));
 const { IFACE } = require(path.join(js, 'kit/condition'));
 const spec = require('../../apps/taro_drive_mode/app.json');
 const services = definitions();
+let background;
 const settle = () => new Promise((ok) => setImmediate(ok));
 const delay = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'taro-start-'));
@@ -110,7 +111,7 @@ function createApp() {
         async on(p, name, handler) {
             assert(!p.handlers[name], 'duplicate ' + name);
             p.count++;
-            p.handlers[name] = handler;
+            p.handlers[name] = (value) => { handler(value); if (background) background.flush(); };
             if (p.id === 'VI' && current('VI')[0] === p && peers.filter((q) => q.id === 'VI').length >= 3) {
                 const token = p.count;
                 if (!p.tokens) p.tokens = new Map();
@@ -127,7 +128,7 @@ function createApp() {
                 handler({ statusActualStageDrive: 'P' });
             }
         },
-        async onAvailable(p, fn) { p.available = fn; fn(true); fn(true); },
+        async onAvailable(p, fn) { p.available = (value) => { fn(value); if (background) background.flush(); }; fn(true); fn(true); },
     });
     delete require.cache[path.join(js, 'app.js')];
     hu.start();
@@ -136,13 +137,87 @@ function createApp() {
 const current = (id) => peers.filter((q) => q.id === id && !q.closed);
 const count = (output) => frames.filter((t) => t === output).length;
 
+async function contracts() {
+    const { registry } = require(path.join(js, 'services'));
+    const { createStore } = require(path.join(js, 'state'));
+    const { outputs } = require(path.join(js, 'outputs'));
+    let reads = 0, releases = 0;
+    const owner = registry(services, { id: 'SPEED', iface: 'mock.speed', fields: ['speed'] },
+        'cameraEvent', () => { reads++; return () => { releases++; }; }, () => {});
+    const demand = { NAV: true };
+    owner.reconcile(demand);
+    owner.reconcile(demand);
+    assert.strictEqual(reads, 1);
+    const state = createStore(owner.list, true, Date.now);
+    const { demandFor } = require(path.join(js, 'features'));
+    const routes = (opts) => Object.keys(demandFor(opts)).filter((id) => demandFor(opts)[id] && demand[id]);
+    assert.deepStrictEqual(routes({ route: true }), ['NAV']);
+    assert.deepStrictEqual(routes({ camera: true }), ['NAV']);
+    assert.deepStrictEqual(routes({}), []);
+    const mode = () => state.model.navigation.routeStatus;
+    assert.strictEqual(mode(), 'Unknown');
+    state.receive('NAV', 0, 2, true);
+    assert.strictEqual(mode(), 'Active');
+    state.receive('NAV', 0, 0, true);
+    assert.strictEqual(mode(), 'Idle');
+    state.disconnect('NAV');
+    assert.strictEqual(mode(), 'Unknown');
+    owner.reconcile({});
+    owner.dispose();
+    owner.reconcile(demand);
+    assert.strictEqual(releases, 1);
+    assert.strictEqual(owner.active.size, 0);
+    const calibration = require(path.join(js, 'calibration'));
+    const layout = require(path.join(js, 'layout'));
+    const memory = { hudX: 175, hudY: 320, clusterBackgroundX: -191, hudGearX: -27 };
+    const open = () => {
+        const schema = JSON.parse(JSON.stringify(spec.settings));
+        const config = {
+            get(key) { return key in memory ? memory[key] : this.item(key) && this.item(key).default; },
+            set(key, value) { memory[key] = value; },
+            item(key) { return schema.find((f) => f.key === key); }
+        };
+        for (const item of schema) if (item.sheetSteps) item.steps = item.sheetSteps;
+        if (!config.get(calibration.marker)) layout.normalize(config, true);
+        calibration.install(config, schema, () => ({ current: 82 }));
+        layout.normalize(config);
+        return config;
+    };
+    const first = open();
+    assert.strictEqual(first.item('clusterBackgroundX').default, -191);
+    assert.strictEqual(first.item('hudGearX').default, -27);
+    assert.strictEqual(first.item('hudX').default, 55);
+    first.set('hudGearX', -71);
+    first.set('hudY', 267);
+    const reboot = open();
+    assert.strictEqual(reboot.item('hudGearX').steps[0], -77);
+    assert.strictEqual(reboot.item('hudGearX').steps[100], 23);
+    assert.strictEqual(reboot.get('hudGearX'), -71);
+    assert.strictEqual(reboot.item('hudY').default, 220);
+    assert.strictEqual(reboot.get('hudY'), 267);
+    console.log('PASS legacy absolute, saved offset outside factory window, signed calibration and no drift');
+    const work = [];
+    const render = outputs({ warn: () => {} }, {
+        map() { work.push('map'); throw new Error('fixture'); },
+        hud() { work.push('hud'); }
+    });
+    for (let i = 0; i < 10000; i++) render.request('map');
+    render.request('hud');
+    await settle();
+    render.request('map');
+    render.stop();
+    await settle();
+    assert.deepStrictEqual(work, ['map', 'hud']);
+    console.log('PASS stable shared owner, invalidation, 10k bounded dispatch, fault isolation and shutdown');
+}
+
 async function test() {
+    await contracts();
     fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({
         cluster: true, clusterIcon: true, clusterDetail: false, hud: true, hudX: 67, hudThickness: 4,
     }));
     // Substitute a JS-only control link before loading the staged app.
     const flap = require(path.join(js, 'exhaust'));
-    let background;
     const menu = require(path.join(js, 'menu'));
     require.cache[require.resolve(path.join(js, 'menu'))].exports = (ctx, driver) => {
         background = driver;
@@ -186,6 +261,7 @@ async function test() {
     const map = clients[0];
     assert.strictEqual(frames.length, 0, 'no overlay until data');
     fes.reply(mode(1));
+    await settle();
     await settle();
     let hud = clients[1];
     hud.hello();
@@ -257,9 +333,9 @@ async function test() {
     hu.settings.set('hudDriveLogicOpacity', 100);
     assert.deepStrictEqual([letter.x, letter.y], [238, 274]);
     const hudSent = count('hud');
-    hu.settings.set('hudGearX', -9);
+    hu.settings.set('hudGearX', -65);
     hu.settings.set('hudGearY', 5);
-    assert.deepStrictEqual([letter.x, letter.y], [344, 254]);
+    assert.deepStrictEqual([letter.x, letter.y], [288, 254]);
     assert.strictEqual(count('hud'), hudSent);
     const stableLetters = {};
     for (const pos of ['R', 'N', 'P']) {
@@ -287,7 +363,7 @@ async function test() {
     assert(!overlay(98).length, 'release must not replay the old P');
     await delay(530);
     assert.strictEqual(overlay(98)[0], letter);
-    hu.settings.set('hudGearX', 0);
+    hu.settings.set('hudGearX', -115);
     hu.settings.set('hudGearY', 0);
     const rpm = only('RPM');
     const hudLight = () => Array.from(hud.layers.values()).find((l) => l.visible !== false && l.iw === 402 && l.ih === 35);
@@ -347,13 +423,14 @@ async function test() {
     assert(has(98, 78) && has(48, 21));
     assert(!overlay(98).length);
     assert.strictEqual(overlay(34).length, 3);
-    const route = only('NAV').handlers.guidanceState;
+    let route = only('NAV').handlers.guidanceState;
     assert.strictEqual(only('NAV').reads.filter((key) => key === 'guidanceState').length, 1);
     const navProxy = only('NAV');
     navProxy.deferRoute = true;
     navProxy.available(false);
     navProxy.available(true);
     await settle();
+    assert(!hud.closed, 'route disconnect does not own the HUD');
     assert(has(98, 78), 'no initial route value must keep detail');
     route('INACTIVE');
     navProxy.late('ACTIVE');
@@ -363,20 +440,88 @@ async function test() {
     console.log('PASS idle startup, reconnect getter race, stale active suppressed');
     const beforeRoute = clients.length;
     const bound = [vi.count, md.count];
+    const hudRequests = () => clients.filter((r) => !r.closed && r !== map);
     route('ACTIVE');
-    assert(!has(98, 78) && !has(48, 21));
-    assert(hud.closed && !hud.layers.size, 'release entire HUD for native guidance');
-    route('ACTIVE');
-    hud.hello();
+    assert(!has(98, 78) && !has(48, 21), 'active route releases detail');
+    assert.strictEqual(hudRequests()[0], hud);
     assert.strictEqual(clients.length, beforeRoute);
-    assert(!hud.layers.size);
-    assert(background.traceRows()[2][1].includes('Active'));
-    assert(background.traceRows()[3][1].includes('closed'));
-    assert(background.traceRows().some((row) => /BMW ACTIVE/.test(row[1])));
-    console.log('PASS BMW ACTIVE drops HUD including gear and light layers; duplicate ACTIVE keeps it closed');
+    assert.strictEqual(overlay(34).length, 3);
     route('INACTIVE');
-    hud = clients[clients.length - 1];
+    assert(has(98, 78));
+    hu.settings.set('hud', false);
+    await settle();
+    assert(hud.closed);
+    assert.strictEqual(only('NAV'), navProxy);
+    route('ACTIVE');
+    assert(!has(98, 78) && !hudRequests().length);
+    route('INACTIVE');
+    assert(has(98, 78));
+    route('ACTIVE');
+    route('CALCULATING_ROUTE');
+    assert(has(98, 78), 'a non-active state must not latch Compact');
+    route('ACTIVE');
+    // A single persisted choice controls all TARO outputs. Keep the
+    // simulated route active for the whole comparison, no live ECU.
+    hu.settings.set('hud', 'basic');
+    await settle();
+    hud = hudRequests()[0];
+    assert(hud && !hud.closed, 'basic can coexist with active guidance');
     hud.hello();
+    assert(hud.layers.size && overlay(34).length === 3, 'basic includes every enabled logic segment');
+    assert(!has(98, 78), 'basic does not override MAP compact');
+    const frozenHud = hud;
+    const beforeDuplicate = frames.length;
+    route('ACTIVE');
+    assert.strictEqual(frames.length, beforeDuplicate, 'duplicate active keeps layers unchanged');
+    const countBeforeTest = clients.length;
+    background.checking(true);
+    assert.strictEqual(background.navigationCut(), null, 'disabled developer mode');
+    hu.settings.set('developerMode', true);
+    assert.strictEqual(background.navigationCut(), false);
+    background.toggleNavigation();
+    await settle();
+    await settle();
+    assert(background.navigationCut());
+    assert.strictEqual(current('NAV').length, 0);
+    assert(background.traceRows()[5][1].includes('no local handles'));
+    assert.strictEqual(hudRequests()[0], frozenHud);
+    assert.strictEqual(clients.length, countBeforeTest);
+    assert.strictEqual(overlay(34).length, 3);
+    route('ACTIVE');
+    assert(has(98, 78), 'orphan route cannot restore compact');
+    background.checking(false);
+    assert.strictEqual(current('NAV').length, 0, 'visibility alone cannot resume a cut');
+    background.checking(true);
+    background.toggleNavigation();
+    await settle();
+    await settle();
+    assert(!background.navigationCut());
+    assert.strictEqual(hudRequests()[0], frozenHud);
+    assert.strictEqual(clients.length, countBeforeTest);
+    const resumedNav = only('NAV');
+    route = resumedNav.handlers.guidanceState;
+    route('ACTIVE');
+    assert(!has(98, 78));
+    console.log('PASS live A/B, zero route proxies, late event ignored, same HUD session and logic');
+    const connected = clients.length;
+    route('INACTIVE');
+    route('ACTIVE');
+    assert.strictEqual(clients.length, connected);
+    assert.strictEqual(hudRequests()[0], hud);
+    assert.strictEqual(overlay(34).length, 3);
+    console.log('PASS BASIC retains the TARO HUD and logic across MAP transitions without new clients');
+    hu.settings.set('hud', true);
+    await settle();
+    await settle();
+    assert.strictEqual(hudRequests()[0], frozenHud);
+    assert.strictEqual(only('NAV'), resumedNav);
+    assert(background.traceRows()[2][1].includes('Active'));
+    for (const sample of ['INACTIVE', 'ACTIVE', 2, 'INACTIVE']) {
+        route(sample);
+        assert.strictEqual(hudRequests()[0], frozenHud);
+        assert.strictEqual(overlay(34).length, 3);
+    }
+    console.log('PASS MAP follows Guidance with HUD OFF/ON/Basic; active guidance retains ambient HUD');
     assert.strictEqual(overlay(34).length, 3);
     assert(has(98, 78) && has(48, 21), 'restore detail with no extra VI/MD event');
     assert.deepStrictEqual([vi.count, md.count], bound);
@@ -495,12 +640,12 @@ async function test() {
         }
     }
     const top = overlay(34).find((ref) => ref.ih === 16);
-    hu.settings.set('hudDriveLogicX', -307);
-    assert.deepStrictEqual(overlay(34).map((ref) => ref.x), [120, 120, 120]);
+    hu.settings.set('hudDriveLogicX', -190);
+    assert.deepStrictEqual(overlay(34).map((ref) => ref.x), [237, 237, 237]);
     assert.deepStrictEqual(stackUploads(), uploads);
-    hu.settings.set('hudDriveLogicX', -11);
+    hu.settings.set('hudDriveLogicX', -91);
     hu.settings.set('hudDriveLogicY', -7);
-    assert.deepStrictEqual([top.x, top.y], [416, 257]);
+    assert.deepStrictEqual([top.x, top.y], [336, 257]);
     assert.deepStrictEqual(stackUploads(), uploads);
     changeProgram('DUNKELSCHALTUNG', 'SIGNAL_UNGUELTIG');
     assert(!overlay(34).length);
@@ -517,20 +662,20 @@ async function test() {
     changeProgram('DUNKELSCHALTUNG', '_2');
     assert.strictEqual(vi.count, 2);
     assert.strictEqual(md.count, 2);
-    hu.settings.set('hudDriveLogicX', 0);
+    hu.settings.set('hudDriveLogicX', -140);
     hu.settings.set('hudDriveLogicY', 0);
     hu.settings.set('hudCameraPreview', true);
     assert.strictEqual(overlay(34).length, 3);
     assert.strictEqual(overlay(51).length, 1);
-    hu.settings.set('hudCameraX', 301);
-    hu.settings.set('hudCameraY', 177);
-    assert.deepStrictEqual([overlay(51)[0].x, overlay(51)[0].y], [420, 251]);
-    assert.strictEqual(overlay(34).length, 0, 'calibration cannot paint on top of a warning');
+    hu.settings.set('hudCameraX', 52);
+    hu.settings.set('hudCameraY', 203);
+    assert.deepStrictEqual([overlay(51)[0].x, overlay(51)[0].y], [171, 277]);
+    assert.strictEqual(overlay(34).length, 3, 'independent rectangles keep DL visible');
     assert.strictEqual(overlay(51).length, 1);
     hu.settings.set('hudCameraPreview', false);
     assert.strictEqual(overlay(34).length, 3);
     hu.settings.set('hudCameraX', 1);
-    hu.settings.set('hudCameraY', 200);
+    hu.settings.set('hudCameraY', 203);
     hu.settings.set('hudDriveLogicEnabled', false);
     hu.settings.set('hudGearEnabled', false);
     assert(!overlay(34).length && !overlay(98).length);
@@ -566,8 +711,6 @@ async function test() {
     guidance('ACTIVE');
     assert(!recovered());
     guidance('INACTIVE');
-    hud = clients[clients.length - 1];
-    hud.hello();
     assert(recovered(), 'route exit without a new gear event: ' + logs.slice(-6) + ' ' + map.layers.size);
     const damaged = Array.from(map.layers).find((pair) => pair[1].iw === 48 && pair[1].ih === 21);
     map.emit('layer', damaged[0], 'error');
@@ -671,6 +814,7 @@ async function test() {
     assert(!Array.from(fresh[0].layers.values()).some((l) => l.iw === 98));
     restored.reply(mode(7));
     await settle();
+    await settle();
     fresh = clients.filter((r) => !r.closed);
     fresh[1].hello();
     assert.strictEqual(count('hud') > 1, true);
@@ -762,21 +906,19 @@ async function test() {
     assert.strictEqual(current('VI').length, 1);
     assert.strictEqual(current('MD').length, 1);
     console.log('PASS HUD-only VI/MD, no extra RPM, position precedence, session cleanup');
-    const orphan = only('NAV').handlers.guidanceState;
+    assert.strictEqual(current('NAV').length, 0, 'HUD alone needs no route reader');
     hu.settings.set('hud', false);
     await settle();
     assert(!current('NAV').length && clients.every((r) => r.closed));
     assert(!background.traceRows()[5][1].includes('list'));
     assert(background.traceRows().some((row) => row[1].includes('release')));
     const beforeLate = clients.length;
-    orphan('ACTIVE');
-    orphan('INACTIVE');
     output.hello();
     await settle();
     assert.strictEqual(clients.length, beforeLate);
     assert(!output.layers.size);
     assert(background.traceRows()[3][0].includes('OFF'));
-    console.log('PASS master OFF releases HUD, late route and renderer callbacks are inert');
+    console.log('PASS master OFF releases HUD, late renderer callbacks are inert');
     hu.ctx.app.emit('shutdown');
     await settle();
     assert(watches.every((w) => w.closed));

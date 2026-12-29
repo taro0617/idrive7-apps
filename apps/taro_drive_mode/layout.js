@@ -29,6 +29,7 @@ function coordinate(settings, key) {
     if (!Number.isInteger(n)) return spec.default;
     // 0.1.3 stored absolute pixels. Old and new ranges are disjoint on
     // each axis, so even a partially migrated file is safe to read again.
+    if (Number.isInteger(spec.origin)) return spec.steps.includes(n) ? n : spec.origin;
     if (key === 'hudX' && n >= 150 && n <= 200) n -= layout.hud.window.x;
     if (key === 'hudY' && n >= 300 && n <= 350) n -= layout.hud.window.y;
     return n >= spec.steps[0] && n <= spec.steps[spec.steps.length - 1] ? n : spec.default;
@@ -36,8 +37,9 @@ function coordinate(settings, key) {
 
 // A 0.1.2 settings file can contain coordinates in the former upper strip.
 // Repair each invalid axis independently. Leave the user's two switches alone.
-function normalize(settings) {
+function normalize(settings, legacyOnly) {
     for (const key of ['clusterX', 'clusterY', 'hudX', 'hudY'].concat(modeOffsets)) {
+        if (legacyOnly && modeOffsets.includes(key) && /[XY]$/.test(key) && Number.isSafeInteger(settings.get(key))) continue;
         const value = coordinate(settings, key);
         if (value !== settings.get(key)) settings.set(key, value, 'app');
     }

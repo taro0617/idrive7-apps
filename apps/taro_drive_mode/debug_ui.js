@@ -2,8 +2,8 @@
 
 const { folders, levels } = require('./usb_debug');
 
-function draw(ctx, log, refresh, backToMain, showCheck) {
-    const cv = ctx.canvas(1600, 520).clear('#0a1019');
+function draw(cv, settings, log, refresh, backToMain, showCheck, present) {
+    cv.clear('#0a1019');
     const blue = '#60d6ff', white = '#f3f5fc';
     function label(s, x, y, color) {
         cv.text(s, x, y, 29, color || white, { literal: true });
@@ -13,9 +13,10 @@ function draw(ctx, log, refresh, backToMain, showCheck) {
         cv.text(title, x + width / 2, y + 39, 30, active ? blue : white, { align: 'center', literal: true });
         cv.target(x, y, width, 76, () => {
             log.event('panel.click', { key, x, y, w: width, h: 76 });
-            action();
+            const result = action();
             log.event('panel.action', { key, result: 'handled' });
             if (action !== backToMain) refresh();
+            return result;
         }, key, 10);
     }
     const path = (log.root || '[USB]') + '/' + log.folder + '/';
@@ -44,7 +45,7 @@ function draw(ctx, log, refresh, backToMain, showCheck) {
         button('FilesRefresh', 'Refresh', 540, 330, () => log.browse(0));
         if (files.page) button('FilesPrev', '< Prev', 890, 310, () => log.browse(files.page - 1));
         if (files.page + 1 < files.pages) button('FilesNext', 'Next >', 1220, 330, () => log.browse(files.page + 1));
-        return ctx.ui.image('CHECK_GFX', cv);
+        return present(cv);
     }
     button('DebugFiles', 'Files', 1320, 230, () => log.browse(0), false, 10);
     const items = [
@@ -61,13 +62,13 @@ function draw(ctx, log, refresh, backToMain, showCheck) {
         cv.line(50, y + 26, 1550, y + 26, 1, '#223344');
     });
     function cycle(key, values, current) {
-        ctx.settings.set(key, values[(values.indexOf(current) + 1) % values.length], 'user');
+        settings.set(key, values[(values.indexOf(current) + 1) % values.length], 'user');
     }
     button('DebugBack', 'Back', 50, 200, backToMain);
     button('DebugCheck', 'CHECK', 270, 180, showCheck);
     button('DebugPower', 'Debug ' + (log.enabled ? 'ON' : 'OFF'), 470, 260, () => log.toggle(), log.enabled);
     button('DebugLevel', 'Level   /   ' + log.level, 750, 305, () => cycle('debugLevel', levels, log.level));
     button('DebugPath', 'Folder   /   ' + log.folder, 1075, 475, () => cycle('debugFolder', folders, log.folder));
-    return ctx.ui.image('CHECK_GFX', cv);
+    return present(cv);
 }
 module.exports = { draw };

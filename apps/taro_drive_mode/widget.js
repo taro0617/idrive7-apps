@@ -46,7 +46,14 @@ class Widget {
     present() {
         if (!this.value || !this.client || !this.client.ready || this.blocked) return;
         const first = !this.hasImage();
-        this.draw();
+        // ready/target/replay arrive outside the application's dispatch turn.
+        // A failed asset on one surface must not unwind another surface's RX.
+        try { this.draw(); }
+        catch (error) {
+            this.log.warn(this.target + ' presentation: ' + error.message);
+            this.close();
+            return;
+        }
         if (first && this.hasImage() && this.audit) this.audit(this.target === 'hud' ? 'HUD' : 'MAP',
             'request ' + this.value + ' / yield=1 guide_hold=0');
         if (first && this.hasImage()) this.trace('first frame queued');
@@ -59,6 +66,7 @@ class Widget {
     }
 
     prepare() {
+        if (this.disposed) return;
         if (this.client) return;
         this.blocked = false;
         if (this.audit) this.audit(this.target === 'hud' ? 'HUD' : 'MAP', 'connect / ' + (this.value || 'waiting'));
@@ -71,11 +79,14 @@ class Widget {
             this.drop();
             if (this.repaired === this.value) return;
             this.repaired = this.value;
-            setImmediate(() => {
+            if (this.replay != null) clearImmediate(this.replay);
+            this.replay = setImmediate(() => {
+                this.replay = null;
                 if (cr === this.client && !this.hasImage()) this.present();
             });
         };
         cr.on('ready', () => {
+            if (cr !== this.client) return;
             if (this.debug) this.debug.event('renderer.ready', { target: this.target });
             this.repaired = null;
             this.blocked = false;
@@ -83,6 +94,7 @@ class Widget {
             if (!this.hasImage()) this.present();
         });
         cr.on('layer', (ref, status) => {
+            if (cr !== this.client) return;
             if (this.audit && this.owns(ref)) this.audit(this.target === 'hud' ? 'HUD' : 'MAP', 'layer #' + ref + ' ' + status);
             if (this.debug && this.debug.ready) this.debug.event('renderer.layer', { target: this.target, ref, status },
                 status === 'error' ? 'error' : null, this.target + ':' + ref);
@@ -91,6 +103,7 @@ class Widget {
             if (status === 'error') repair(ref);
         });
         cr.on('target', (name, status, holder, reason, guideDisabled, disabled) => {
+            if (cr !== this.client) return;
             if (name !== this.target) return;
             if (this.audit) this.audit(this.target === 'hud' ? 'HUD' : 'MAP',
                 'target ' + status + ' guideOff=' + Number(!!guideDisabled) + ' ' + String(reason || '').slice(0, 32));
@@ -109,12 +122,14 @@ class Widget {
         });
         // Forget replay data before the next hello, which can advertise different sizes.
         cr.on('disconnected', () => {
+            if (cr !== this.client) return;
             if (this.audit) this.audit(this.target === 'hud' ? 'HUD' : 'MAP', 'socket disconnected');
             if (this.debug) this.debug.event('renderer.disconnected', { target: this.target }, 'error');
             this.trace('disconnected');
             this.drop();
         });
         cr.on('refused', (op, ref, reason) => {
+            if (cr !== this.client) return;
             if (this.debug) this.debug.event('renderer.refused', { target: this.target, op, ref }, 'error');
             this.log.warn(this.target + ': ' + op + ' refused: ' + reason);
             repair(ref);
@@ -188,11 +203,14 @@ class Widget {
     }
 
     dispose() {
+        this.disposed = true;
         this.close();
         if (this.cache) this.cache.clear();
     }
 
     close() {
+        if (this.replay != null) clearImmediate(this.replay);
+        this.replay = null;
         if (!this.client) return;
         this.drop();
         this.client.removeAllListeners();

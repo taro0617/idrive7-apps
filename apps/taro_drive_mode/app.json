@@ -2,7 +2,7 @@
   "id": "taro_drive_mode",
   "title": "Drive Mode",
   "vendor": "taro",
-  "version": "0.1.72",
+  "version": "0.1.78",
   "loggingId": "TD01",
   "description": "Driving mode overlays and an optional, vehicle-gated exhaust flap request.",
   "autostart": true,
@@ -59,7 +59,7 @@
       "_instances": "Main_Instance",
       "guidanceState": "rs",
       "conclusiveDart": "rs",
-      "_optional": "Read-only BMW route state for MAP layout and HUD release"
+      "_optional": "Read-only route event for MAP and optional speed camera data"
     }
   },
   "screens": [
@@ -93,6 +93,12 @@
       ]
     },
     {
+      "name": "GENERAL",
+      "kind": "canvas",
+      "title": "TARO Settings",
+      "buttons": []
+    },
+    {
       "name": "CHECK",
       "kind": "canvas",
       "title": "Gearbox / Drivelogic",
@@ -102,13 +108,18 @@
   "settings": [
     {
       "key": "hud",
-      "label": "HUD 드라이브 모드",
-      "type": "bool",
+      "label": "HUD Display Mode",
+      "type": "choice",
+      "options": [
+        [false, "OFF"],
+        [true, "ON"],
+        ["basic", "Normal"]
+      ],
       "default": false
     },
     {
       "key": "cluster",
-      "label": "계기판 드라이브 모드",
+      "label": "Cluster Drive Mode",
       "type": "bool",
       "default": false
     },
@@ -225,7 +236,7 @@
       "label": "Shift Light Position X",
       "type": "number",
       "default": 544,
-      "steps": [504, 524, 534, 539, 544, 549, 554, 564, 584]
+      "stepRange": [494, 594]
     },
     {
       "key": "clusterShiftY",
@@ -233,7 +244,7 @@
       "label": "Shift Light Position Y",
       "type": "number",
       "default": 80,
-      "stepRange": [0, 156]
+      "stepRange": [30, 130]
     },
     {
       "key": "clusterShiftScale",
@@ -255,7 +266,7 @@
       "group": "Background",
       "label": "Background Position X",
       "type": "number",
-      "steps": [-200, -190, -180, -170, -160, -150, -140, -130, -120, -110, -100, -90, -80, -70, -60, -50, -40, -30, -20, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200],
+      "stepRange": [10, 110],
       "default": 60
     },
     {
@@ -263,7 +274,7 @@
       "group": "Background",
       "label": "Background Position Y",
       "type": "number",
-      "steps": [-100, -95, -90, -85, -80, -75, -70, -65, -60, -55, -50, -45, -40, -35, -30, -25, -20, -15, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100],
+      "stepRange": [-40, 60],
       "default": 10
     },
     {
@@ -348,7 +359,7 @@
       "group": "Drive Mode Spacing",
       "label": "Compact Text X",
       "type": "number",
-      "stepRange": [-24, 24],
+      "stepRange": [-48, 52],
       "default": 2
     },
     {
@@ -356,7 +367,7 @@
       "group": "Drive Mode Spacing",
       "label": "Compact Text Y",
       "type": "number",
-      "stepRange": [-24, 24],
+      "stepRange": [-54, 46],
       "default": -4
     },
     {
@@ -364,7 +375,7 @@
       "group": "Drive Mode Spacing",
       "label": "Compact Block X",
       "type": "number",
-      "stepRange": [-24, 24],
+      "stepRange": [-50, 50],
       "default": 0
     },
     {
@@ -372,7 +383,7 @@
       "group": "Drive Mode Spacing",
       "label": "Compact Block Y",
       "type": "number",
-      "stepRange": [-24, 24],
+      "stepRange": [-50, 50],
       "default": 0
     },
     {
@@ -396,7 +407,7 @@
       "group": "Gear X Offset",
       "label": "Gear Number X",
       "type": "number",
-      "stepRange": [-50, 50],
+      "stepRange": [-53, 47],
       "default": -3
     },
     {
@@ -404,7 +415,7 @@
       "group": "Gear X Offset",
       "label": "Gear Mode X",
       "type": "number",
-      "stepRange": [-50, 50],
+      "stepRange": [-55, 45],
       "default": -5
     },
     {
@@ -436,7 +447,7 @@
       "group": "Exhaust Icon",
       "label": "Exhaust Icon Position X",
       "type": "number",
-      "stepRange": [600, 769],
+      "stepRange": [640, 740],
       "default": 690
     },
     {
@@ -444,7 +455,7 @@
       "group": "Exhaust Icon",
       "label": "Exhaust Icon Position Y",
       "type": "number",
-      "stepRange": [360, 442],
+      "stepRange": [345, 445],
       "default": 395
     },
     {
@@ -484,7 +495,7 @@
       "label": "HUD Shift Light Position X",
       "type": "number",
       "default": 370,
-      "steps": [81, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 201, 210, 220, 230, 240, 250, 255, 260, 270, 275, 280, 285, 290, 300, 315, 320, 345, 350, 359, 360, 370, 380, 390, 400, 410, 420, 430, 440, 450, 460, 470, 480]
+      "stepRange": [320, 420]
     },
     {
       "key": "hudShiftY",
@@ -492,7 +503,7 @@
       "label": "HUD Shift Light Position Y",
       "type": "number",
       "default": 7,
-      "steps": [7, 10, 18, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 111, 112, 113, 114, 115, 118, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 240, 250, 260, 263]
+      "stepRange": [-43, 57]
     },
     {
       "key": "hudShiftScale",
@@ -502,6 +513,8 @@
       "default": 100,
       "steps": [40, 50, 55, 60, 65, 70, 75, 80, 90, 100]
     },
+    {"key": "developerMode", "type": "bool", "label": "Developer Mode", "default": false},
+    {"key": "signalCapture", "type": "bool", "label": "Gearbox signal capture", "default": false},
     {"key": "hudComfortEnabled", "label": "HUD COMFORT Enable", "type": "bool", "default": true},
     {"key": "hudModeOpacity", "label": "HUD Drive Mode Opacity (%)", "type": "number", "default": 100, "steps": [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100]},
     {"key": "hudModePreview", "label": "HUD Drive Mode Preview", "type": "choice", "default": "off", "options": [["off", "OFF"], ["eco", "ECO"], ["sport", "SPORT"], ["sport_plus", "SPORT PLUS"], ["sport_individual", "SPORT INDIVIDUAL"], ["comfort", "COMFORT"]]},

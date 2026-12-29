@@ -1,8 +1,7 @@
 'use strict';
 
 const Car = require('./kit/car');
-const { services, program, logic, invalid } = require('./gearbox');
-const { iface, field, member, decode } = require('./mode');
+const { program, logic, invalid } = require('./gearbox');
 
 function readRpm(v) {
     const n = v && v.actualValueRPMEngineCrankshaft;
@@ -18,13 +17,7 @@ function validGear(v, index) {
     return !!position && (position !== 'D' || Car.gearOf(v.statusActualGearDrive) > 0);
 }
 
-const sources = [
-    { id: 'FES', iface, fields: [field], usable: (v) => decode(v && v[member]).quality === 'valid' },
-    { id: 'VI', validSample: validGear, iface: 'de.bmw.infrastructure.VehicleInformation', fields: ['statusGearboxDrive', 'DataPowerTrain2'] },
-    { id: 'NAV', iface: 'de.bmw.infotainment.navigation.guiding.Guidance',
-        instance: 'Main_Instance', fields: ['guidanceState'], usable: (v) => [0, 1, 2, 'INACTIVE', 'ACTIVE', 'CALCULATING_ROUTE'].includes(v) },
 
-];
 
 // Only the three observed wire symbols are DL stages. A backend may supply
 // Enum.name instead. Never equate an ordinal (even 1,2,3) with a stage.
@@ -38,10 +31,7 @@ function enumName(value, schema) {
     return Object.keys(schema.e).find((name) => schema.e[name] === value);
 }
 
-function route(native) {
-    if (native === 'ACTIVE' || native === 2) return 'Active';
-    return (native === 'INACTIVE' || native === 0) ? 'Idle' : 'Unknown';
-}
+const { parseRoute: route } = require('./navigation');
 
 // Only accept a dedicated, self-describing lever enum in the active HU
 // schema. Do not infer a gate from generic drive, sport or manual flags.
@@ -161,7 +151,7 @@ function snapshot(model, state) {
     const gear = gearInfo(actual, backup, md, selector, position);
     const settings = setup(read('MD', 1), model.MD.fields[1].schema);
     const native = enumName(read('NAV'), model.NAV.fields[0].schema) || read('NAV');
-    const guidance = route(native);
+    const guidance = model.navigation ? model.navigation.routeStatus : route(native);
     const engine = settings.engine !== '--';
     return {
         driveLogic: gear.step,
@@ -208,10 +198,4 @@ function validMDrive(v, index, schema) {
     });
 }
 
-function definitions() {
-    const gearbox = services.map((def) => def.id === 'MD' ?
-        Object.assign({}, def, { validSample: validMDrive }) : def);
-    return sources.concat(gearbox, { id: 'RPM', validSample: (v) => readRpm(v) !== null, iface: 'de.bmw.infotainment.vehicle.CDS', fields: ['statusEngineSpeed2'] });
-}
-
-module.exports = { displaySample, readRpm, sources, definitions, step, enumName, route, leverGate, confirmedPosition, gearInfo, setup, snapshot };
+module.exports = { validGear, validMDrive, displaySample, readRpm, step, enumName, route, leverGate, confirmedPosition, gearInfo, setup, snapshot };

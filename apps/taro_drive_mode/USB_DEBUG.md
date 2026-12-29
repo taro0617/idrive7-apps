@@ -15,9 +15,9 @@ CHECK의 모든 탭과 USB DEBUG에서 화면의 **Back**은 MAIN으로 돌아�
 
 ## Files
 
-CHECK → DEBUG → Files에서 선택한 폴더의 TARO 로그 파일명과 크기(Bytes)를 확인한다. Debug OFF와 읽기 전용 USB에서도 조회할 수 있다. 파일명 UTC 시각의 내림차순으로 한 화면에 5개씩 표시한다. Prev / Next로 페이지를 이동하고 Refresh로 첫 페이지를 다시 읽는다. REC는 현재 쓰고 있는 파일이다. 이 행의 크기는 비동기 쓰기 완료에 따라 갱신된다. 로그 본문은 읽지 않는다.
+Settings → Developer Mode ON → Debug UI / Logs → DEBUG → Files에서 선택한 폴더의 TARO 로그 파일명과 크기(Bytes)를 확인한다. Debug OFF와 읽기 전용 USB에서도 조회할 수 있다. 파일명 UTC 시각의 내림차순으로 한 화면에 5개씩 표시한다. Prev / Next로 페이지를 이동하고 Refresh로 첫 페이지를 다시 읽는다. REC는 현재 쓰고 있는 파일이다. 이 행의 크기는 비동기 쓰기 완료에 따라 갱신된다. 로그 본문은 읽지 않는다.
 
-Files의 DEBUG는 USB 설정으로, DEBUG의 CHECK는 이전 탭으로 돌아간다. 세 화면의 Back은 MAIN으로 복귀한다. 화면을 나가도 Debug ON은 유지된다.
+Files의 DEBUG는 USB 설정으로, DEBUG의 CHECK는 이전 탭으로 돌아간다. Kit 설정 목록에서 Back은 설정으로 돌아가고 Done은 MAIN으로 돌아간다. 화면을 나가도 Debug ON은 유지된다.
 
 ## 기록 형식
 

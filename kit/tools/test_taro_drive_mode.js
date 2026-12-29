@@ -54,7 +54,7 @@ function enums() {
         assert.strictEqual(decode(x).value, null);
     });
     assert.deepStrictEqual(unit.signals[iface], { [field]: 'rs' });
-    for (const def of require(path.join(js, 'gearbox')).services) {
+    for (const def of require(path.join(js, 'services')).services) {
         const spec = unit.signals[def.iface];
         assert(spec._optional);
         assert.deepStrictEqual(Object.keys(spec).filter((k) => !k.startsWith('_')), def.fields);
@@ -217,7 +217,7 @@ async function run() {
     const trims = unit.settings.filter((s) => s.group === 'Gear X Offset');
     assert.deepStrictEqual(trims.map(s => s.key), ['clusterGearNumberOffsetX', 'clusterGearModeOffsetX', 'clusterLogicOffsetX']);
     assert.deepStrictEqual(trims.map(s => s.default), [-3, -5, 0]);
-    for (const field of compact.concat(trims)) axes[field.key] = [field.default, -50, 50];
+    for (const field of compact.concat(trims)) axes[field.key] = [field.default, field.default - 50, field.default + 50];
     assert(!unit.settings.some((s) => s.group === 'Gear Position' || s.group === 'Gear Spacing'));
     const tuning = unit.settings.filter((s) => s.group === 'Drive Mode Spacing');
     assert.strictEqual(tuning.length, 7);
@@ -344,9 +344,14 @@ async function run() {
         assert.deepStrictEqual(targets.map((t) => t.key), ['hud', 'hudSettings', 'cluster', 'clusterSettings', 'exhaustFlap', 'check']);
         const key = id.toLowerCase();
         const before = hu.settings.get(key);
+        if (key === 'hud') {
+            assert.deepStrictEqual(hu.settings.item(key).options.map((row) => row[0]), [false, true, 'basic']);
+            assert.strictEqual(hu.settings.item(key).options[2][1], 'Normal');
+        }
         await targets.find((t) => t.key === key).run();
         await delay(50);
-        assert.strictEqual(hu.settings.get(key), !before);
+        const next = key === 'hud' ? (before === false ? true : before === true ? 'basic' : false) : !before;
+        assert.strictEqual(hu.settings.get(key), next);
     }
     await delay(100);
     assert.deepStrictEqual(hu.stack, ['MAIN']);
@@ -357,7 +362,7 @@ async function run() {
     const xml = fs.readFileSync(path.join(built, 'application.xml'), 'utf8');
     const screens = JSON.parse(fs.readFileSync(path.join(built, 'uiDescription.json'))).containers;
     assert(xml.includes('dropDownMenu'));
-    assert.strictEqual(Object.keys(screens).length, 3);
+    assert.strictEqual(Object.keys(screens).length, 4);
     const native = Object.values(Object.values(screens)[1].components);
     for (const id of ['RESET_HUD', 'RESET_CLUSTER']) assert(native.some((c) => c.name === id));
     for (const key of Object.keys(axes)) {
@@ -368,10 +373,10 @@ async function run() {
     }
     const rows = Object.values(screens[Object.keys(screens)[0]].components).filter((c) => c.type !== 'title');
     assert.deepStrictEqual(rows.map((c) => c.name), ['MAIN_GFX']);
-    assert.deepStrictEqual(unit.settings.slice(0, 2).map((s) => s.label), ['HUD 드라이브 모드', '계기판 드라이브 모드']);
+    assert.deepStrictEqual(unit.settings.slice(0, 2).map((s) => s.label), ['HUD Display Mode', 'Cluster Drive Mode']);
     function select(key, value) {
         if (settings.item(key).hidden) return hu.settings.set(key, value, 'app');
-        const row = settings.item(key).steps.indexOf(value);
+        const row = hu.settings.item(key).steps.indexOf(value);
         assert(row >= 0);
         hu.ui.comp('SET_' + key.toUpperCase()).emit('action', { row });
     }
@@ -512,6 +517,10 @@ async function run() {
     console.log('CHECK controls preserve HUD, cluster and the shared FES watch');
     await hu.ui.close('MAIN');
     await press('HUD');
+    assert.strictEqual(hu.settings.get('hud'), 'basic');
+    await capture('hud-basic');
+    await expect('hud,map');
+    await press('HUD');
     await expect('map');
     await press('HUD');
     await expect('hud,map');
@@ -618,10 +627,11 @@ async function run() {
     const values = () => Object.keys(axes).slice(0, 4).map((key) => hu.settings.get(key));
     assert.deepStrictEqual(values(), [750, 675, 80, 200]);
     const keys = compact.concat(trims).map((s) => s.key);
+    const centres = keys.map((key) => hu.settings.item(key).default);
     const activeSpec = JSON.parse(fs.readFileSync(path.join(js, 'kit/app-spec.json'), 'utf8'));
     for (const k of keys) {
         const steps = activeSpec.settings.find((s) => s.key === k).steps;
-        assert.deepStrictEqual(steps, Array.from({ length: 101 }, (v, i) => i - 50));
+        assert.deepStrictEqual(steps, Array.from({ length: 101 }, (v, i) => i - 50 + settings.item(k).default));
     }
     // Drive the existing Kit numeric sheet and the emulated native fallback separately.
     const openPage = hu.ctx.sheet;
@@ -647,12 +657,12 @@ async function run() {
         assert(sheet.focus >= 0, key);
         if (key === 'hudModeOpacity') shot('hud-mode-opacity');
     }
-    for (const [key, value] of [['hudX', -2], ['hudY', -4], ['hudModePreview', 'sport'], ['hudModePreview', 'off']]) {
+    for (const [key, value] of [['hudX', 8], ['hudY', 178], ['hudModePreview', 'sport'], ['hudModePreview', 'off']]) {
         const item = settings.item(key);
         sheet.focus = sheet.rows().findIndex((row) => row.label === item.label);
         assert(sheet.focus >= 0, key);
         sheet.choose();
-        const steps = item.options ? item.options.map((row) => row[0]) : item.sheetSteps;
+        const steps = item.options ? item.options.map((row) => row[0]) : sheet.open.steps;
         sheet.sub = steps.indexOf(value);
         assert(sheet.sub >= 0);
         if (value === 'sport') shot('hud-mode-preview');
@@ -679,12 +689,12 @@ async function run() {
             sheet.move(9);
             assert.strictEqual(sheet.open.steps[sheet.sub], initial + 1);
             if (id === 'hudDriveLogicX') {
-                assert.strictEqual(sheet.open.steps[0], -307);
-                assert.strictEqual(sheet.open.steps[sheet.open.steps.length - 1], 120);
+                assert.strictEqual(sheet.open.steps[0], initial - 50);
+                assert.strictEqual(sheet.open.steps[sheet.open.steps.length - 1], initial + 50);
                 sheet.sub = 0;
                 shot('hud-logic-left');
             }
-            const selected = id === 'hudDriveLogicX' ? -307 : value;
+            const selected = axis === 'X' ? initial - 50 : value;
             sheet.sub = sheet.open.steps.indexOf(selected);
             sheet.choose();
             assert.strictEqual(hu.settings.get(id), selected);
@@ -730,10 +740,10 @@ async function run() {
             sheet.controller = true;
             shot(target + '-light-' + name);
             sheet.choose();
-            const max = target === 'cluster' ? { Scale: 200, Y: 156 } : { Scale: 100, Y: 263 };
+            const max = target === 'cluster' ? { Scale: 200, Y: 130 } : { Scale: 100, Y: 57 };
             assert.strictEqual(hu.settings.get(key), max[name]);
             sheet.choose();
-            sheet.sub = spec.steps.indexOf(spec.default);
+            sheet.sub = sheet.open.steps.indexOf(spec.default);
             sheet.choose();
             assert.strictEqual(hu.settings.get(key), spec.default);
             sheet.controller = false;
@@ -750,7 +760,7 @@ async function run() {
         assert(row >= 0);
         sheet.focus = row;
         sheet.choose();
-        sheet.sub = settings.item(key).steps.indexOf(val);
+        sheet.sub = sheet.open.steps.indexOf(val);
         sheet.choose();
         assert.strictEqual(hu.settings.get(key), val);
     }
@@ -787,16 +797,18 @@ async function run() {
         const rows = sheet.rows();
         assert.strictEqual(rows.length, target === 'hud' ? 4 : 14);
         shot(target + '-camera');
-        for (const [key, value, end] of [['X', target === 'hud' ? 3 : 731, target === 'hud' ? 504 : 790],
-            ['Y', target === 'hud' ? -1 : 151, target === 'hud' ? 351 : 440]]) {
+        for (let [key, value, end] of [['X', target === 'hud' ? 3 : 731, target === 'hud' ? 504 : 790],
+            ['Y', target === 'hud' ? 252 : 110, target === 'hud' ? 351 : 440]]) {
             const axis = target + 'Camera' + key;
             const item = activeSpec.settings.find((s) => s.key === axis);
-            const start = axis === 'hudCameraY' ? -72 : axis === 'hudCameraX' ? -119 : 0;
-            assert.deepStrictEqual(item.sheetSteps, Array.from({ length: end - start + 1 }, (_, i) => start + i));
             sheet.focus = sheet.rows().findIndex((r) => r.label === item.label);
             assert(sheet.focus >= 0);
             sheet.choose();
+            const pixels = sheet.open.steps.filter((x) => target === 'hud' || x !== 0);
+            assert.strictEqual(pixels.length, 101);
+            assert.strictEqual(pixels[100] - pixels[0], 100);
             const current = sheet.open.steps[sheet.sub];
+            if (axis === 'clusterCameraY') value = current + 1;
             const step = axis === 'hudCameraX' ? 1 : -1;
             sheet.move(10 * step);
             assert.strictEqual(sheet.open.steps[sheet.sub], current + step);
@@ -806,34 +818,34 @@ async function run() {
         }
     }
     hu.ctx.sheet = openPage;
-    for (const item of tuning) select(item.key, item.stepRange[1]);
-    for (const k of keys) select(k, 50);
+    for (const item of tuning) select(item.key, hu.settings.item(item.key).steps.slice(-1)[0]);
+    for (const k of keys) select(k, centres[keys.indexOf(k)] + 50);
     await delay(100);
-    for (const k of keys) assert.strictEqual(hu.settings.get(k), 50);
-    for (const k of keys) select(k, -50);
+    for (const k of keys) assert.strictEqual(hu.settings.get(k), centres[keys.indexOf(k)] + 50);
+    for (const k of keys) select(k, centres[keys.indexOf(k)] - 50);
     await delay(100);
-    for (const k of keys) assert.strictEqual(hu.settings.get(k), -50);
+    for (const [i, k] of keys.entries()) assert.strictEqual(hu.settings.get(k), centres[i] - 50);
     await hu.ui.close('MAIN');
     hu.ctx.app.emit('shutdown');
     hu = start();
     await delay(120);
     for (const prefix of ['hudGear', 'hudDriveLogic']) {
-        assert.strictEqual(hu.settings.get(prefix + 'X'), prefix === 'hudDriveLogic' ? -307 : -23);
+        assert.strictEqual(hu.settings.get(prefix + 'X'), prefix === 'hudDriveLogic' ? -190 : -165);
         assert.strictEqual(hu.settings.get(prefix + 'Y'), 17);
     }
     assert.strictEqual(watches[1].stops, 1);
-    for (const k of keys) assert.strictEqual(hu.settings.get(k), -50);
-    for (const item of tuning) assert.strictEqual(hu.settings.get(item.key), item.stepRange[1]);
+    for (const [i, k] of keys.entries()) assert.strictEqual(hu.settings.get(k), centres[i] - 50);
+    for (const item of tuning) assert.strictEqual(hu.settings.get(item.key), hu.settings.item(item.key).steps.slice(-1)[0]);
     await reset('MODE_SPACING');
     for (const item of tuning.filter(s => s.group === 'Drive Mode Spacing')) {
         assert.strictEqual(hu.settings.get(item.key), item.default);
     }
-    for (const item of tuning) assert.strictEqual(hu.settings.get(item.key), item.default);
-    for (const k of keys) assert.strictEqual(hu.settings.get(k), -50);
+    for (const item of tuning) assert.strictEqual(hu.settings.get(item.key), hu.settings.item(item.key).default);
+    for (const [i, k] of keys.entries()) assert.strictEqual(hu.settings.get(k), centres[i] - 50);
     assert.strictEqual(hu.settings.get('clusterIcon'), false);
     assert.deepStrictEqual(values(), [750, 675, 80, 200]);
     await reset('CLUSTER');
-    for (const k of keys) assert.strictEqual(hu.settings.get(k), axes[k][0]);
+    for (const [i, k] of keys.entries()) assert.strictEqual(hu.settings.get(k), centres[i]);
     assert.strictEqual(hu.settings.get('clusterIcon'), true);
     assert.deepStrictEqual(values(), [703, 672, 80, 200]);
     select('clusterX', 700);
@@ -875,6 +887,9 @@ async function run() {
     }
     console.log('HUD mode sprites, preview, geometry-only updates, independent resets, reconnect and HUD release OK');
     await press('CLUSTER');
+    await expect('hud');
+    await press('HUD');
+    assert.strictEqual(hu.settings.get('hud'), 'basic');
     await expect('hud');
     await press('HUD');
     await expect('');

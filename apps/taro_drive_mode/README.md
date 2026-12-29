@@ -1,29 +1,66 @@
-# Drive Mode 0.1.72
+# Drive Mode 0.1.78
+
+## 로그 확인
+
+앱 메인 오른쪽 아래 Settings → Developer Mode를 켠 뒤 같은 목록의 Debug UI / Logs를 선택한다. MAIN 위에서 Kit 설정 목록을 열어 터치와 iDrive 입력을 유지한다. 별도 렌더러를 사용할 수 없으면 GENERAL을 사용한다.
+
+- **TRACE**가 먼저 열린다. 내비 상태, HUD와 MAP 출력, 마지막 이벤트는 Next로 넘겨서 확인한다. USB 기록은 켜지지 않는다.
+- **DEBUG**(저장 중 REC, 오류 시 USB !)에서 USB 경로와 쓰기 상태를 확인한다. Files는 파일명과 크기를 보여 준다. JSONL 원문은 USB의 선택한 폴더에서 확인한다. 기본 폴더는 TARO/debug다.
+- Back은 진단에서 설정으로 돌아간다. Done으로 메인에 복귀한다. Gearbox Signal Capture와 USB Debug는 각각 독립적이다.
 
 ## 순정 안내와 CHECK 진단
 
+Settings는 MAIN과 같은 Kit canvas에서 열리고 Back으로 돌아간다. Developer Mode를 켜면 Debug UI가 나타난다. 일반 설정 진입만으로 신호 캡처를 시작하지 않는다.
+
+Speed Camera는 BMW Guidance의 카메라 알림과 GuidanceEventList의 차량 기준 전방 목록을 사용한다. 경로가 없어도 설정이 켜진 화면에 데이터를 공급한다. 이동 중 빈 목록 이후에도 차속 알림으로 재조회한다. 연속 요청 실패 세 번 후에는 30초가 지난 뒤 다음 양수 차속 표본에서 재연결한다. 거리·제한속도가 유효하지 않으면 실차값을 만들지 않는다. 모의 Preview는 실차 수신 확인에서 제외한다.
+
+
 앱은 저장된 HUD·계기판 스위치를 읽고 백그라운드에서 필요한 출력만 시작한다. CHECK → TRACE는 USB 없이도 열린다. TARO의 HUD 연결·레이어·해제 요청, MAP 배치와 경로 이벤트는 Next로 확인한다. TRACE는 TARO가 기록한 상태만 보여 준다. 순정 HUD의 화살표와 남은 거리는 실제 HUD에서 확인한다.
 
-순정 Guidance.guidanceState가 ACTIVE이면 TARO의 HUD 연결을 닫는다. 미수신·계산 중에는 이전 안내를 보관하지 않는다. 상세 MAP과 Auto Compact를 함께 켰을 때 ACTIVE에만 축소한다. 시동·서비스 복귀 시 알림을 등록하고 초기값을 최대 한 번 읽는다. 카메라 목록 조회는 카메라 기능이 켜진 경우 별개로 동작한다. CarPlay·Android Auto의 개별 상태는 조회하지 않는다.
+### 실차 비교용 NAV RX A/B
+
+1. 정차 상태에서 순정 안내가 보이는 목적지로 경로를 유지한다. MAIN의 HUD를 Normal로 선택하고 순정 안내와 TARO가 함께 보이는지 먼저 본다. 조수석 동승자가 촬영하거나 P에서 확인한다.
+2. Settings → Developer Mode ON → Debug UI / Logs → TRACE 첫 쪽에서 A NORMAL과 HUD / MAP을 확인한다. A가 no route feeds / no local handles면 이미 모든 TARO 내비 읽기가 해제된 상태다. 비교를 위해 새 서비스를 켜지 않는다.
+3. Cut NAV RX를 누른다. B NAV CUT / no route feeds / no local handles가 될 때까지 기다린다. handles 또는 pending이 남거나 RELEASE ERROR이면 해제 성공으로 보지 않는다. 이 버튼은 TARO가 쓰는 경로와 카메라 소스만 끈다. 안내 자체와 ECU에는 명령을 보내지 않는다. 미수신 정책상 MAP은 안내 전 배치로 돌아가고 카메라 실시간 경고는 중지된다. TEST 전에 카메라 Preview는 꺼 둔다.
+4. 동일 화면에서 Restore NAV로 원래 기능 수요를 복구한다. 기존 HUD 연결과 모드·단계, 카메라 스위치 및 저장값은 건드리지 않는다. CID 화면을 나가도 비교 상태는 유지된다. HUD 모드를 바꾸거나 개발자 모드를 끄거나 앱을 재시작·절전하면 해제가 풀린다. USB 기록이 필요 없다.
+5. 실제 경로 유지 상태에서 순정 안내와 TRACE를 A→B→A 순서로 비교한다. 마지막으로 HUD OFF 결과를 본다. TEST의 local handles는 Kit 호출의 종료 결과까지만 의미하며, 순정 화면의 물리적 표시·다른 앱의 소유 상태는 판정하지 않는다.
+
+### HUD Display Mode
+
+메인 화면의 HUD 행을 누르면 OFF → ON → Normal → OFF 순서로 바뀐다. HUD Settings 첫 행에서 동일한 값을 직접 선택할 수도 있다. 기존 저장된 OFF·ON 값은 유지한다.
+
+| HUD | 평소 | 경로 안내 수신 중 |
+|---|---|---|
+| OFF | TARO HUD 전체 해제 | 순정 표시만 사용 |
+| ON | 활성화한 TARO 기능 표시 | 경로 수신과 무관하게 같은 출력 유지 |
+| Normal | 활성화한 TARO 기능 표시 | 안내가 시작돼도 활성 기능을 유지하며 순정 안내와 함께 표시 시도 |
+
+Normal은 이미지의 유효성, 위치, 투명도와 기존 기능별 스위치를 유지한다. 순정 안내 표시와 경고를 강제로 제어하지 않는다. 실차에서 순정 화살표와 남은 거리가 보이지 않으면 HUD를 OFF로 전환한다. 앱 재시작 후에도 선택은 유지된다.
+
+MAP은 BMW Guidance.guidanceState만 사용한다. HUD ON과 Normal은 같은 비독점 레이어를 사용한다. Normal에서 TRACE의 구독 해제 비교가 가능하다. 휴대폰 내비 연결이나 투영 안내 상태는 읽지 않는다. 화면 동시 표시는 HU 중재 결과에 달려 있다.
+
+MAIN → Settings에서 순정 RHMI 메뉴를 연다. Cluster Settings와 HUD Settings의 첫 항목은 해당 출력 스위치다. 최초 이관 때 각 보정 좌표를 중심으로 1픽셀씩 ±50을 제공한다. 저장 후 재시작해도 중심은 유지된다. Reset은 설치 시 확보한 기준으로 돌아간다. 저장 위치가 화면 가장자리에 있으면 실제 출력은 기존 대상의 안전 범위에서 제한된다.
+
+Developer Mode를 켜면 Debug UI로 CHECK에 진입한다. Gearbox Signal Capture는 별도의 수집 스위치다. 켠 채로 페이지를 나가면 수집이 유지된다. 필요할 때만 켜고 수집을 마치면 끈다. USB 녹화는 별도 스위치이며 앱에서 자동으로 켜지지 않는다.
 
 CHECK → TRACE → FLAP LOG는 기존 동작 시점과 오류, 제어 응답, 피드백을 보여 준다. 페이지를 열어도 진단 요청이 발생하지 않는다. OEM ACK는 ECU의 제어권 반환 응답이다. 실제 이동량은 미확인이다. [검증 절차](VALIDATION.md)
 
 ## USB Debug
 
-MAIN → CHECK → DEBUG에서 검증된 USB 경로와 쓰기 상태를 확인한다. Debug는 실행할 때마다 OFF로 시작한다. Level과 Folder를 선택하고 ON으로 전환한 뒤 Logging 및 Written 증가를 확인한다. [수집 범위, JSONL 분석과 분리 절차](USB_DEBUG.md).
+MAIN → Settings → Developer Mode ON → Debug UI / Logs → DEBUG에서 검증된 USB 경로와 쓰기 상태를 확인한다. Debug는 실행할 때마다 OFF로 시작한다. Level과 Folder를 선택하고 ON으로 전환한 뒤 Logging 및 Written 증가를 확인한다. [수집 범위, JSONL 분석과 분리 절차](USB_DEBUG.md).
 
 `taro_drive_mode`는 iDrive 7의 읽기 전용 주행 모드 앱이다. 최초 설정은 둘 다 OFF다.
 
 | MAIN 체크박스 | 출력 |
 |---|---|
 | HUD 드라이브 모드 | COMFORT(흰색 사선), ECO, SPORT, SPORT PLUS, SPORT INDIVIDUAL 전용 PNG |
-| 계기판 드라이브 모드 | MAP 아이콘 또는 상세 위젯 |
+| Cluster Drive Mode | MAP 아이콘 또는 상세 위젯 |
 
 Runtime이 체크박스 두 개를 저장한다. 앱을 다시 시작하면 설정만 복구하고 새 FES 입력을 기다린다. CID의 Back/Home은 설정을 바꾸지 않는다. MainApp의 자동 시작과 백그라운드 실행이 허용되어야 화면을 닫은 상태에서도 동작한다. 앱 종료 및 Stop all은 두 표시를 정리한다. 렌더러는 별도 서비스이며 이 앱은 설치·재시작·차량 제어를 수행하지 않는다.
 
 ## HUD Drive Logic · Gear Display
 
-HUD Settings에서 HUD COMFORT Enable을 끄면 실제 COMFORT 계열의 드라이브 모드만 숨긴다. 기본 ON이다. HUD Drive Mode Preview는 별도로 선택한 보정 이미지를 보여준다. 일반 표시와 Preview 모두 순정 안내 ACTIVE일 때 양보한다.
+HUD Settings에서 HUD COMFORT Enable을 끄면 실제 COMFORT 계열의 드라이브 모드만 숨긴다. 기본 ON이다. HUD Drive Mode Preview는 별도로 선택한 보정 이미지를 보여준다.
 
 HUD Drive Mode Opacity (%)와 Drive Logic → HUD Drive Logic Opacity (%)는 각각 0~100%, 5% 단위이며 기본값은 100%다. 100%는 원본 알파를 유지하고 0%에서는 해당 이미지를 숨긴다. DL의 꺼진 단계는 선택한 값의 절반이다. 순정 표시와 P/R/N, 카메라, Shift Light에는 배율을 적용하지 않는다.
 
@@ -61,12 +98,12 @@ HUD와 MAP은 같은 [VI/MD 스냅샷](vehicle.js), [P/R/N 타일 및 단계 밝
 - MAP [렌더러](map_camera.js)는 assets/cluster/speed_limit의 12개 원본을 [빌드](../../kit/tools/pack_gear.py) 시 RGBA8로 패킹한다. sample.png는 빌드 대상에서 제외한다. 1234567890 순서의 제한속도 148×22, 거리 100×17 시트를 각각 통째로 보존한다. 기본 배치는 배경 좌상단에서 바 (57,13), 아이콘 (70,21), 거리 (106,25), m (140,27), 제한속도 중심 (31,31)이다. 거리 600/450/300/150/0m의 너비는 119/149/179/209/239px다. 0m 명시 수신 시에만 마지막 단계를 표시하며 종료·만료 시 감춘다.
 - 렌더러에 각 색상별로 바, 전경, 표지 숫자 레이어를 한 번씩 등록한다. 거리 갱신은 바 끝과 숫자 영역만 전송한다. 점멸은 가시성만 변경한다. 1:1 출력 기준이며 런타임에 비트맵 크기를 바꾸거나 폰트를 사용하지 않는다.
 - Force Preview는 해당 화면의 보정용 예시(80, 600m)다. 예시 표시를 끄면 수신된 데이터로 복귀한다. 시동 시 예시는 복구하지 않는다. MAP은 Speed Camera를 우선하며 HUD에서는 Shift Light와 카메라가 독립적으로 동작한다.
-- BENCH에서 Speed Camera → Point / Section Start / Section End / OFF를 선택한다. Limit 80, Speed 83→84, Distance 601→600→99→0으로 확인한다. Shift Light ON/OFF, Navigation Route Guidance OFF/ON로 화면 전환을 확인한다. 고정 표본은 BENCH 전용 어댑터가 전달한다.
+- BENCH에서 Speed Camera → Point / Section Start / Section End / OFF를 선택한다. Limit 80, Speed 83→84, Distance 601→600→99→0으로 확인한다. Shift Light ON/OFF, MAP Route Guidance OFF/ON로 화면 전환을 확인한다. 고정 표본은 BENCH 전용 어댑터가 전달한다.
 - 신호와 실차 확인 범위는 [읽기 계약](../../docs/INTERFACES.md#speed-camera)을 참고한다. BASE 빌드 후 node kit/tools/test_taro_camera.js로 검증한다.
 
 ## Shift Light
 
-Cluster Settings / HUD Settings → Shift Light. 각 화면의 기존 출력 스위치를 먼저 켠다. MAP은 경로 안내가 비활성인 상세 화면에서만 사용한다. HUD는 안내 중에도 유지하며 주행 모드 색상 바와 별도 레이어를 쓴다. 공유 모드와 RPM 설정은 어느 쪽에서 변경해도 양쪽에 반영한다.
+Cluster Settings / HUD Settings → Shift Light. 각 화면의 기존 출력 스위치를 먼저 켠다. MAP은 경로 안내가 비활성인 상세 화면에서만 사용한다. HUD Normal에서는 안내 중에도 유지하며 주행 모드 색상 바와 별도 레이어를 쓴다. 공유 모드와 RPM 설정은 어느 쪽에서 변경해도 양쪽에 반영한다.
 
 | 항목 | 기본값 | 동작 |
 |---|---|---|
@@ -91,15 +128,15 @@ R/N, 판정 불가, RPM 무효, 서비스 연결 해제 시 정상 점등을 해
 - MAP X 544, Y 80은 지정한 중심점이다. Position Y는 0~156px 범위에서 1px 단위로 조절한다. 기어와 겹치지 않도록 이미지 하단은 156px, 상단은 0px로 제한한다. 이 때문에 배율에 따라 끝값이 같은 위치로 보일 수 있다. 상단 모델명과 겹치는 동안에만 모델명을 숨긴다. HUD는 별도 hudShift 설정과 원래의 위치·비율을 사용한다.
 - Kit Car와 같은 de.bmw.infotainment.vehicle.CDS.statusEngineSpeed2.actualValueRPMEngineCrankshaft(raw UInt16 × 0.25, 65535 제외). Getter 25, notifier 32793, group 1. 로컬 카탈로그·Kit Car·Redline 기준, 대상 차량 수신 미검증.
 - 로컬 assets/cluster/shift_light/shift_light_{0..8,red}.png 454×56 10장을 gear.pack에 RGBA8로 포함한다. 공개 패키지에서 제외한다. 사용한 단계만 올리고 세션별로 재사용한다.
-- ./cluster_map_run.sh → Cluster + MAP Detail ON → Manual (RPM slider) → Navigation Route Guidance OFF → Gear Position D → Gear Program Manual D 또는 Auto D + Paddle Manual. RPM 슬라이더로 단계를 바꾼다. Auto D로 복귀 시 숨김을 확인한다. Reset Layout Defaults는 활성 스위치 및 배치와 임계값도 복원한다.
+- ./cluster_map_run.sh → Cluster + MAP Detail ON → Manual (RPM slider) → MAP Route Guidance OFF → Gear Position D → Gear Program Manual D 또는 Auto D + Paddle Manual. RPM 슬라이더로 단계를 바꾼다. Auto D로 복귀 시 숨김을 확인한다. Reset Layout Defaults는 활성 스위치 및 배치와 임계값도 복원한다.
 
 Shift Light 설정은 Bench 재시작 시에도 유지된다. 전용 기본값은 Reset Layout Defaults에서 복원한다.
 
 ## MAP Background
 
-경로 안내 OFF 및 MAP Detail 활성 시 로컬 `assets/cluster/main/cluster_background.png`를 MAP overlay 최하단(z -1000)에 표시한다. 기어와 모드 등 전경은 -999다. 안내 중 및 상태 미확인 시 배경을 해제한다. 기존 로컬 gear.pack에 RGBA8로 포함하며 공개 Store 패키지에서는 제외한다.
+경로 안내 OFF 및 MAP Detail 활성 시 로컬 `assets/cluster/main/cluster_background.png`를 MAP overlay 최하단(z -1000)에 표시한다. 기어와 모드 등 전경은 -999다. 안내 중 배경을 해제한다. 기존 로컬 gear.pack에 RGBA8로 포함하며 공개 Store 패키지에서는 제외한다.
 
-`./cluster_map_run.sh` → Navigation Route Guidance OFF/ON으로 전환한다. Background Enabled 기본 ON, X 60(±200px 범위), Y 10(±100px 범위), Width 1020(544–1632), Height 460(240–720), Opacity 35%(0–100%, 5% 단위). 원본 비율을 유지하며 지정한 너비와 높이에 맞춰 작은 배율을 적용한다. Reset Layout Defaults로 복원한다.
+`./cluster_map_run.sh` → MAP Route Guidance OFF/ON으로 전환한다. Background Enabled 기본 ON, X 60(±200px 범위), Y 10(±100px 범위), Width 1020(544–1632), Height 460(240–720), Opacity 35%(0–100%, 5% 단위). 원본 비율을 유지하며 지정한 너비와 높이에 맞춰 작은 배율을 적용한다. Reset Layout Defaults로 복원한다.
 
 ## Exhaust Flap · 0.1.61
 
@@ -125,7 +162,7 @@ OPEN과 OEM은 BENCH에서 모의 상태로 확인한다. 장치 응답만으로
 [Engine Config](../live_adjustments/README.md)의 강제 유지, 주행 모드 자동화, 스티어링 휠 단축키가 동시에 동작하면 서로의 제어를 덮어쓸 수 있다. 앱 창을 닫아도 자동 유지가 계속될 수 있다. 두 앱 사이에는 공유 잠금이 없다. 예상과 다른 제어 응답이 감지되면 세션을 폐기하고 재요청을 멈춘다. 동일한 시점과 동일한 응답을 완전히 구분할 수 없어 동시 사용은 지원하지 않는다.
 
 - 로컬 BASE 빌드 후 Node 22에서 `node kit/tools/test_taro_exhaust.js`로 메모리 대역을 시험한다. 차량에는 연결하지 않는다.
-- `./cluster_map_run.sh` → 계기판과 Compact Engine 활성화 → Navigation Route Guidance ON → Exhaust Flap (preview)에서 UNKNOWN / OPEN / OEM 선택. OFF에서 일반 레이아웃을 다시 확인한다. 이 선택은 호스트에서만 표시 상태를 주입하며 진단을 호출하지 않는다.
+- `./cluster_map_run.sh` → 계기판과 Compact Engine 활성화 → MAP Route Guidance ON → Exhaust Flap (preview)에서 UNKNOWN / OPEN / OEM 선택. OFF에서 일반 레이아웃을 다시 확인한다. 이 선택은 호스트에서만 표시 상태를 주입하며 진단을 호출하지 않는다.
 - 사용자 제공 84×72 RGBA PNG는 로컬 assets/cluster/main/exhaust.png에 두고 gear.pack에 포함한다. Store 검토 후보는 독립 EX 글리프를 쓰고 진단 프록시 요청을 제외한다. 기존 승인 해시 검증은 그대로 적용한다.
 
 ## 시동 및 절전 복귀
@@ -155,7 +192,7 @@ Cluster Settings → [Gear X Offset](GEAR.md)에서 Gear Number X(자동·패들
 
 ## CHECK · Gearbox / Drivelogic
 
-정차 후 메인 오른쪽 아래 **CHECK**를 누른다. HUD와 계기판이 모두 꺼져 있어도 진단할 수 있다. [실차 촬영 순서, 화면 해석과 BENCH 입력](CHECK.md) · [검증 결과](VALIDATION.md)
+정차 후 메인 오른쪽 아래 **Settings**에서 Developer Mode를 켜고 Debug UI를 누른다. HUD와 계기판이 모두 꺼져 있어도 진단할 수 있다. [실차 촬영 순서, 화면 해석과 BENCH 입력](CHECK.md) · [검증 결과](VALIDATION.md)
 
 ## MAP 상세 위젯
 
@@ -245,7 +282,7 @@ python3 kit/tools/build.py taro_drive_mode
 
 ## 개발용 CID
 
-[menu.js](menu.js)가 MAIN_GFX에 타깃별 스위치와 설정 진입 영역, 수신 모드를 그린다. 체크 표시는 Runtime의 설정값에서 다시 읽는다. Kit의 한글 글꼴이 없는 기본 환경에서는 두 문구에 필요한 한글만 직접 그린다. 설정 라벨을 바꾸면 기본 패키지의 글자 모양도 확인한다. 메뉴의 타깃 기호는 직접 그린다. 두 출력과 CHECK 모두 OFF이거나 정상 데이터가 없으면 가운데에 대시가 보인다.
+[menu.js](menu.js)가 MAIN_GFX에 타깃별 스위치와 설정 진입 영역, 수신 모드를 그린다. 체크 표시는 Runtime의 설정값에서 다시 읽는다. 메인과 설정 목록은 같은 영문 라벨을 사용한다. 메뉴의 타깃 기호는 직접 그린다. 두 출력과 CHECK 모두 OFF이거나 정상 데이터가 없으면 가운데에 대시가 보인다.
 
 BASE의 웹 에뮬레이터에서 실제 체크 영역을 누른다. 기본 신호 패널에는 FES 입력이 없다. 로컬 HU stub에 같은 필드를 넣어 CID 모드 전환을 확인하려면 빌드 후 아래처럼 실행한다. 각 프레임은 원본 1600×520 Canvas다.
 
@@ -264,15 +301,20 @@ DRIVE_MODE_FRAMES=/tmp/taro-cid "$NODE_BIN" kit/tools/test_taro_drive_mode.js
 
 Center Screen에서 확정된 레이아웃의 14개 항목은 숨긴다. 목록과 초기화 대상은 kit/tools/bench_taro_gearbox.js의 hiddenPositions에서 함께 관리한다. 앱 좌표와 설정 키는 그대로 보존한다.
 
-순정 BMW 안내 상태만 MAP 전환에 사용한다. CarPlay·Android Auto 경로는 감지하지 않는다. BENCH에서는 COMFORT 등 주행 모드를 선택하고 Auto Compact on Guidance 및 Compact Engine을 켠다. Auto Compact를 끄면 안내 중 상세 화면과 축소 아이콘을 모두 숨긴다.
+계기판은 Guidance.guidanceState가 ACTIVE(2)일 때만 자동 축소한다. 계산 중, 미수신, 취소, 연결 종료 시 상세 배치로 복귀한다. 순정 계기판의 화살표 표시 자체를 확인하는 필드는 미검증이다. BENCH에서는 COMFORT 등 주행 모드를 선택하고 Auto Compact on Guidance 및 Compact Engine을 켠다. Auto Compact를 끄면 안내 중 상세 화면과 축소 아이콘을 모두 숨긴다.
 
 프로젝트 루트에서 ./cluster_map_run.sh를 실행한다. 기본 http://127.0.0.1:8078/ 에서 Vehicle signals → Manual, 주행 모드, gear 1~8, Gear Program, Drive Logic을 선택한다. Center Screen에서 계기판, MAP Detail Widget, Auto Compact on Guidance, Compact Engine을 켠다. [모의 입력 계약](DETAIL.md) · [BENCH 화면](../../report/2026-12-27_20-35-55/README.md)
 
-Navigation Route Guidance → OFF는 상세, ON은 축소다. OFF로 돌아오면 최신 기어·DL·FES가 보인다. MAP Grid는 20px 눈금, 녹색 테두리는 상세 배치 기준이다. OFF/ON은 경로 신호만 주입한다. 자동 전환 OFF나 계기판 OFF는 기존 표시 정책에 따른다. 설정은 BENCH에 저장되며 모의 제어는 앱 패키지에 들어가지 않는다.
+MAP Route Guidance → OFF는 상세, ON은 축소다. OFF로 돌아오면 최신 기어·DL·FES가 보인다. MAP Grid는 20px 눈금, 녹색 테두리는 상세 배치 기준이다. OFF/ON은 경로 신호만 주입한다. 자동 전환 OFF나 계기판 OFF는 기존 표시 정책에 따른다. 설정은 BENCH에 저장되며 모의 제어는 앱 패키지에 들어가지 않는다.
 
 Drive Mode Spacing의 Icon to Text는 알파 기준 0~16px, 기본 16이다. Compact Text X/Y와 Compact Block X/Y는 각각 ±24px로 기존 Compact Mode X/Y 이후 더한다. Block Width는 43~96px이고 높이는 원본 비율을 따라간다. Block Overlap은 원본 기준 0~5px다. 86×8에서 기본값 5는 X=0/81/162다. 축소할 때 각 원점에 폭/86을 곱한다. 순정 안내 가시성은 정차 후 최소 이동으로 확인한다.
 
 ## BENCH
+
+- MAP · Vehicle Signals → MAP Route Guidance는 계기판 전환 전용이다. ON이면 자동 축소, OFF 또는 Unknown이면 상세 배치다. MAP Detail, Compact 아이콘 및 Auto Compact 스위치를 켠 상태에서 비교한다.
+- HUD · Vehicle Signals → OEM TBT sample을 ON으로 한 채 HUD Display Mode만 바꾼다. 화살표와 200 m는 브라우저가 따로 그리는 모의 안내다. 드라이브로직을 켜고 유효한 프로그램 단계를 공급하면 Normal에서 주행 모드와 함께 표시된다.
+- 두 서버에는 서로 다른 화면용 입력만 나타난다. HUD에서 기어·RPM·주행 모드 변경은 MAP 안내를 전송하지 않는다.
+
 
 map 자체 화면은 BASE에서 아래처럼 독립 실행하고 설정에서 cluster와 clusterIcon을 켠다. 종료 전 원래 설정으로 복원한다. BENCH 화면에는 순정 BC 슬롯 중재가 없다.
 

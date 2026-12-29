@@ -40,7 +40,7 @@ async function kernel() {
         }
         args.pop()(null, fd++);
     };
-    const source = fs.readFileSync(path.join(js, 'usb_debug.js'), 'utf8');
+    const source = fs.readFileSync(path.join(js, 'usb_storage.js'), 'utf8');
     const context = { module: { exports: {} }, process: { platform: 'linux' }, require(name) {
         assert.strictEqual(name, 'fs');
         return fake;

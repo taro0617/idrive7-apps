@@ -11,7 +11,9 @@ const fixture = require('./bench_taro_gearbox');
 const base = path.resolve(__dirname, '../..');
 const stage = path.join(base, 'dist/taro_drive_mode');
 const js = path.join(stage, 'source/javascript');
-const { services, diagnostics, logic, program, raw, mode, quality, attach } = require(path.join(js, 'gearbox'));
+const { diagnostics, logic, program, raw, mode, quality } = require(path.join(js, 'gearbox'));
+const { services } = require(path.join(js, 'services'));
+const { attach } = require(path.join(js, 'subscription'));
 const { lines, dlStatus } = require(path.join(js, 'check'));
 const { field, iface, member } = require(path.join(js, 'mode'));
 const assertEqual = assert.strictEqual;
@@ -26,6 +28,66 @@ function power(programme, position) {
         dummy5: invalid, dummy6: invalid, dummy7: blank, dummy8: invalid };
 }
 function mdrive(p, dl) { return { [program]: p, [logic]: dl }; }
+
+async function benchNavigation() {
+    // Run the actual page adapter for each independent target. Changing
+    // an unrelated slider must never generate a cross-target route event.
+    const template = '<div id="sliders"></div>function pushSignals() { values: values() } m.schema.forEach((s) => {';
+    const { createStore } = require(path.join(js, 'state'));
+    const simulated = createStore(require(path.join(js, 'services')).definitions(), false, Date.now);
+    const modules = require(path.join(js, 'services')).sources;
+    for (const target of ['map', 'hud']) {
+        const page = fixture.mapPage(template, target);
+        const map = target === 'map';
+        assert.strictEqual(page.includes('id="taro-route"'), map);
+        assert.strictEqual(page.includes('id="taro-hud-tbt"'), !map);
+        const parts = Array.from(page.matchAll(/id="(taro-[^"]+)"/g), (match) => match[1]);
+        const fields = {};
+        for (const name of parts) fields[name] = { value: '', dataset: {}, style: {} };
+        fields.drive = { style: {} };
+        fields['taro-grid'] = {};
+        fields['taro-fixtures'].closest = () => ({ parentElement: { prepend() {} } });
+        const { frame } = require('vm').runInNewContext('(' + fixture.driveControls.toString() + ')()',
+            { document: { getElementById: (name) => fields[name] } });
+        const route = fields[map ? 'taro-route' : 'taro-hud-tbt'];
+        const id = 'NAV';
+        const service = modules.find((s) => s.id === id);
+        const signals = {};
+        const bench = fixture({ ctx: { signals } });
+        const events = [];
+        const emit = (value) => {
+            route.value = value;
+            const sample = frame({ gear: 3 }).gearbox;
+            if (!map) {
+                assert(!sample.NAV, 'HUD sample is visual only');
+                return;
+            }
+            assert.strictEqual(sample[id][service.routeState], value || null);
+            bench.inject(sample);
+        };
+        const connect = async () => {
+            const sub = await signals.proxy(service.iface, service.instance || '1');
+            await signals.on(sub, service.routeState, (val) => {
+                events.push(val);
+                simulated.receive(id, 0, val, true);
+            });
+            return sub;
+        };
+        emit('INACTIVE');
+        if (!map) continue;
+        const session = await connect();
+        emit('ACTIVE');
+        assert.strictEqual(simulated.model.navigation.routeStatus === 'Active', map);
+        session.shutdown();
+        const resumed = await connect();
+        emit('');
+        emit('INACTIVE');
+        assert.deepStrictEqual(events, ['INACTIVE', 'ACTIVE', 'ACTIVE', null, 'INACTIVE']);
+        resumed.shutdown();
+        simulated.disconnect(id);
+    }
+    console.log('PASS independent MAP guidance and OEM HUD TBT controls / rebind / unknown / cancel');
+}
 
 async function test() {
     let time = 10000;
@@ -94,9 +156,10 @@ async function test() {
     assert.deepStrictEqual([state.count, b.count], [0, 1]);
     console.log('PASS 44 counter-only frames, modes, raw types, invalid, stale, ring, freeze and clear');
 
+
     const signals = {};
     const problems = fixture({ ctx: { signals } });
-    const nav = require(path.join(js, 'vehicle')).sources.find((s) => s.id === 'NAV');
+    const nav = require(path.join(js, 'services')).sources.find((s) => s.id === 'NAV');
     const routeKey = nav.fields[0];
     const states = [];
     problems.inject({ NAV: { [routeKey]: 'ACTIVE' } });
@@ -199,12 +262,74 @@ async function test() {
     try {
         await shot('entry');
         UsbDebug.prototype.bind = bind;
+        // Exercise Kit's real parent/child sheet dispatch. A second HU
+        // canvas can paint in software without any of its targets being live.
+        const savedSheet = hu.ctx.sheet;
+        let panel;
+        hu.ctx.sheet = (sheet) => { panel = sheet; return true; };
         await hit('check');
-        assertEqual(hu.stack[hu.stack.length - 1], 'CHECK');
-        assertEqual(watch, 1);
+        assert.deepStrictEqual(hu.stack, ['MAIN']);
+        assert(!panel.rows().some((item) => item.label.includes('Debug UI')));
+        const { Recorder } = require(path.join(js, 'kit/record'));
+        const surface = new Recorder(1600, 520);
+        const renderPanel = () => panel.draw(surface.reset(), hu.display.theme());
+        const select = async (label) => {
+            panel.focus = panel.rows().findIndex((item) => item.label === label);
+            assert(panel.focus >= 0, label);
+            await panel.press();
+            renderPanel();
+        };
+        await select('Developer Mode');
+        assert.strictEqual(hu.settings.get('developerMode'), true);
+        assert(!hu.settings.get('signalCapture'));
+        await select('Debug UI / Logs');
+        assert(panel.child && panel.child !== panel);
+        assert(!recorder.enabled, 'reading TRACE must not enable USB writes');
+        async function tapControl(key) {
+            const hitbox = renderPanel().find((item) => item.key === key);
+            assert(hitbox, 'Kit sheet touch target ' + key);
+            await hitbox.act();
+        }
+        await tapControl('UsbDebug');
+        assert(recorder.visible);
+        await tapControl('DebugFiles');
+        assert(recorder.files, 'Files opens even with recording off');
+        await tapControl('FilesDebug');
+        assert(!recorder.files);
+        await tapControl('DebugCheck');
+        await tapControl('UsbDebug');
+        await tapControl('DebugBack');
+        assert(!panel.child && !recorder.visible);
+        await select('Debug UI / Logs');
+        await panel.back();
+        assert(!panel.child && !recorder.visible);
+        await select('Debug UI / Logs');
+        panel.onClose();
+        assert(!recorder.visible && !recorder.enabled);
+        assert.strictEqual(bench.subscriptions.length, 0);
+        await hit('check');
+        await select('Developer Mode');
+        assert.strictEqual(hu.settings.get('developerMode'), false);
+        hu.ctx.sheet = savedSheet;
+        console.log('PASS Kit MAIN settings, Developer switch, TRACE, USB, touch Back, controller Back, dismiss');
+        await hit('check');
+        assert.strictEqual(hu.stack[hu.stack.length - 1], 'GENERAL');
+        assert.strictEqual(hu.settings.get('developerMode'), false);
+        await shot('settings');
+        assert(!hu.display.pageTargets.some((v) => v.key === 'TARO_DEBUG'));
+        await hit('TARO_DEV');
+        await shot('developer');
+        assert.strictEqual(hu.settings.get('developerMode'), true);
+        await hit('TARO_DEBUG');
+        await pause(160);
+        assert.strictEqual(hu.stack[hu.stack.length - 1], 'CHECK');
+        assertEqual(watch, 0);
         assert.strictEqual(hu.settings.get('hud'), false);
         assert.strictEqual(hu.settings.get('cluster'), false);
-        const extras = require(path.join(js, 'vehicle')).sources.slice(1).filter((s) => s.id !== 'NAV');
+        assert.strictEqual(bench.subscriptions.length, 0, 'CHECK is passive');
+        hu.settings.set('signalCapture', true);
+        await pause(120);
+        const extras = require(path.join(js, 'services')).sources.slice(1).filter((s) => s.id === 'VI');
         const expected = extras.reduce((all, s) => all.concat(s.fields), [secure, gear, ctrl]);
         assert.deepStrictEqual(bench.subscriptions.slice().sort(), expected.sort());
         await shot('waiting');
@@ -270,8 +395,10 @@ async function test() {
         const changeGate = (gate, counter) => bench.inject({ VI: { statusGearboxDrive: {
             statusActualStageDrive: 'D', statusActualGearDrive: 'G4', mockLever: gate, alive: counter,
         } } });
-        const summary = () => model.cluster;
+        const summary = () => { return model.cluster; };
         changeGate('D', 1);
+        await pause(15);
+        await pause(20);
         assertEqual(summary().mode, 'Paddle');
         await hit('UsbDebug');
         await hit('DebugPower');
@@ -283,6 +410,8 @@ async function test() {
         changeGate('D', 2);
         assertEqual(trace.length, 0);
         changeGate('MS', 3);
+        await pause(15);
+        await pause(20);
         assertEqual(summary().mode, 'M');
         await recorder.tick();
         const gates = latestGate();
@@ -293,12 +422,20 @@ async function test() {
         await hit('DebugPower');
         await hit('DebugCheck');
         changeGate('D', 4);
+        await pause(15);
+        await pause(20);
         assertEqual(summary().mode, 'Paddle');
         bench.inject({ VI: { online: false } });
+        await pause(15);
+        await pause(20);
         assertEqual(summary().mode, 'Unknown');
         bench.inject({ VI: { online: true } });
+        await pause(15);
+        await pause(20);
         assertEqual(summary().mode, 'Unknown');
         changeGate('MS', 5);
+        await pause(15);
+        await pause(20);
         assertEqual(summary().mode, 'M');
         await shot('detail-summary');
         await hit('Next');
@@ -351,12 +488,20 @@ async function test() {
         await hit('Clear');
         await shot('clear');
         await hit('Back');
-        assertEqual(hu.stack[hu.stack.length - 1], 'MAIN');
-        assertEqual(bench.peers.size, 0);
-        assertEqual(release, 1);
+        assertEqual(hu.stack[hu.stack.length - 1], 'GENERAL');
+        await hu.ui.close('GENERAL');
+        await pause(180);
         await hit('check');
-        assertEqual(bench.peers.size, 2 + extras.length);
-        assertEqual(watch, 2);
+        assert(hu.display.pageTargets.some((v) => v.key === 'TARO_DEBUG'));
+        await hu.ui.close('GENERAL');
+        await pause(160);
+        assertEqual(hu.stack[hu.stack.length - 1], 'MAIN');
+        assert.strictEqual(bench.peers.size, 2 + extras.length, 'capture must survive page navigation');
+        assertEqual(release, 0);
+        await hu.ui.open('CHECK');
+        await pause(140);
+        assert.strictEqual(bench.peers.size, 2 + extras.length, 'capture must survive page navigation');
+        assertEqual(watch, 1);
         const groups = ['TRACE', 'Summary', 'Powertrain', 'MDrive', 'History', 'FlapTest', 'UsbDebug'];
         for (const group of groups) {
             await hit(group);
@@ -369,11 +514,12 @@ async function test() {
             await hit(group === 'UsbDebug' ? 'DebugBack' : 'Back');
             assert.deepStrictEqual(hu.stack, ['MAIN'], group + ' Back -> MAIN');
             assert(!hu.ctx.ui.isVisible('CHECK'));
-            assertEqual(bench.peers.size, 0);
+            assert.strictEqual(bench.peers.size, 2 + extras.length, 'capture must survive page navigation');
             assert(!recorder.visible);
             if (group === 'UsbDebug') assert(recorder.enabled);
             console.log('PASS Back -> MAIN / ' + group);
-            await hit('check');
+            await hu.ui.open('CHECK');
+            await pause(150);
             assert(hu.display.pageTargets.some((t) => t.key === 'FlapTest'), 'live summary on re-entry');
             assert(!hu.display.pageTargets.some((t) => t.key === 'Prev'), 'first page on re-entry');
         }
@@ -383,13 +529,43 @@ async function test() {
         await hit('FilesBack');
         assert.deepStrictEqual(hu.stack, ['MAIN']);
         assert(!recorder.files && !recorder.visible && recorder.enabled);
-        assertEqual(bench.peers.size, 0);
+        assert.strictEqual(bench.peers.size, 2 + extras.length, 'capture must survive page navigation');
         console.log('PASS Back -> MAIN / USB Files while recording');
+        hu.settings.set('signalCapture', false);
+        await pause(90);
+        assert.strictEqual(bench.peers.size, 0, 'close after explicit stop');
+        await hu.ui.open('CHECK');
+        await pause(180);
+        await hit('TRACE');
+        assert(!hu.display.pageTargets.some((target) => target.key === 'NavCompare'));
+        hu.settings.set('clusterDetail', true);
+        hu.settings.set('cluster', true);
+        hu.settings.set('hud', 'basic');
+        await shot('nav-a');
+        assert(bench.peers.has('NAV'));
+        await hit('NavCompare');
+        await shot('nav-b');
+        for (const id of ['NAV', 'SPEED']) assert(!bench.peers.has(id));
+        assert(bench.peers.has('VI') && bench.peers.has('MD'));
+        assert.strictEqual(hu.settings.get('hud'), 'basic');
+        await hit('NavCompare');
+        await shot('nav-a2');
+        assert(bench.peers.has('NAV'));
+        await hit('NavCompare');
+        hu.settings.set('hud', true);
+        await pause(110);
+        assert(bench.peers.has('NAV'), 'leaving Basic clears the session cut');
+        hu.settings.set('hud', false);
+        hu.settings.set('cluster', false);
+        await pause(130);
+        assert(!bench.peers.has('NAV'));
+        console.log('PASS CHECK TRACE A/B/OFF, unaffected gear feeds and no implicit USB capture');
+        await hu.ui.close('CHECK');
         hu.ctx.app.emit('shutdown');
         await pause(80);
-        assertEqual(bench.peers.size, 0);
+        assert.strictEqual(bench.peers.size, 0, 'close after explicit stop');
         assertEqual(release, watch);
-        console.log('PASS Kit CHECK controls, hidden cleanup, FES-only CHECK, availability, notifications, resumed history');
+        console.log('PASS native developer entry, CHECK observer, explicit capture and cleanup');
     } finally {
         await hu.ui.close('CHECK');
         await hu.ui.close('MAIN');
@@ -397,4 +573,4 @@ async function test() {
     }
 }
 
-test().then(() => process.exit(0), (e) => { console.error(e.stack); process.exit(1); });
+test().then(benchNavigation).then(() => process.exit(0), (e) => { console.error(e.stack); process.exit(1); });

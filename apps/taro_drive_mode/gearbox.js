@@ -1,12 +1,6 @@
 'use strict';
 
 // Names only. The HU supplies service, instance, event and event-group IDs.
-const services = [
-    { id: 'PT', iface: 'de.bmw.powertrain.Powertrain', fields: ['dataDisplayGearboxSecure'] },
-    { id: 'MD', iface: 'de.bmw.infotainment.misc.MDrive', fields: ['dataDisplayGearbox', 'controlDisplayMSystems'],
-        usable: (v, i) => v && typeof v === 'object' && (i ? Object.keys(v).length > 0 :
-            v[program] !== undefined || v[logic] !== undefined) },
-];
 const dummy = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'dummy' + i);
 const program = 'displayProgramGearbox';
 const logic = 'displayDriveLogicGearbox';
@@ -125,5 +119,4 @@ function diagnostics(now) {
         view() { return frozen || model; } };
 }
 
-const { attach } = require('./subscription');
-module.exports = { services, invalid, dummy, program, logic, raw, quality, mode, diagnostics, attach, staleMs };
+module.exports = { invalid, dummy, program, logic, raw, quality, mode, diagnostics, staleMs };

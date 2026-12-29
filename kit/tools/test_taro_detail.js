@@ -8,9 +8,12 @@ const root = path.resolve(__dirname, '../..');
 const js = path.join(root, 'dist/taro_drive_mode/source/javascript');
 const { Panel } = require(path.join(js, 'panel'));
 const { decode, member } = require(path.join(js, 'mode'));
-const { displaySample, step, gearInfo, leverGate, confirmedPosition, route, snapshot, setup, sources, definitions } = require(path.join(js, 'vehicle'));
+const { displaySample, step, gearInfo, leverGate, confirmedPosition, route, snapshot, setup } = require(path.join(js, 'vehicle'));
+const { sources, definitions } = require(path.join(js, 'services'));
 const { Detail, blocks } = require(path.join(js, 'detail'));
-const { diagnostics, attach, program, logic, services } = require(path.join(js, 'gearbox'));
+const { diagnostics, program, logic } = require(path.join(js, 'gearbox'));
+const { services } = require(path.join(js, 'services'));
+const { attach } = require(path.join(js, 'subscription'));
 const { layout } = require(path.join(js, 'layout'));
 const { dlStatus } = require(path.join(js, 'check'));
 const app = require(path.join(root, 'apps/taro_drive_mode/app.json'));
@@ -41,8 +44,7 @@ function decoding() {
     eq(gearInfo(vi(4, null), null, programState(blank, '_2')).gear, '--');
     const all = definitions();
     eq(all.length, 6);
-    assert(!all.some((s) => s.id === 'CP' || s.id === 'AA'));
-    assert(!JSON.stringify(app.signals).includes('projectedGuidanceActive'));
+    assert(!/CarPlay|AndroidAuto|NavigationStatus|projectedGuidance/i.test(JSON.stringify(app.signals)));
     for (const svc of all) {
         const binding = app.signals[svc.iface];
         assert(binding, svc.iface);
@@ -405,7 +407,13 @@ function render() {
     for (const [x, y, w, h] of [[-200, -100, 544, 240], [200, 100, 1632, 720], [8, 3, 952, 420]]) {
         const values = { clusterBackgroundX: x, clusterBackgroundY: y, clusterBackgroundWidth: w,
             clusterBackgroundHeight: h, clusterBackgroundOpacity: 75 };
-        for (const key of Object.keys(values)) assert(app.settings.find((s) => s.key === key).steps.includes(values[key]));
+        // Include legacy positions outside the new factory window. They
+        // have their own persisted centres on upgrade.
+        for (const key of Object.keys(values)) {
+            const field = app.settings.find((s) => s.key === key);
+            if (field.stepRange) assert.strictEqual(field.stepRange[1] - field.stepRange[0], 100);
+            else assert(field.steps.includes(values[key]));
+        }
         applyBackground(Object.assign({ clusterBackgroundEnabled: true }, values));
         assert.deepStrictEqual([bgBox.visible, bgBox.x, bgBox.y, bgBox.w, bgBox.h, bgBox.opacity], [true, x, y, w, h, 0.75]);
     }
@@ -795,7 +803,8 @@ function render() {
     const mapAxis = (axis) => app.settings.find((s) => s.key === 'clusterShift' + axis);
     eq(mapAxis('Scale').default, 100);
     eq(mapAxis('Scale').steps.slice(-1)[0], 200);
-    assert.deepStrictEqual(mapAxis('Y').stepRange, [0, 156]);
+    assert.deepStrictEqual(mapAxis('Y').stepRange, [30, 130]);
+    const pixels = (field) => Array.from({ length: 101 }, (_, i) => field.default - 50 + i);
     for (let i = 0; i < 9; i++) {
         const first = 2500 + Math.ceil(i * 2500 / 9);
         checkLight(first, i);
@@ -811,7 +820,7 @@ function render() {
             prefs.clusterShiftScale = factor;
             const actual = backend === 'id7' || backend === 'id8';
             const scale = Math.min(factor / (actual ? 65 : 100), 1088 / 454);
-            for (const x of mapAxis('X').steps) {
+            for (const x of pixels(mapAxis('X')).concat([504, 584])) {
                 prefs.clusterShiftX = x;
                 for (let cy = 0; cy <= 156; cy++) {
                     prefs.clusterShiftY = cy;
@@ -881,13 +890,13 @@ function render() {
         eq(hud.strip.light, 'shift_light_hud_red');
         const axis = (name) => app.settings.find((s) => s.key === 'hudShift' + name);
         assert.deepStrictEqual([axis('X').default, axis('Y').default], [370, 7]);
-        const xs = axis('X').steps, ys = axis('Y').steps;
-        assert.deepStrictEqual([xs[0], xs[xs.length - 1], ys[0], ys[ys.length - 1]], [81, 480, 7, 263]);
+        const xs = pixels(axis('X')), ys = pixels(axis('Y'));
+        assert.deepStrictEqual([xs[0], xs[xs.length - 1], ys[0], ys[ys.length - 1]], [320, 420, -43, 57]);
         eq(axis('Scale').default, 100);
         eq(axis('Scale').steps.slice(-1)[0], 100);
         for (const factor of axis('Scale').steps) {
             prefs.hudShiftScale = factor;
-            for (const x of xs) for (const y of ys) {
+            for (const x of xs.concat([81, 480])) for (const y of ys.concat([7, 263])) {
                 prefs.hudShiftX = x;
                 prefs.hudShiftY = y;
                 hud.placeLight();
@@ -911,7 +920,7 @@ function render() {
         hud.present();
         assert.deepStrictEqual([stripBox.x, stripBox.y, stripBox.w, stripBox.h], [278, 100, 402, 35]);
         console.log('PASS HUD Shift Light viewport and reserved region, all ' +
-            xs.length * ys.length * axis('Scale').steps.length + ' combinations, reset and zero reuploads');
+            (xs.length + 2) * (ys.length + 2) * axis('Scale').steps.length + ' combinations, reset and zero reuploads');
         eq(uploadedHud, 2);
         checkLight(5199, 'red');
         assert(tick, 'clock still has HUD until it also leaves flashing');

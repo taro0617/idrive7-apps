@@ -26,7 +26,9 @@ function attach(signals, diag, definition, instance) {
             fn(attempt + 1);
         }, schedule[attempt]);
     }
+    const links = definition.routeState && diag.navLinks;
     function down(p) {
+        if (links) return links.release(p);
         if (p && p.shutdown) Promise.resolve().then(() => p.shutdown()).catch(() => {});
     }
     function cancelReads() {
@@ -42,7 +44,7 @@ function attach(signals, diag, definition, instance) {
     // A healthy event-only field has no age limit and no scheduled work.
     // Only the route state on Guidance is snapshot + event. Its camera
     // sibling and the drivetrain keep their existing recovery policy.
-    const isRoute = (i) => id === 'NAV' && fields[i] === 'guidanceState';
+    const isRoute = (i) => definition.routeState === fields[i] || (id === 'NAV' && fields[i] === 'guidanceState');
     function recover(i) {
         const job = tasks[i], f = records[i], p = proxy, session = epoch;
         if (isRoute(i)) return;
@@ -101,7 +103,7 @@ function attach(signals, diag, definition, instance) {
             job.seen = null;
             recover(i);
         }
-        diag.data(id, i, value);
+        diag.data(id, i, value, valid);
     }
     function read(i, attempt) {
         const job = tasks[i], f = records[i], p = proxy;
@@ -136,7 +138,7 @@ function attach(signals, diag, definition, instance) {
                 timeout: /timed? ?out/i.test(String(err)) }, 'error');
             if (isRoute(i)) {
                 f.sync = 'Getter failed / await notification';
-                report('guidanceState initial read failed; wait for event');
+                report(fields[i] + ' initial read failed; wait for event');
                 return;
             }
             report(fields[i] + ' getter failed attempt=' + (attempt + 1));
@@ -257,7 +259,8 @@ function attach(signals, diag, definition, instance) {
         });
         if (fields.every((key, i) => records[i].status === 'Unsupported')) return diag.availability(id, 'Unsupported');
         try {
-            const p = await signals.proxy(iface, instance || '1');
+            const open = () => signals.proxy(iface, instance || '1');
+            const p = await (links ? links.acquire(open) : open());
             if (closed) return down(p);
             proxy = p;
             // Register onReceive in the native subscription itself. A provider

@@ -578,8 +578,16 @@ MAP은 명시적으로 수신된 0m를 바의 최대 길이로 표시한다. 안
 - `conclusiveDart.maneuver` 또는 `viewContent[].eventsInView[]`에서 동일한 union을 읽는다. `speedCamera`는 점 단속, `speedSectionCamera`은 구간 단속이다. 두 타입은 공통 안내 패널을 상속한다. 아이콘과 종료 아이콘만 들어 있는 SpeedCameraInfo에는 제한속도가 없다.
 - `speedLimitAssistInfo.value.reason.speedLimitInfo.speedLimit` UInt32와 speedUnit=KM_P_H(1)이 같은 이벤트에 있을 때만 km/h로 표시한다. 표지판만 전달될 때, 구간 평균속도, 일반 도로 제한속도, 값 없음 또는 신뢰 불가 표시는 사용하지 않는다.
 - `formattedDistance.distance`와 unit=METER(4) 또는 KM(1)을 쌍으로 읽는다. 단위를 알 수 없는 rawDistance, 목적지까지 거리, 길이 하나만으로 종료 거리를 만들지 않는다. 구간의 `isInsideEvent`가 false이면 시작, true이면 종료 후보이다. 구간 안에서 이 거리가 실제로 종점까지의 잔여 거리인지는 **UNVERIFIED**다. 유효한 전체 길이 `formattedLength`보다 크거나 0인 카운트다운은 숨긴다.
-- 목록과 Dart는 독립적으로 2.25초 유효하다. 빈 목록은 목록만 해제한다. 차량 속도는 1.5초 후 점멸 판정에서 제외한다. 조회 결과의 상속된 성공 코드는 NO_ERROR(0)이다. 단위와 일치하는 m/km 접미사도 허용한다. 호출은 활성 출력에서 첫 조회 후 움직임이 수신되거나 카메라를 추적할 때만 초당 최대 한 건이다. 연속 전송 실패 세 번이면 조회를 중지한다. 조회 경로와 구독 경로의 오류는 CHECK에서 구별한다.
+- 목록과 Dart는 독립적으로 2.25초 유효하다. 빈 목록은 목록만 해제한다. 차량 속도는 1.5초 후 점멸 판정에서 제외한다. 조회 결과의 상속된 성공 코드는 NO_ERROR(0)이다. 단위와 일치하는 m/km 접미사도 허용한다. 호출은 활성 출력에서 첫 조회 후 움직임이 수신되거나 카메라를 추적할 때만 초당 최대 한 건이다. 연속 전송 실패 세 번이면 조회를 중지하고 30초 뒤부터 차량 속도 양수 표본이 들어오면 다시 시도한다. 카메라 알림은 독립적으로 수신한다. 조회 경로와 구독 경로의 오류는 CHECK에서 구별한다.
 - `WarningSignType`의 SpeedCamera_Korea(23), SpeedRangeCameraStart_Korea(27), SpeedRangeCameraEnd_Korea(28)는 경고 표지 코드다. RIC의 `ric_setNaviInfoEventData`(13), `ric_transNaviInfoEventData`(20)은 전송 메서드이므로 호출하지 않는다. `de.bmw.infotainment.navigation.foresight.MapApiLinksSD` (service 45189, v1.0)의 `linksFrame`(32774), `sdMapMatchedPositionAndMPP`(32776)은 지도 링크 및 경고 표지 참조 후보이며 이벤트와 대응하는 제한속도·잔여거리 계약은 미확인이다.
 - **REFERENCE_CONFIRMED** · [Redline nav](../apps/redline/nav.js), [navlog](../apps/redline/navlog.js)는 기본 안내와 차량 위치 기준 뷰를 처리한다. CarPlay 안내에서 다른 차량의 회전 데이터가 들어온 사례가 있다. 카메라 제공 증거는 별도로 필요하다.
 - **FIXTURE_CONFIRMED** · [BENCH 표본](../kit/tools/bench_taro_gearbox.js)과 [회귀](../kit/tools/test_taro_camera.js)는 모의 입력이다. 앱은 순정 안내, 휴대폰 투영 여부를 조회 조건으로 쓰지 않는다.
 - **UNVERIFIED** · G02의 목적지 없음, 순정 안내, CarPlay 및 Android Auto 각각에서 서비스 권한, 카메라 이벤트 제공, 제한속도 연관, 통과·구간 경계 및 formattedDistance의 단위와 반올림을 확인해야 한다. 이 차량의 실측으로 기록할 때는 비식별 표본과 수신 시각·유효성을 함께 대조한다. 별도 GPS DB 또는 좌표 수집은 없다.
+
+
+### TARO 0.1.75 MAP과 BMW 내비게이션
+
+- CATALOG_CONFIRMED · BMW Guidance.guidanceState (Main_Instance, rs, getter 2, notifier 32770, group 2). 초기 조회와 변경 통지를 사용한다. ACTIVE(2)일 때만 MAP을 축소한다. INACTIVE(0), 계산 중(1), 값 없음, 연결 해제에는 축소를 해제한다.
+- 속도 카메라는 위 서비스의 conclusiveDart 알림과 GuidanceEventList의 차량 기준 전방 목록을 독립적으로 사용한다. 목적지 설정과 안내 활성 여부로 카메라 입력을 제한하지 않는다. HUD와 MAP이 동일한 데이터를 공유한다.
+- TARO는 CarPlayManager, AndroidAutoProjectedManager, NavigationStatus를 열지 않는다. 경로 이벤트로 HUD 연결을 끊거나 OEM 모드를 요청하지 않는다.
+- UNVERIFIED · 계기판의 콘텐츠 선택은 경로 시작 이벤트를 증명하지 않는다. 순정 및 외부 안내 각각에서 기기 중앙 안내와 Guidance 값의 일치, 경로 미설정 시 카메라 제공, HUD 안내 동시 노출을 정차 상태에서 TRACE와 비교한다.

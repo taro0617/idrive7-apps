@@ -2,7 +2,7 @@
 
 const { Widget } = require('./widget');
 const { layout } = require('./layout');
-const { icons } = require('./panel');
+const { icons } = require('./presentation');
 const { sprites, hudTiles } = require('./gear');
 const { ImageLayers, ShiftLights } = require('./detail');
 const openPack = require('./binary');

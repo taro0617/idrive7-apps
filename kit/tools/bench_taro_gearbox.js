@@ -3,7 +3,7 @@
 // Host-only. Load with NODE_OPTIONS=--require=... in the existing BENCH.
 // Its /signals endpoint already forwards values to run-app.js over IPC.
 const path = require('path');
-const { definitions } = require('../../dist/taro_drive_mode/source/javascript/vehicle');
+const { definitions } = require('../../dist/taro_drive_mode/source/javascript/services');
 const camera = require('../../dist/taro_drive_mode/source/javascript/camera');
 const services = definitions().filter((s) => s.id !== 'FES').map((s) => s.id === 'NAV' ?
     Object.assign({}, s, { fields: s.fields.concat(camera.names.dart) }) : s);
@@ -29,9 +29,10 @@ function fixture(hu) {
     const signals = hu.ctx.signals;
     const spec = (iface) => services.find((s) => s.iface === iface);
     const subscriptions = [];
-    // A BENCH field is change-driven. Replay its last UI selection when
-    // Guidance is attached after startup or rebound for the camera field.
-    let lastGuidance;
+    // Replay each explicitly selected route field on its own proxy.
+    // A camera-only Guidance sample must not replace the MAP selection.
+    const routes = new Map(services.filter((s) => s.routeState).map((s) => [s.id, s.routeState]));
+    const latest = new Map();
     const absent = new Set();
     const failed = new Set();
     const refused = new Set();
@@ -63,15 +64,15 @@ function fixture(hu) {
         if (refused.has(field)) throw new Error('BENCH field refused');
         p.handlers[field] = fn;
         subscriptions.push(field);
-        if (p.id === 'NAV' && field === 'guidanceState' && lastGuidance !== undefined) fn(lastGuidance);
+        if (routes.get(p.id) === field && latest.has(p.id)) fn(latest.get(p.id));
     };
     function inject(sample) {
-        if (sample.NAV && Object.prototype.hasOwnProperty.call(sample.NAV, 'guidanceState')) {
-            lastGuidance = sample.NAV.guidanceState;
-        }
         services.forEach((s) => {
             const p = peers.get(s.id), frame = sample[s.id];
-            if (!frame || !p) return;
+            if (!frame) return;
+            const key = routes.get(s.id);
+            if (key && Object.prototype.hasOwnProperty.call(frame, key)) latest.set(s.id, frame[key]);
+            if (!p) return;
             if (typeof frame.online === 'boolean') {
                 p.online = frame.online;
                 if (p.notify) p.notify(frame.online);
@@ -87,13 +88,16 @@ function fixture(hu) {
 
 module.exports = fixture;
 module.exports.cameraSample = cameraSample;
+module.exports.mapPage = mapPage;
+module.exports.driveControls = driveControls;
 
 // The following two functions run inside the local BENCH page. Use its
 // existing pushSignals()/values() path, including any slider changes.
 function driveControls() {
     const field = (id) => document.getElementById(id);
     const group = field('taro-fixtures');
-    const route = field('taro-route'), program = field('taro-program'), stage = field('taro-stage');
+    const mapRoute = field('taro-route'), hudTbt = field('taro-hud-tbt');
+    const program = field('taro-program'), stage = field('taro-stage');
     const grid = field('taro-grid');
     const position = field('taro-position');
     const reset = field('taro-reset');
@@ -137,6 +141,7 @@ function driveControls() {
     signals.parentElement.prepend(signals);
     field('drive').style.flexWrap = 'wrap';
     group.onchange = (event) => {
+        if (event.target === hudTbt) dirty = true;
         event.target.dataset.changed = '1';
         pushSignals();
     };
@@ -145,7 +150,9 @@ function driveControls() {
         sample.camera = { type: field('taro-camera').value, limit: Number(field('taro-cam0').value),
             speed: Number(field('taro-cam1').value), distance: Number(field('taro-cam2').value) };
         sample.priority = field('taro-priority').value;
-        sample.NAV = { guidanceState: route.value || null };
+        // Each BENCH has its own vehicle. Never fan a MAP layout input
+        // out to HUD ownership or overwrite /signals when the row is absent.
+        if (mapRoute) sample.NAV = { guidanceState: mapRoute.value || null };
         if (position.value || program.value || stage.value || position.dataset.changed || program.dataset.changed || stage.dataset.changed) {
             const selected = position.value || (position.dataset.changed ? null : 'D');
             const n = selected === 'D' && values.gear;
@@ -166,6 +173,23 @@ function driveControls() {
         return values;
     }
     function gridLines() {
+        // Paint a clearly labelled independent reference after all app
+        // layers. It remains visible with zero clients; never fake an OEM
+        // layer, command, renderer reply, or vehicle acknowledgement.
+        if (view === 'hud' && hudTbt && hudTbt.value === 'ACTIVE') {
+            ctx.save();
+            ctx.lineWidth = 7;
+            ctx.strokeStyle = ctx.fillStyle = '#dcf6ff';
+            ctx.beginPath();
+            ctx.moveTo(532, 199); ctx.lineTo(532, 159); ctx.lineTo(573, 159);
+            ctx.moveTo(557, 143); ctx.lineTo(573, 159); ctx.lineTo(557, 175);
+            ctx.stroke();
+            ctx.font = 'bold 22px sans-serif';
+            ctx.fillText('200 m', 521, 226);
+            ctx.font = '12px sans-serif';
+            ctx.fillText('TBT MOCK', 521, 244);
+            ctx.restore();
+        }
         if (!grid.checked || view !== 'map') return;
         ctx.save();
         ctx.strokeStyle = 'rgba(115,178,226,.25)';
@@ -209,7 +233,7 @@ function driveControls() {
     return { frame, gridLines, settings, cameraInput };
 }
 
-function mapPage(html) {
+function mapPage(html, target) {
     const marker = 'function pushSignals()';
     if (!html.includes(marker) || !html.includes('values: values()') || !html.includes('m.schema.forEach((s) => {')) {
         throw new Error('BENCH Vehicle signals hook changed');
@@ -219,7 +243,9 @@ function mapPage(html) {
         ['priority', 'Shift Light', [['', 'Vehicle RPM'], ['on', 'ON'], ['off', 'OFF']]],
         ['exhaust', 'Exhaust Flap (preview)', [['UNKNOWN', 'UNKNOWN'], ['OPEN', 'OPEN'], ['OEM', 'OEM']]],
         ['position', 'Gear Position', [['', 'No sample'], ['D', 'D'], ['P', 'P'], ['R', 'R'], ['N', 'N']]],
-        ['route', 'Navigation Route Guidance', [['INACTIVE', 'OFF'], ['ACTIVE', 'ON'], ['', 'Unknown']]],
+        target === 'hud' ?
+            ['hud-tbt', 'OEM TBT sample (BENCH only)', [['INACTIVE', 'OFF'], ['ACTIVE', 'ON'], ['', 'Unknown']]] :
+            ['route', 'MAP Route Guidance', [['INACTIVE', 'OFF'], ['ACTIVE', 'ON'], ['', 'Unknown']]],
         ['program', 'Gear Program', [['', 'No sample'], ['DUNKELSCHALTUNG', 'Auto D'], ['paddle', 'Auto D + Paddle Manual'], ['M_MINUS_PROGRAMM', 'Manual D'], ['S_MINUS_PROGRAMM', 'Sport S']]],
         ['stage', 'Drive Logic', [['', 'Hidden'], ['_1', 'DL 1'], ['_2', 'DL 2'], ['_3', 'DL 3']]],
     ].map(([id, title, options]) =>
@@ -238,6 +264,9 @@ function mapPage(html) {
         .replace('</button></div>\n      <div id="taro-fixtures">', '</button><button data-v="3">SPORT IND</button><button data-v="9">ECO IND</button></div>\n      <div id="taro-fixtures">')
         .replace(marker, 'const taroFixtures = (' + driveControls.toString() + ')();\n  ' + marker)
         .replace("['rpm', 0, 8000, 50, 900]", "['rpm', 0, 8000, 1, 900]")
+        // A browser select produces strings even when the two legacy keys
+        // are actual booleans. Send the option value from the Kit schema.
+        .replace("Number(ctl.value) : ctl.value", "Number(ctl.value) : s.key === 'hud' ? opts[ctl.selectedIndex][0] : ctl.value")
         .replace('values: values()', 'values: taroFixtures.frame(values())')
         .replace('frames++;', 'taroFixtures.gridLines(); frames++;');
 }
@@ -252,7 +281,7 @@ if (entry && path.basename(entry) === 'server.js' && process.argv[2] === 'taro_d
     const fs = require('fs');
     const page = path.resolve(path.dirname(entry), 'page.html');
     const open = fs.createReadStream;
-    const html = mapPage(fs.readFileSync(page, 'utf8'));
+    const html = mapPage(fs.readFileSync(page, 'utf8'), process.env.BENCH_TARGET);
     fs.createReadStream = function (file) {
         if (file === page) return require('stream').Readable.from([html]);
         return open.apply(this, arguments);

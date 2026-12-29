@@ -17,6 +17,15 @@ const decode = (sample) => event(dart(sample)[names.cell]);
 const reply = (items) => ({ [names.view]: [{ [names.events]: items.map(dart) }] });
 
 function decoding() {
+    // Lock both the source contract and the filter, independently of fixtures.
+    assert(!/carplay|androidauto|projectedguidance|projectedmode|navigationstatus/i.test(JSON.stringify(unit.signals)));
+    assert(names.guidance.endsWith('.navigation.guiding.Guidance'));
+    assert.strictEqual(names.list, names.guidance + 'EventList');
+    assert(unit.signals[names.guidance][names.dart].includes('s'));
+    assert.deepStrictEqual(unit.signals[names.list]._methods, ['queryContent']);
+    assert.deepStrictEqual(query().viewConfigs[0].viewport.includedTypes, ['INCLUDE_SPEED_CAMERA']);
+    assert.strictEqual(query().viewConfigs[0].viewport.startPoint.anchorPoint.standardReferencePoint, 'CCP');
+
     assert.strictEqual(metres({ distance: '0', unit: names.meter }), 0);
     assert.strictEqual(metres({ distance: '0,6', unit: 'KM' }), 600);
     for (const v of ['1,000', '-1', '450 ft', '', '999999']) {
@@ -392,6 +401,43 @@ async function run() {
         await wait(10);
         assert.strictEqual(closed, 1);
         assert.strictEqual(model.live, null);
+        // No guidance event or phone input. Empty view -> travel -> fresh list.
+        let attempts = 0;
+        const start = Date.now();
+        let elapsed = 0;
+        try {
+            Date.now = () => start + elapsed;
+            const bmw = {
+                proxy: async (iface) => { assert.strictEqual(iface, names.list); return { shutdown() {} }; },
+                call: async () => {
+                    attempts++;
+                    if (attempts === 1) return reply([]);
+                    if (attempts < 5) throw new Error('simulated timeout');
+                    return reply([point]);
+                }
+            };
+            model.start(bmw, true, true, true);
+            await wait(15);
+            assert.strictEqual(model.live, null);
+            elapsed = 1100;
+            model.input('speed', { [names.speedAttr]: 640 });
+            await wait(15);
+            assert.strictEqual(attempts, 2);
+            for (let i = 0; i < 2; i++) {
+                elapsed += 2050;
+                await wait(2050);
+            }
+            assert.strictEqual(attempts, 4);
+            elapsed += 29000;
+            model.input('speed', { [names.speedAttr]: 640 });
+            assert.strictEqual(attempts, 4);
+            elapsed += 1100;
+            model.input('speed', { [names.speedAttr]: 640 });
+            await wait(25);
+            assert.strictEqual(attempts, 5);
+            assert.strictEqual(model.live.distance, 600);
+            console.log('PASS BMW camera feed without route, movement after empty, cooldown and recovery');
+        } finally { Date.now = originalNow; }
         console.log('PASS read-only query reconnect, stale response ignored, cancellation');
     } finally {
         model.start({}, false, false, false);
