@@ -199,6 +199,7 @@ function vehicleLink(ctx, sessionLive, debug) {
     async function verify() {
         if (!claimed || !valid() || !profile) return false;
         const family = profile;
+        if (debug) debug.event('exhaust.stage', { stage: 'VERIFY SAMPLE' });
         const value = await feedback(family);
         if (!valid() || !claimed || profile !== family || value === null) return false;
         // The newer sensor has no calibrated open threshold on this car.
@@ -223,6 +224,7 @@ function vehicleLink(ctx, sessionLive, debug) {
         verify,
         onLoss(fn) { lost = fn; },
         async connect() {
+            if (debug) debug.event('exhaust.stage', { stage: 'LINK CHECK' });
             if (!diag) {
                 // Flap feedback lives in the CID model only. Do not forward
                 // request payloads or fault history to the app logger.
@@ -251,6 +253,8 @@ function vehicleLink(ctx, sessionLive, debug) {
                     });
                 }
             }
+            if (debug) debug.event('exhaust.stage', { stage: conflict ? 'SESSION CONFLICT' :
+                diag.available ? 'LINK AVAILABLE' : 'LINK UNAVAILABLE' });
             return diag.available && !conflict;
         },
         async probe(ready, forControl) {
@@ -261,13 +265,16 @@ function vehicleLink(ctx, sessionLive, debug) {
             const epoch = generation;
             const allowed = () => epoch === generation && ready() && sessionLive() && !claimed;
             if (!allowed() || !await this.connect() || !allowed()) return 'LINK UNAVAILABLE';
+            if (debug) debug.event('exhaust.stage', { stage: 'DME ID' });
             const id = await read(0xF150);
             if (!allowed() || !id || id.length !== 3 || id.every(v => !v) || id.every(v => v === 255)) return 'ID NOT RECEIVED';
             const index = id.toString('hex').toUpperCase();
             if (require('./kit/twin_dme').TWIN.includes(index)) return 'DUAL DME UNSUPPORTED';
+            if (debug) debug.event('exhaust.stage', { stage: 'DME SOFTWARE' });
             const sw = await read(0xF195);
             if (!allowed() || !sw || sw.length > 32 || sw.every(v => !v) || sw.every(v => v === 255)) return 'SW NOT RECEIVED';
             let family = driveOutput;
+            if (debug) debug.event('exhaust.stage', { stage: 'SAMPLE BEFORE CONTROL' });
             let value = await feedback(family);
             if (value === null && unsupportedRead && allowed()) {
                 family = positionSensor;
@@ -327,12 +334,16 @@ function vehicleLink(ctx, sessionLive, debug) {
 // The public stage strips the diagnostic proxy. Neither a saved setting
 // nor a BENCH control can grant a transport that the package does not have.
 function linkFor(ctx, sessionLive, debug) {
-    if (!ctx.signals.hasNative || !ctx.signals.hasNative()) return null;
+    function blocked(stage) {
+        if (debug) debug.event('exhaust.stage', { stage });
+        return null;
+    }
+    if (!ctx.signals.hasNative || !ctx.signals.hasNative()) return blocked('NO NATIVE SDK');
     const file = require('path').join(__dirname, '..', 'manifest.json');
     let manifest;
     try { manifest = JSON.parse(require('fs').readFileSync(file, 'utf8')); }
-    catch (_) { return null; }
-    if (!manifest.proxies || !manifest.proxies['com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu']) return null;
+    catch (_) { return blocked('MANIFEST UNAVAILABLE'); }
+    if (!manifest.proxies || !manifest.proxies['com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu']) return blocked('PROXY UNAVAILABLE');
     return vehicleLink(ctx, sessionLive, debug);
 }
 

@@ -1,3 +1,23 @@
+# Drive Mode 0.1.71 · HUD 리소스와 불투명도
+
+기본 X 62, Y 200에서 36×4px 이미지를 (182,296)에 표시한다. 원본 카메라 배경 두 장은 51×53px이다. 순정 안내와의 관계는 0.1.70을 따른다. [빌드와 HUD 회귀 보고서](../../report/20261229_195405/README.md). USB Debug OFF에서 COMFORT 제외 및 Preview, 두 Opacity, 단계별 밝기와 중복 업로드를 확인한다.
+
+# Drive Mode 0.1.70 · 순정 HUD 우선과 로컬 CHECK
+
+- 두 출력 스위치를 모두 끄고 완전 재시작한 경우와 실행 중 둘 다 끈 경우에 CHECK → TRACE의 HUD·MAP closed, Route off 및 Camera off를 확인한다. Debug OFF에서도 확인한다.
+- 안전하게 정차한 상태에서 순정과 CarPlay 각각 경로 없음 → 안내 시작 → 취소를 대조한다. TRACE 첫 페이지와 Next의 HUD·NAV·MAP 시각, 순정 HUD 화살표와 잔여 거리, 안내 종료 후 레이아웃을 함께 기록한다. 실제 안내 없이 Active가 수신되면 수신원과 Getter/Notification을 보존한다. CarPlay가 BMW 경로 필드를 바꾸지 않는 경우는 별도 기록한다. Android Auto는 확인 대기다.
+- DEBUG의 경로·단계·코드, Written 증가와 USB 재연결을 [USB 절차](USB_DEBUG.md)로 확인한다. 앱 시작 전 삽입과 실행 중 재삽입을 각각 기록한다.
+- FLAP LOG는 기존 사용자 입력에 대한 결과만 읽는다. 링크·시동·서비스·첫 문제·응답·샘플과 OEM 응답을 대조한다. OFF나 제어 ACK로 실제 개도와 자동 복귀를 확정하지 않는다.
+- 로컬 시험 결과와 정차 확인표는 [보고서](../../report/20261229_192030/README.md)에 기록한다.
+
+# Drive Mode 0.1.69 · USB 마운트 인식
+
+Live Data와 동일한 /media/usb 및 /media/usb0 등 마운트와 rw, 읽기 전용, sysfs 제한, 장치 교체, 폴더 접근 거절을 비교한다. 실제 차량에서는 Live Data의 Copy 성공 여부와 DEBUG의 상태·경로·기록 건수를 대조한다.
+
+# Drive Mode 0.1.68 · HUD Drive Logic X
+
+새 설정과 HUD 기본값 복원 시 X -130, Y 0. 상단 아이콘은 HUD 전체 좌표 (297, 264)에 표시된다. 저장된 X는 앱 재시작 후에도 유지한다.
+
 # Drive Mode 0.1.67 · USB 쓰기 상태
 
 Debug OFF에서 USB 없음, 읽기 전용, 권한 거부, 쓰기 가능 전환 시 상단 상태가 바뀌고 파일이 생성되지 않는지 확인한다. ON에서는 Logging과 Written 증가를 확인하고 Files에서도 같은 상태를 확인한다. [USB 검증 절차](USB_DEBUG.md).

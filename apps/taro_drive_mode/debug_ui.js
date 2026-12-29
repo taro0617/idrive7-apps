@@ -48,7 +48,7 @@ function draw(ctx, log, refresh, backToMain, showCheck) {
     }
     button('DebugFiles', 'Files', 1320, 230, () => log.browse(0), false, 10);
     const items = [
-        ['USB', log.root || 'No verified mount'],
+        ['USB path / stage / code', log.probe ? [log.probe.root, log.probe.stage, log.probe.code].join('  /  ') : log.root || '-'],
         ['Logging', log.state + (!log.enabled && log.lost ? '    /    queue cleared' : '')],
         ['Directory', path], ['Current file', log.ready ? log.filename : '-'],
         ['Size', log.size + ' B   /   8 MiB'],

@@ -93,7 +93,7 @@ const server = net.createServer((sock) => {
                     assert.strictEqual(packet.length, 14 + 4 * src.iw * src.ih);
                     panelFrames.push(packet.slice(14));
                 } else {
-                    assert.strictEqual(packet.length, 14 + 40 * 5 * 4);
+                    assert.strictEqual(packet.length, 14 + 36 * 4 * 4);
                     hudFrames.push(packet.slice(14).toString('hex'));
                 }
                 continue;
@@ -121,8 +121,8 @@ const server = net.createServer((sock) => {
                 } else if (m.target === 'map') {
                     assert(m.x >= 309 && m.x + m.w <= 631 && m.y >= 403 && m.y + m.h <= 460);
                 } else {
-                    assert.deepStrictEqual([m.w, m.iw, m.ih], [40, 40, 5]);
-                    assert(m.x >= 0 && m.y >= 0 && m.h === 5);
+                    assert.deepStrictEqual([m.w, m.iw, m.ih], [36, 36, 4]);
+                    assert(m.x >= 0 && m.y >= 0 && m.h === 4);
                 }
                 const klass = m.target === 'hud' ? 'ambient' : 'overlay';
                 assert.deepStrictEqual([m.class, m.z, m.opacity], [klass, m.target === 'map' ? -999 : -1000, exhaustIcon || (m.iw === 86 && m.opacity === 0.5) ? 0.5 : 1]);
@@ -269,7 +269,7 @@ async function run() {
     }
     const viewport = layout.hud.window;
     assert.deepStrictEqual(viewport, { x: 120, y: 100, width: 560, height: 280 });
-    assert.strictEqual(layout.hud.width, 40);
+    assert.strictEqual(layout.hud.width, 36);
     assert(!unit.settings.some((s) => s.key === 'hudWidth'));
     let writes = 0;
     settings.set = (k, v) => { writes++; saved[k] = v; };
@@ -283,7 +283,7 @@ async function run() {
             const first = writes;
             normalize(settings);
             assert.strictEqual(writes, first);
-            assert(x + 40 <= viewport.width && y <= viewport.height);
+            assert(x + 36 <= viewport.width && y <= viewport.height);
         }
     }
     for (const [x, y, dx, dy] of [[175, 227, 55, 227], [55, 327, 55, 227], [149, 351, 149, 200],
@@ -432,7 +432,7 @@ async function run() {
     await delay(100);
     assert.strictEqual(creates.length, 1);
     assert.strictEqual(frames, 1);
-    assert.deepStrictEqual(moves.map((m) => [m.x, m.y]), [[150, undefined], [undefined, 345]]);
+    assert.deepStrictEqual(moves.map((m) => [m.x, m.y]), [[150, undefined], [undefined, 346]]);
     assert.strictEqual(hudFrames[0], modePixels('comfort'));
     await press('CLUSTER');
     await expect('hud,map');
@@ -465,7 +465,7 @@ async function run() {
     }
     assert.deepStrictEqual(hudFrames, ['comfort', 'sport', 'sport_plus', 'sport_individual', 'comfort', 'eco'].map(modePixels));
     assert.deepStrictEqual(creates.filter((m) => m.target === 'hud').map((m) => [m.x, m.y, m.w, m.h]),
-        [[182, 295, 40, 5]]);
+        [[182, 296, 36, 4]]);
     emit(7);
     await expect('hud,map');
     await delay(100);
@@ -479,7 +479,7 @@ async function run() {
     await delay(100);
     assert.strictEqual(frames, count);
     assert.deepStrictEqual(moves.filter((m) => m.target === 'hud').map((m) => [m.x, m.y]), [
-        [150, undefined], [undefined, 345], [200, undefined], [undefined, 295]]);
+        [150, undefined], [undefined, 346], [200, undefined], [undefined, 296]]);
     emit(1);
     await delay(100);
     emit('2');
@@ -575,7 +575,7 @@ async function run() {
     await expect('hud,map');
     assert.strictEqual(previousPanel, layers.get('map'));
     assert.deepStrictEqual([creates[creates.length - 1].x, creates[creates.length - 1].y, creates[creates.length - 1].h],
-        [200, 295, 5]);
+        [200, 296, 4]);
     emit(61);
     await expect('');
     emit(3);
@@ -640,6 +640,11 @@ async function run() {
     }
     shot('cluster');
     await hu.display.pageTargets.find((t) => t.key === 'hudSettings').run();
+    for (const key of ['hudComfortEnabled', 'hudModeOpacity']) {
+        sheet.focus = sheet.rows().findIndex((row) => row.label === settings.item(key).label);
+        assert(sheet.focus >= 0, key);
+        if (key === 'hudModeOpacity') shot('hud-mode-opacity');
+    }
     for (const [key, value] of [['hudX', -2], ['hudY', -4], ['hudModePreview', 'sport'], ['hudModePreview', 'off']]) {
         const item = settings.item(key);
         sheet.focus = sheet.rows().findIndex((row) => row.label === item.label);
@@ -660,14 +665,14 @@ async function run() {
         assert(sheet.focus >= 0);
         sheet.choose();
         shot(prefix);
-        assert.strictEqual(sheet.rows().length, 4);
+        assert.strictEqual(sheet.rows().length, prefix === 'hudDriveLogic' ? 5 : 4);
         for (const [axis, value] of [['X', -23], ['Y', 17]]) {
             const id = prefix + axis;
             const spec = activeSpec.settings.find((s) => s.key === id);
             sheet.focus = sheet.rows().findIndex((r) => r.label === spec.label);
             assert(sheet.focus >= 0);
             sheet.choose();
-            const initial = prefix === 'hudGear' ? (axis === 'Y' ? 25 : -115) : (axis === 'Y' ? 0 : -120);
+            const initial = prefix === 'hudGear' ? (axis === 'Y' ? 25 : -115) : (axis === 'Y' ? 0 : -130);
             assert.strictEqual(sheet.open.steps[sheet.sub], initial);
             sheet.move(9);
             assert.strictEqual(sheet.open.steps[sheet.sub], initial + 1);
@@ -844,7 +849,7 @@ async function run() {
     assert.strictEqual(hu.settings.get("hudX"), 62);
     assert.strictEqual(hu.settings.get("hudY"), 200);
     const line = creates.filter((m) => m.target === 'hud').pop();
-    assert.deepStrictEqual([line.target, line.x, line.y, line.w, line.h], ['hud', 182, 295, 40, 5]);
+    assert.deepStrictEqual([line.target, line.x, line.y, line.w, line.h], ['hud', 182, 296, 36, 4]);
     watches[2].send({ [member]: 4 });
     await expect('hud,map');
     watches[2].send({ [member]: 1 });

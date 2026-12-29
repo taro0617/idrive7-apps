@@ -2,7 +2,7 @@
 
 const { services, program, logic, dummy, quality, mode, raw, staleMs } = require('./gearbox');
 const bg = '#0a1019', ice = '#60d6ff', white = '#f3f5fc', muted = '#a2b9cb', gold = '#ffbd64';
-const tabs = ['Summary', 'Powertrain', 'MDrive', 'History'];
+const tabs = ['Summary', 'Powertrain', 'MDrive', 'History', 'TRACE'];
 
 function clock(ms) {
     if (ms === null) return '-';
@@ -123,10 +123,10 @@ module.exports = function checkPage(ctx, drive) {
             usbPage = false;
             drive.debug.page(false);
         });
-        const view = diag.view(), frozen = view.time !== undefined;
+        const view = diag.view(), frozen = tab < 5 && view.time !== undefined;
         if (frozen && previous) return;
         const test = tab === 4 ? drive.flapTest() : null;
-        const items = test ? [
+        const items = tab === 5 ? drive.traceRows() : tab === 6 ? drive.flapHistory() : test ? [
             ['Exhaust Flap', test.status],
             ['Preview', test.ready ? 'P confirmed' : 'Select P for preview'],
             ['MAP preview', !test.cluster ? 'Enable cluster' : test.mode + '    /    ' +
@@ -158,8 +158,8 @@ module.exports = function checkPage(ctx, drive) {
                 if (action !== backToMain) refresh();
             }, key, 10);
         }
-        tabs.forEach((name, n) => button(name, name, 48 + 379 * n, 9, 363,
-            () => { if (tab === 4) drive.testVisible(false); page = 0; tab = n; }, tab === n));
+        tabs.forEach((name, n) => button(name, name, 48 + 303 * n, 9, 288,
+            () => { if (tab === 4) drive.testVisible(false); page = 0; tab = n === 4 ? 5 : n; }, n === 4 ? tab >= 5 : tab === n));
         all.slice(page * 6, page * 6 + 6).forEach(([key, value], i) => {
             const y = 119 + i * 53;
             cv.text(key, 59, y, 27, muted, { literal: true });
@@ -175,17 +175,19 @@ module.exports = function checkPage(ctx, drive) {
             button('FlapExit', 'SUMMARY', 1280, 435, 270, () => { drive.testVisible(false); tab = 0; });
             return ctx.ui.image('CHECK_GFX', cv);
         }
-        if (!frozen) button('FlapTest', 'FLAP TEST', 799, 435, 226, () => { drive.testVisible(true); tab = 4; page = 0; });
-        button('Clear', 'CLEAR', 226, 435, 181, () => { page = 0; diag.clear(); });
-        button('Freeze', frozen ? 'RESUME' : 'FREEZE', 420, 435, 205, () => frozen ? diag.resume() : diag.freeze(), frozen);
+        if (tab >= 5) {
+            button('FlapLog', tab === 5 ? 'FLAP LOG' : 'TRACE', 799, 435, 226, () => { tab = tab === 5 ? 6 : 5; page = 0; });
+        } else if (!frozen) button('FlapTest', 'FLAP TEST', 799, 435, 226, () => { drive.testVisible(true); tab = 4; page = 0; });
+        if (tab < 5) button('Clear', 'CLEAR', 226, 435, 181, () => { page = 0; diag.clear(); });
+        if (tab < 5) button('Freeze', frozen ? 'RESUME' : 'FREEZE', 420, 435, 205, () => frozen ? diag.resume() : diag.freeze(), frozen);
         if (drive.debug) button('UsbDebug', drive.debug.enabled ? (drive.debug.ready ? 'REC' : 'USB !') : 'DEBUG', 633, 435, 151, () => {
             usbPage = true;
             drive.debug.page(true);
         });
         const note = frozen ? 'FROZEN   ' + clock(view.time) : tab === 3 ? '*  Missing / stale' : 'LIVE';
-        if (drive.debug) {
+        if (tab < 5 && drive.debug) {
             cv.text(note, 910, 473, 19, frozen ? gold : ice, { align: 'center', literal: true });
-        } else cv.text(note, 658, 473, 28, frozen ? gold : ice, { literal: true });
+        } else if (tab < 5) cv.text(note, 658, 473, 28, frozen ? gold : ice, { literal: true });
         if (page) button('Prev', '< Prev', 1040, 435, 161, () => page--);
         cv.text((page + 1) + ' / ' + pages, 1289, 472, 30, white, { align: 'center', literal: true });
         if (page + 1 < pages) button('Next', 'Next >', 1385, 435, 165, () => page++);

@@ -428,9 +428,10 @@ function render() {
     eq(refs.size, 5);
     const compact = calls.length;
     draw({ guidance: 'Active', gear: '6' });
-    draw({ guidance: 'Unknown', shift: 'M1' });
     eq(calls.length, compact);
     cr.image = image;
+    draw({ guidance: 'Unknown', shift: 'M1' });
+    eq(widget.value, 'detail');
     draw({});
     eq(refs.size, total);
     const lost = widget.detail.active.values().next().value;
@@ -450,9 +451,9 @@ function render() {
     draw({ guidance: 'Active' });
     eq(refs.size, 0);
     prefs.clusterIcon = false;
-    draw({ guidance: 'Unknown' });
-    eq(refs.size, 0);
     widget.client = cr;
+    draw({ guidance: 'Unknown' });
+    eq(refs.size, total);
     draw({});
     eq(refs.size, total);
     const { plan } = require(path.join(js, 'gear'));

@@ -7,6 +7,10 @@ const { sprites, hudTiles } = require('./gear');
 const { ImageLayers, ShiftLights } = require('./detail');
 const openPack = require('./binary');
 
+function opacityScale(value) {
+    return Number.isInteger(value) && value >= 0 && value <= 100 ? value / 100 : 1;
+}
+
 function intersects(a, b) {
     return b && a.x < b.x + b.w && b.x < a.x + a.w &&
         a.y < b.y + b.h && b.y < a.y + a.h;
@@ -25,6 +29,7 @@ class Hud extends Widget {
     }
 
     visual(name) {
+        if (icons[name] === 'comfort' && this.settings.get('hudComfortEnabled') === false) return null;
         return this.modeSprite(icons[name]);
     }
 
@@ -72,6 +77,8 @@ class Hud extends Widget {
     }
 
     render(icon, stage, mark = this.mark) {
+        // A fully transparent tile must not keep a HUD surface reserved.
+        if (icon && this.modeOpacity() === 0) icon = null;
         const old = this.modeIcon, previous = this.frame;
         this.modeIcon = icon;
         this.frame = stage;
@@ -89,6 +96,7 @@ class Hud extends Widget {
     }
 
     setFrame(stage, mark = this.mark) {
+        if (mark && /^[123]$/.test(mark) && !this.logicOpacity()) mark = null;
         if (this.frame !== stage || mark !== this.mark) return this.render(this.modeIcon, stage, mark);
         const cameras = this.lights.cameras;
         if (stage !== null && cameras && (this.lastCamera !== cameras.get('hud') ||
@@ -133,6 +141,19 @@ class Hud extends Widget {
         this.moveIndicator();
     }
 
+    modeOpacity() {
+        return opacityScale(this.settings.get('hudModeOpacity'));
+    }
+
+    logicOpacity() {
+        return opacityScale(this.settings.get('hudDriveLogicOpacity'));
+    }
+
+    updateModeOpacity() {
+        if (!this.ref || !this.client || !this.client.ready) return;
+        this.client.set(this.ref, { opacity: this.modeOpacity() });
+    }
+
     moveIndicator() {
         this.drawnMark = null;
         if (this.mark) this.present();
@@ -153,9 +174,10 @@ class Hud extends Widget {
         if (this.mark) {
             try {
                 if (!this.tiles) this.tiles = sprites(true);
+                const scale = /^[123]$/.test(this.mark) ? this.logicOpacity() : 1;
                 hudTiles(this.mark, this.tiles, this.settings, (key, x, y, w, h, opacity) => {
                     const win = layout.hud.window;
-                    const box = { x: win.x + x, y: win.y + y, w, h, opacity };
+                    const box = { x: win.x + x, y: win.y + y, w, h, opacity: opacity * scale };
                     if (intersects(box, light) || intersects(box, camera) ||
                         (this.ref && intersects(box, { x: this.lastX, y: this.lastY, w: this.width, h: this.lastH }))) {
                         blocked = true;

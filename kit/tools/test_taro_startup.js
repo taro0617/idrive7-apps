@@ -95,7 +95,10 @@ function createApp() {
                     assert.strictEqual(timeout, 3000);
                     this.reads.push(name);
                     if (this.id === 'FES') return new Promise((resolve) => { this.reply = resolve; });
-                    if (this.id === 'NAV') return Promise.resolve('INACTIVE');
+                    if (this.id === 'NAV') {
+                        if (this.deferRoute) return new Promise((resolve) => { this.late = resolve; });
+                        return Promise.resolve('INACTIVE');
+                    }
                     if (this.id === 'MD') return Promise.resolve({ controlDisplayEngineMode: 'SPORT' });
                     return Promise.resolve(false);
                 },
@@ -152,6 +155,22 @@ async function test() {
         async open() { sent.push('OPEN'); return true; },
         async oem() { sent.push('OEM'); return true; },
     });
+    const file = path.join(dir, 'settings.json');
+    const original = fs.readFileSync(file);
+    fs.writeFileSync(file, JSON.stringify({ hud: false, cluster: false, clusterDetail: true, hudCameraEnabled: true }));
+    const cold = createApp();
+    await delay(75);
+    assert(!clients.length && !current('NAV').length, 'saved OFF must not initialize the renderer or Guidance');
+    background.checking(true);
+    await settle();
+    assert(!clients.length && !current('NAV').length, 'opening CHECK must not start guidance');
+    background.checking(false);
+    cold.ctx.app.emit('shutdown');
+    await settle();
+    assert(peers.every((p) => p.closed));
+    peers.length = watches.length = 0;
+    fs.writeFileSync(file, original);
+    console.log('PASS persisted OFF cold autostart and CHECK without any renderer or guidance proxy');
     const hu = createApp();
     await delay(75);
     const ctrl = watches.find((f) => f.handlers.powerStateDetailed);
@@ -163,15 +182,16 @@ async function test() {
     const fes = only('FES');
     assert.strictEqual(fes.count, 1);
     assert.deepStrictEqual(fes.reads, [field]);
-    assert.strictEqual(clients.length, 2);
-    const [hud, map] = clients;
-    hud.hello();
-    assert.strictEqual(frames.length, 0, 'no fake frame while awaiting data');
+    assert.strictEqual(clients.length, 1, 'only MAP may warm up');
+    const map = clients[0];
+    assert.strictEqual(frames.length, 0, 'no overlay until data');
     fes.reply(mode(1));
     await settle();
+    let hud = clients[1];
+    hud.hello();
     assert.deepStrictEqual(frames, ['hud']);
     assert.strictEqual(hud.layers.get(1).x, 187);
-    assert.strictEqual(hud.layers.get(1).h, 5);
+    assert.strictEqual(hud.layers.get(1).h, 4);
     map.hello();
     assert.strictEqual(count('map'), 6);
     const off = Array.from(map.layers.values()).find((l) => l.iw === 84 && l.ih === 72);
@@ -214,12 +234,27 @@ async function test() {
     assert(!hu.settings.get('hudGearPreview'));
     assert.strictEqual(overlay(98).length, 0);
     assert.strictEqual(overlay(34).length, 3);
+    const beforeAlpha = count('hud');
+    hu.settings.set('hudModeOpacity', 75);
+    hu.settings.set('hudDriveLogicOpacity', 60);
+    assert.strictEqual(overlay(36)[0].opacity, 0.75);
+    assert.deepStrictEqual(overlay(34).map((v) => v.opacity).sort(), [0.6, 0.6, 0.6]);
+    assert.strictEqual(count('hud'), beforeAlpha, 'alpha-only changes must not upload new pixels');
+    hu.settings.set('hudModeOpacity', 0);
+    assert(!overlay(36).length && overlay(34).length === 3);
+    hu.settings.set('hudModeOpacity', 100);
+    hu.settings.set('hudDriveLogicOpacity', 0);
+    assert(!overlay(34).length && overlay(36).length === 1, 'zero DL must hide just the stack');
+    hu.settings.set('hudDriveLogicOpacity', 100);
     hu.settings.set('hudDriveLogicPreview', false);
     hu.settings.set('hudGearEnabled', true);
     hu.settings.set('hudDriveLogicEnabled', true);
     await delay(520);
     const letter = overlay(98)[0];
     assert(letter && !overlay(34).length);
+    hu.settings.set('hudDriveLogicOpacity', 0);
+    assert.strictEqual(letter.opacity, 1);
+    hu.settings.set('hudDriveLogicOpacity', 100);
     assert.deepStrictEqual([letter.x, letter.y], [238, 274]);
     const hudSent = count('hud');
     hu.settings.set('hudGearX', -9);
@@ -313,11 +348,36 @@ async function test() {
     assert(!overlay(98).length);
     assert.strictEqual(overlay(34).length, 3);
     const route = only('NAV').handlers.guidanceState;
+    assert.strictEqual(only('NAV').reads.filter((key) => key === 'guidanceState').length, 1);
+    const navProxy = only('NAV');
+    navProxy.deferRoute = true;
+    navProxy.available(false);
+    navProxy.available(true);
+    await settle();
+    assert(has(98, 78), 'no initial route value must keep detail');
+    route('INACTIVE');
+    navProxy.late('ACTIVE');
+    await settle();
+    assert(has(98, 78) && !hud.closed, 'cancel notification takes precedence over late ACTIVE getter');
+    navProxy.deferRoute = false;
+    console.log('PASS idle startup, reconnect getter race, stale active suppressed');
+    const beforeRoute = clients.length;
     const bound = [vi.count, md.count];
     route('ACTIVE');
     assert(!has(98, 78) && !has(48, 21));
-    assert.strictEqual(overlay(34).length, 3);
+    assert(hud.closed && !hud.layers.size, 'release entire HUD for native guidance');
+    route('ACTIVE');
+    hud.hello();
+    assert.strictEqual(clients.length, beforeRoute);
+    assert(!hud.layers.size);
+    assert(background.traceRows()[2][1].includes('Active'));
+    assert(background.traceRows()[3][1].includes('closed'));
+    assert(background.traceRows().some((row) => /BMW ACTIVE/.test(row[1])));
+    console.log('PASS BMW ACTIVE drops HUD including gear and light layers; duplicate ACTIVE keeps it closed');
     route('INACTIVE');
+    hud = clients[clients.length - 1];
+    hud.hello();
+    assert.strictEqual(overlay(34).length, 3);
     assert(has(98, 78) && has(48, 21), 'restore detail with no extra VI/MD event');
     assert.deepStrictEqual([vi.count, md.count], bound);
     selection({ statusGearSelectionDrive: 'N' });
@@ -374,22 +434,41 @@ async function test() {
     assert.deepStrictEqual([vi.count, md.count], bound);
     console.log('PASS VI/MD without PT, secondary-only forward gear, stale P, conflict, D-N-P, D-N-D, navigation restore');
     fes.handlers[field](mode(1));
+    fes.handlers[field](mode(4));
+    assert.strictEqual(overlay(36).length, 1);
+    hu.settings.set('hudComfortEnabled', false);
+    assert(!overlay(36).length && overlay(34).length === 3);
+    hu.settings.set('hudModePreview', 'comfort');
+    assert.strictEqual(overlay(36).length, 1);
+    hu.settings.set('hudModePreview', 'off');
+    assert(!overlay(36).length);
+    fes.handlers[field](mode(1));
+    assert.strictEqual(overlay(36).length, 1);
+    hu.settings.set('hudComfortEnabled', true);
+    console.log('PASS HUD mode 36x4, Comfort toggle, preview, independent mode and DL opacity without uploads');
+    hu.settings.set('hudDriveLogicOpacity', 60);
+    const beforeStep = count('hud');
+    md.handlers.dataDisplayGearbox({ [program]: 'DUNKELSCHALTUNG', [logic]: '_1' });
+    assert.deepStrictEqual(overlay(34).map((v) => v.opacity).sort(), [0.3, 0.3, 0.6]);
+    assert.strictEqual(count('hud'), beforeStep);
+    hu.settings.set('hudDriveLogicOpacity', 100);
+    md.handlers.dataDisplayGearbox({ [program]: 'DUNKELSCHALTUNG', [logic]: '_2' });
     const stableMode = count('hud');
     for (const code of [1, 2, 3, 7, 8, 9, 18, 15, 23, 16, 1]) {
         fes.handlers[field](mode(code));
-        assert.strictEqual(overlay(40).length, 1, 'HUD mode ' + code);
+        assert.strictEqual(overlay(36).length, 1, 'HUD mode ' + code);
         assert.strictEqual(overlay(34).length, 3);
     }
     // Plus, Individual, Eco, PHEV Sport, PHEV Plus, Individual, Sport.
     assert.strictEqual(count('hud') - stableMode, 7);
     for (const code of [4, 5, 6, 19]) {
         fes.handlers[field](mode(code));
-        assert.strictEqual(overlay(40).length, 1);
+        assert.strictEqual(overlay(36).length, 1);
         assert.strictEqual(overlay(34).length, 3);
     }
     assert.strictEqual(count('hud') - stableMode, 8, 'one upload across COMFORT variants');
     fes.handlers[field](mode({ name: 'SPORT_DYNAMIC' }));
-    assert.strictEqual(overlay(40).length, 1);
+    assert.strictEqual(overlay(36).length, 1);
     console.log('PASS rapid FES switch, all ECO, COMFORT, SPORT variants with live DL');
     const beforeReplay = count('hud');
     hud.emit('target', 'hud', 'unavailable');
@@ -406,9 +485,9 @@ async function test() {
             changeProgram(mode, '_' + level);
             const steps = overlay(34).sort((a, b) => a.y - b.y);
             assert.deepStrictEqual(steps.map((s) => [s.x, s.y, s.iw, s.ih, s.w, s.h]), [
-                [307, 264, 34, 16, 34, 16],
-                [307, 274, 34, 13, 34, 13],
-                [307, 283, 34, 7, 34, 7],
+                [297, 264, 34, 16, 34, 16],
+                [297, 274, 34, 13, 34, 13],
+                [297, 283, 34, 7, 34, 7],
             ]);
             assert.deepStrictEqual(steps.map((s) => s.opacity), [level === 3 ? 1 : 0.5, level >= 2 ? 1 : 0.5, 1]);
             assert.strictEqual(overlay(98).length, 0);
@@ -487,6 +566,8 @@ async function test() {
     guidance('ACTIVE');
     assert(!recovered());
     guidance('INACTIVE');
+    hud = clients[clients.length - 1];
+    hud.hello();
     assert(recovered(), 'route exit without a new gear event: ' + logs.slice(-6) + ' ' + map.layers.size);
     const damaged = Array.from(map.layers).find((pair) => pair[1].iw === 48 && pair[1].ih === 21);
     map.emit('layer', damaged[0], 'error');
@@ -540,6 +621,9 @@ async function test() {
     await settle();
     const old = fes.reply;
     assert.deepStrictEqual(sent, []);
+    background.toggleExhaust();
+    assert(background.flapHistory()[5][1].includes('IGNITION'));
+    assert.deepStrictEqual(sent, [], 'missing ignition is visible before any transport work');
     condition(10);
     // A direct tap must not require any diagnostic page, P or a stored grant.
     vi.handlers.statusGearboxDrive({ statusActualStageDrive: 'D', statusActualGearDrive: 'G2' });
@@ -547,9 +631,11 @@ async function test() {
     await settle();
     assert.strictEqual(background.exhaust.confirmed, 'OPEN');
     assert.deepStrictEqual(sent, ['OPEN']);
+    assert(background.flapHistory().some((row) => row[1].includes('switch ON')));
     background.toggleExhaust();
     await settle();
     assert.strictEqual(background.exhaust.confirmed, 'OEM');
+    assert(background.flapHistory()[4][1].includes('OEM ACK'));
     assert.deepStrictEqual(sent.splice(0), ['OPEN', 'OEM']);
     console.log('PASS OEM hand-back in D without selector movement');
     background.toggleExhaust();
@@ -574,20 +660,22 @@ async function test() {
     assert.notStrictEqual(restored, fes);
     assert.strictEqual(restored.count, 1);
     assert.strictEqual(watches.length, 2);
-    const fresh = clients.filter((r) => !r.closed);
-    assert.strictEqual(fresh.length, 2);
+    let fresh = clients.filter((r) => !r.closed);
+    assert.strictEqual(fresh.length, 1);
     fresh.forEach((r) => r.hello());
     const checkpoint = frames.length;
     old(mode(1));
     fes.handlers[field](mode(1));
     await settle();
     assert.strictEqual(frames.length, checkpoint);
-    assert(!Array.from(fresh[1].layers.values()).some((l) => l.iw === 98));
+    assert(!Array.from(fresh[0].layers.values()).some((l) => l.iw === 98));
     restored.reply(mode(7));
     await settle();
+    fresh = clients.filter((r) => !r.closed);
+    fresh[1].hello();
     assert.strictEqual(count('hud') > 1, true);
-    assert.strictEqual(fresh[0].layers.size, 1);
-    assert(fresh[1].layers.size > 0);
+    assert.strictEqual(fresh[1].layers.size, 1);
+    assert(fresh[0].layers.size > 0);
     assert.strictEqual(frames.slice(checkpoint).filter((t) => t === 'hud').length, 1);
     console.log('PASS sleep -> wake, stale getter and callback discarded; new getter without driving input');
 
@@ -605,12 +693,14 @@ async function test() {
     condition(10);
     await delay(50);
     const outputs = clients.filter((c) => !c.closed);
+
     assert.strictEqual(outputs.length, 2);
     outputs.forEach((r) => r.hello());
     assert.strictEqual(awake.reads.length, 1);
     assert.strictEqual(awake.count, 1);
-    assert.strictEqual(outputs[0].layers.size, 1);
-    assert(outputs[1].layers.size > 0);
+    const hudOutput = outputs.find((c) => Array.from(c.layers.values()).some((box) => box.target === 'hud'));
+    assert(hudOutput && hudOutput.layers.size === 1);
+    assert(outputs.every((r) => r.layers.size > 0));
     // A silent notifier can be refreshed once, only with an exact token.
     const silent = only('VI');
     const key = 'statusGearboxDrive';
@@ -619,13 +709,14 @@ async function test() {
     assert.strictEqual(silent.count, 4);
     assert.strictEqual(silent.reads.length, 0);
     assert.notStrictEqual(silent.handlers[key], replaced);
-    const total = frames.length;
+    const beforeRecovery = frames.length;
     replaced({ statusActualStageDrive: 'P' });
-    assert.strictEqual(frames.length, total);
+    assert.strictEqual(frames.length, beforeRecovery);
     silent.handlers[key]({ statusActualStageDrive: 'R' });
-    assert.strictEqual(frames.length, total);
+    assert(!Array.from(hudOutput.layers.values()).some((v) => v.iw === 98 && v.visible !== false));
+    const afterMap = frames.length;
     await delay(530);
-    assert(frames.length > total);
+    assert(frames.length > afterMap);
     console.log('PASS bounded silent notifier recovery, old token discarded, no synthetic position');
     assert.deepStrictEqual([hu.settings.get('cluster'), hu.settings.get('hud'), hu.settings.get('hudX')], [true, true, 67]);
     console.log('PASS ignition end -> starting -> ready, no new overlay during switch-on, settings intact');
@@ -671,6 +762,21 @@ async function test() {
     assert.strictEqual(current('VI').length, 1);
     assert.strictEqual(current('MD').length, 1);
     console.log('PASS HUD-only VI/MD, no extra RPM, position precedence, session cleanup');
+    const orphan = only('NAV').handlers.guidanceState;
+    hu.settings.set('hud', false);
+    await settle();
+    assert(!current('NAV').length && clients.every((r) => r.closed));
+    assert(!background.traceRows()[5][1].includes('list'));
+    assert(background.traceRows().some((row) => row[1].includes('release')));
+    const beforeLate = clients.length;
+    orphan('ACTIVE');
+    orphan('INACTIVE');
+    output.hello();
+    await settle();
+    assert.strictEqual(clients.length, beforeLate);
+    assert(!output.layers.size);
+    assert(background.traceRows()[3][0].includes('OFF'));
+    console.log('PASS master OFF releases HUD, late route and renderer callbacks are inert');
     hu.ctx.app.emit('shutdown');
     await settle();
     assert(watches.every((w) => w.closed));

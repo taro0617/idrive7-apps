@@ -1,4 +1,12 @@
-# Drive Mode 0.1.67
+# Drive Mode 0.1.71
+
+## 순정 안내와 CHECK 진단
+
+앱은 저장된 HUD·계기판 스위치를 읽고 백그라운드에서 필요한 출력만 시작한다. CHECK → TRACE는 USB 없이도 열린다. TARO의 HUD 연결·레이어·해제 요청, MAP 배치와 경로 이벤트는 Next로 확인한다. TRACE는 TARO가 기록한 상태만 보여 준다. 순정 HUD의 화살표와 남은 거리는 실제 HUD에서 확인한다.
+
+순정 Guidance.guidanceState가 ACTIVE이면 TARO의 HUD 연결을 닫는다. 미수신·계산 중에는 이전 안내를 보관하지 않는다. 상세 MAP과 Auto Compact를 함께 켰을 때 ACTIVE에만 축소한다. 시동·서비스 복귀 시 알림을 등록하고 초기값을 최대 한 번 읽는다. 카메라 목록 조회는 카메라 기능이 켜진 경우 별개로 동작한다. CarPlay·Android Auto의 개별 상태는 조회하지 않는다.
+
+CHECK → TRACE → FLAP LOG는 기존 동작 시점과 오류, 제어 응답, 피드백을 보여 준다. 페이지를 열어도 진단 요청이 발생하지 않는다. OEM ACK는 ECU의 제어권 반환 응답이다. 실제 이동량은 미확인이다. [검증 절차](VALIDATION.md)
 
 ## USB Debug
 
@@ -15,6 +23,11 @@ Runtime이 체크박스 두 개를 저장한다. 앱을 다시 시작하면 설�
 
 ## HUD Drive Logic · Gear Display
 
+HUD Settings에서 HUD COMFORT Enable을 끄면 실제 COMFORT 계열의 드라이브 모드만 숨긴다. 기본 ON이다. HUD Drive Mode Preview는 별도로 선택한 보정 이미지를 보여준다. 일반 표시와 Preview 모두 순정 안내 ACTIVE일 때 양보한다.
+
+HUD Drive Mode Opacity (%)와 Drive Logic → HUD Drive Logic Opacity (%)는 각각 0~100%, 5% 단위이며 기본값은 100%다. 100%는 원본 알파를 유지하고 0%에서는 해당 이미지를 숨긴다. DL의 꺼진 단계는 선택한 값의 절반이다. 순정 표시와 P/R/N, 카메라, Shift Light에는 배율을 적용하지 않는다.
+
+
 HUD 메인 스위치를 켠 뒤 HUD Settings에서 두 기능을 각각 사용한다. 처음 설치하면 각 Enable과 Preview는 OFF다.
 
 | 메뉴 | 주행 중 표시 | 정차 위치 확인 |
@@ -26,7 +39,7 @@ HUD BENCH(./hud_run.sh)는 Gear Position 미선택 또는 D에서도 Preview를 
 
 두 Preview는 차량에서 P가 확인됐을 때 해당 Enable과 별개로 작동한다. 서로 전환하면 앞의 견본은 꺼진다. P 이탈, 위치 유효성 상실, 재시작, 절전 시 해제한다. 실제 P/R/N에서는 일반 DL 단계를 지운다. D/S/수동에서는 전진 단수와 프로그램 문자를 그리지 않는다. 차량의 순정 기어 레이어는 계속 차량이 관리한다.
 
-HUD Settings → Drive Logic → HUD Drive Logic X는 -307~+120px까지 1px씩 조정한다. 기본 -120은 유지한다. -307에서 아이콘 왼쪽 끝이 가시창 X=0에 맞는다. Drive Logic Y와 Gear Display X/Y는 기존 ±120px 범위다. 음수는 왼쪽·위쪽이며 0은 원래 위치다. MGU 목록과 BENCH에서 변경하면 즉시 적용되며 저장된다. HUD Settings의 기본값 복원은 HUD 전체에 적용된다. 기어 X/Y 기본값은 -115/+25, Drive Logic은 -120/0이다. HUD와 MAP은 P/R/N이 500ms 지속된 뒤 문자를 표시하고 전진·미확인·해제 시 즉시 숨긴다. 저장값은 업그레이드할 때 유지한다.
+HUD Settings → Drive Logic → HUD Drive Logic X는 -307~+120px까지 1px씩 조정한다. 기본값은 -130px이다. -307에서 아이콘 왼쪽 끝이 가시창 X=0에 맞는다. Drive Logic Y와 Gear Display X/Y는 기존 ±120px 범위다. 음수는 왼쪽·위쪽이며 0은 원래 위치다. MGU 목록과 BENCH에서 변경하면 즉시 적용되며 저장된다. HUD Settings의 기본값 복원은 HUD 전체에 적용된다. 기어 X/Y 기본값은 -115/+25, Drive Logic은 -120/0이다. HUD와 MAP은 P/R/N이 500ms 지속된 뒤 문자를 표시하고 전진·미확인·해제 시 즉시 숨긴다. 저장값은 업그레이드할 때 유지한다.
 
 | 대상 | 가시창 기준 중심 | 800×480 기준 중심 | 레이어 |
 |---|---|---|---|
@@ -136,7 +149,7 @@ Cluster Settings → [Gear X Offset](GEAR.md)에서 Gear Number X(자동·패들
 - P/R/N과 D의 위치, 자동 단수 슬롯, 수동 숫자와 DL 및 구분선은 [gear.js](gear.js)에 고정한다.
 - 일반은 하단 바 아래 13px를 배치 기준으로 쓴다. 기존 대비 -4px를 한 번만 적용한다. 중심 X427/544/667, 아이콘과 문구는 원본 PNG 폭·높이 100%, Icon to Text 기본 16px다.
 - 경로 안내 중에는 엔진 아이콘 62×57과 가로 문구 6종을 원본 100%로 표시한다. 아이콘의 가시 오른쪽 끝에서 문구와 블록을 정렬하며, 블록 86×8 및 겹침 5px를 유지한다. Compact Text X/Y는 +2/-4다. 일반용 배율과 위치를 더하지 않는다.
-- HUD 기준점 (62,200)에서 이미지 좌상단은 (182,295)이며 크기는 40×5px이다.
+- HUD 기준점 (62,200)에서 이미지 좌상단은 (182,296)이며 크기는 36×4px이다.
 
 [기어 배치](gear.js)는 자동 1~8단 공용 슬롯과 D의 기준점을 사용한다. 수동 숫자는 D를 대신하며 DL은 같은 자리에 남는다. [리소스와 신호](GEAR.md)를 참고한다.
 
@@ -173,7 +186,7 @@ Drive Mode Position에서는 축소 모드의 Compact Mode X/Y만 1px 단위 ±5
 
 [hud.js](hud.js)는 [panel.js](panel.js)의 분류를 공유한다. assets/hud/drive_mode/drive_mode_<mode>_hud.png의 comfort, eco, sport, sport_plus, sport_individual 다섯 장을 로컬 빌드에서 gear.pack에 담는다. 일반 SPORT는 sport를 쓴다. COMFORT는 흰색 사선을 쓴다. 미확인 또는 신호 무효 시 모드 이미지를 숨긴다.
 
-최초 표시 때 RGBA8 다섯 장을 캐시한다. 각 이미지의 40×5px 크기와 알파를 그대로 유지하고 모드가 달라지면 같은 레이어의 픽셀을 교체한다. HUD Settings → HUD Drive Mode Preview에서 모드를 선택하고 OFF로 돌리면 최신 FES 상태가 적용된다. 시작 및 절전 복귀 시 Preview는 OFF다.
+최초 표시 때 RGBA8 다섯 장을 캐시한다. 각 이미지의 36×4px 크기와 알파를 그대로 유지하고 모드가 달라지면 같은 레이어의 픽셀을 교체한다. HUD Settings → HUD Drive Mode Preview에서 모드를 선택하고 OFF로 돌리면 최신 FES 상태가 적용된다. 시작 및 절전 복귀 시 Preview는 OFF다.
 
 ## MGU 미세 조정
 
@@ -186,13 +199,16 @@ MAIN의 왼쪽은 각 표시의 독립 토글, 오른쪽은 대상별 설정이�
 | Cluster Settings | clusterIcon | MAP Drive Mode Icon | ON | ON/OFF |
 | HUD Settings | hudX | Drive Mode Position X | 62 | -120–149 |
 | HUD Settings | hudY | Drive Mode Position Y | 200 | -97–280 |
+| HUD Settings | hudComfortEnabled | HUD COMFORT Enable | ON | ON / OFF |
+| HUD Settings | hudModeOpacity | HUD Drive Mode Opacity (%) | 100 | 0~100, 5% |
+| HUD Settings → Drive Logic | hudDriveLogicOpacity | HUD Drive Logic Opacity (%) | 100 | 0~100, 5% |
 | HUD Settings | hudModePreview | HUD Drive Mode Preview | OFF | ECO / SPORT / SPORT PLUS / SPORT INDIVIDUAL / COMFORT |
 
 저장된 hudX, hudY 및 HUD 스위치를 유지한다. 좌표 변경은 레이어 이동으로 처리한다.
 
 - 이전 clusterMap과 panel 좌표는 저장 호환용 숨김 설정이다. Reset은 표시 중인 설정만 복구한다.
 - HUD 가시 창의 왼쪽 위를 원점으로 흰 선 왼쪽 끝을 지정한다. 음수는 가시 창 바깥을 향하므로 실차에서 잘릴 수 있다.
-- [Hud.x/y](hud.js)에서 (120+X, 100+Y−5)으로 변환해 기준선 바로 위에 배치한다. 1px 단위로 조정한다.
+- [Hud.x/y](hud.js)에서 (120+X, 100+Y−4)으로 변환해 기준선 바로 위에 배치한다. 1px 단위로 조정한다.
 - [layout.js](layout.js)는 0.1.3 절대 X 150–200, Y 300–350을 축별 상대 좌표로 이관한다.
 - HUD 조정 범위는 속도·Sport RPM 예약 구역과 겹친다. 순정선과 실제 겹치는지, 속도·경고를 가리지 않는지는 차종과 표시 레이어 순서에 따라 달라진다. 경고 우선권을 해제하지 않는다. 승인된 정차 확인 전에는 HUD를 OFF로 유지한다.
 

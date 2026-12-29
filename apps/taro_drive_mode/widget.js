@@ -47,6 +47,8 @@ class Widget {
         if (!this.value || !this.client || !this.client.ready || this.blocked) return;
         const first = !this.hasImage();
         this.draw();
+        if (first && this.hasImage() && this.audit) this.audit(this.target === 'hud' ? 'HUD' : 'MAP',
+            'request ' + this.value + ' / yield=1 guide_hold=0');
         if (first && this.hasImage()) this.trace('first frame queued');
     }
 
@@ -59,6 +61,7 @@ class Widget {
     prepare() {
         if (this.client) return;
         this.blocked = false;
+        if (this.audit) this.audit(this.target === 'hud' ? 'HUD' : 'MAP', 'connect / ' + (this.value || 'waiting'));
         this.trace('connect');
         const cr = this.client = new ClusterRender('taro_drive_mode', process.env.HUD_CLUSTER_SOCKET);
         // One deferred replay per layout. Never request vehicle data on a
@@ -80,6 +83,7 @@ class Widget {
             if (!this.hasImage()) this.present();
         });
         cr.on('layer', (ref, status) => {
+            if (this.audit && this.owns(ref)) this.audit(this.target === 'hud' ? 'HUD' : 'MAP', 'layer #' + ref + ' ' + status);
             if (this.debug && this.debug.ready) this.debug.event('renderer.layer', { target: this.target, ref, status },
                 status === 'error' ? 'error' : null, this.target + ':' + ref);
             if (!this.owns(ref)) return;
@@ -88,6 +92,8 @@ class Widget {
         });
         cr.on('target', (name, status, holder, reason, guideDisabled, disabled) => {
             if (name !== this.target) return;
+            if (this.audit) this.audit(this.target === 'hud' ? 'HUD' : 'MAP',
+                'target ' + status + ' guideOff=' + Number(!!guideDisabled) + ' ' + String(reason || '').slice(0, 32));
             if (this.debug) this.debug.event('renderer.target', { name, status, disabled }, disabled ? 'error' : null, name);
             // The target event describes our surface, not the visibility of the car's BC widget.
             if ((!this.debug || !this.debug.enabled) && (name !== 'hud' || disabled || this.blocked || status !== 'active')) this.log.info(name + ' target: ' + status + ' ' + (reason || ''));
@@ -103,6 +109,7 @@ class Widget {
         });
         // Forget replay data before the next hello, which can advertise different sizes.
         cr.on('disconnected', () => {
+            if (this.audit) this.audit(this.target === 'hud' ? 'HUD' : 'MAP', 'socket disconnected');
             if (this.debug) this.debug.event('renderer.disconnected', { target: this.target }, 'error');
             this.trace('disconnected');
             this.drop();
@@ -118,6 +125,7 @@ class Widget {
     x() { return coordinate(this.settings, this.prefix + 'X'); }
     y() { return coordinate(this.settings, this.prefix + 'Y'); }
     height() { return this.ih; }
+    modeOpacity() { return 1; }
 
     place() {
         if (!this.ref) return;
@@ -155,7 +163,7 @@ class Widget {
             this.lastH = this.height();
             this.ref = cr.image({
                 // Order within the renderer only. Keep alerts above the icon.
-                target: this.target, klass: this.target === 'hud' ? 'ambient' : 'overlay', z: -1000, opacity: 1,
+                target: this.target, klass: this.target === 'hud' ? 'ambient' : 'overlay', z: -1000, opacity: this.modeOpacity(),
                 x: this.lastX, y: this.lastY, w: this.width, h: this.lastH, iw: this.iw, ih: this.ih,
                 exclusive: false, contend: false, yield: true, guide_hold: false,
             });
@@ -190,6 +198,7 @@ class Widget {
         this.client.removeAllListeners();
         this.client.close();
         this.client = null;
+        if (this.audit) this.audit(this.target === 'hud' ? 'HUD' : 'MAP', 'release / drop + close');
     }
 }
 

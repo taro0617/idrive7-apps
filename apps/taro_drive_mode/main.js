@@ -13,6 +13,42 @@ function background(ctx) {
     const settings = ctx.settings;
     const { UsbDebug } = require('./usb_debug');
     const debug = new UsbDebug();
+    // Small, volatile CHECK trace. Keep this independent of the USB queue and
+    // never forward SDK payloads, diagnostic packets or addresses to the UI.
+    let firstFailure = '', feedback = '--', handBack = 'No return ACK this session';
+    const history = { HUD: [], MAP: [], NAV: [], flap: [] };
+    const issue = /NRC|TIMEOUT|INVALID SAMPLE|NO VALID|ERROR|UNAVAILABLE|CONFLICT|LOST|UNSUPPORTED|FAILED|BUSY|REFUSED/;
+    const line = (topic, message) => {
+        const rows = history[topic];
+        if (!rows || (rows.length && rows[0].message === message)) return;
+        rows.unshift({ at: Date.now(), message });
+        if (rows.length > 12) rows.pop();
+    };
+    // Observe existing controller events even with the disk writer disabled.
+    debug.observeExhaust = (topic, data) => {
+        let note;
+        if (topic === 'exhaust.request') note = 'request ' + data.operation;
+        else if (topic === 'exhaust.response') note = data.operation + ' ' +
+            (data.negativeCode !== undefined ? 'NRC ' + data.negativeCode : data.valid ? 'ACK' : 'NO VALID REPLY');
+        else if (topic === 'exhaust.feedback') {
+            const valid = Number.isFinite(data.percent) && data.percent >= 0 && data.percent <= 100;
+            note = data.family + (valid ? ' sample ' + data.percent.toFixed(1) + '%' : ' INVALID SAMPLE');
+        }
+        else if (topic === 'exhaust.error') note = data.timeout ? 'TIMEOUT' : 'TRANSPORT ERROR';
+        else note = data.stage || data.status || data.request || data.result;
+        if (!note) return;
+        if (topic === 'exhaust.feedback') feedback = note;
+        if (data.operation === 'OEM' && topic === 'exhaust.request') handBack = 'Waiting for OEM reply';
+        if (data.operation === 'OEM' && topic === 'exhaust.response') handBack = note;
+        if (topic === 'exhaust.state' && data.status === 'OEM FAILED') handBack = 'OEM unconfirmed';
+        if (topic === 'exhaust.state' && data.status === 'OFF' && handBack === 'Awaiting hand-back') handBack = 'No confirmed return';
+        if (topic === 'exhaust.state' && data.state === 'OEM') handBack = 'OEM ACK (control only)';
+        if (topic === 'exhaust.state' && data.status === 'LINK LOST') handBack = 'Link lost / unconfirmed';
+        const rejected = topic === 'exhaust.state' && data.state === 'UNKNOWN' &&
+            !['CHECKING', 'RETURNING', 'OFF'].includes(data.status);
+        if (!firstFailure && (rejected || issue.test(note))) firstFailure = note;
+        line('flap', note);
+    };
     const events = require('./debug_events');
     debug.bind(settings, ctx.spec.settings);
     // Kit loads persisted Settings before background(), including autostart
@@ -43,6 +79,7 @@ function background(ctx) {
     const panel = new Panel(ctx.log, settings, lights);
     hud.debug = hud.strip.debug = debug;
     panel.debug = panel.detail.debug = debug;
+    hud.audit = panel.audit = line;
     const diag = diagnostics(Date.now);
     const model = diag.model;
     const active = new Map();
@@ -55,6 +92,7 @@ function background(ctx) {
     specs.push(speedInput);
     let withCamera = false;
     let state = null, listener, stopped = false, paused = false, checkVisible = false;
+    let nativeRoute = 'Unknown';
     const nativeSignals = ctx.signals.hasNative && ctx.signals.hasNative();
     const liveSession = () => !stopped && !paused && !sleeping && !ignitionOff;
     const exhaustLive = () => liveSession() && !starting && (!nativeSignals || ignitionKnownOn);
@@ -72,13 +110,15 @@ function background(ctx) {
     if (settings.get('exhaustFlap')) settings.set('exhaustFlap', false, 'app');
     let flapLink = null;
     try { flapLink = linkFor(ctx, exhaustLive, debug); }
-    catch (_) { flapLink = null; }
+    catch (_) { firstFailure = 'ADAPTER INIT ERROR'; flapLink = null; }
+    const linkIssue = !flapLink && (history.flap.length ? history.flap[0].message : firstFailure || 'NO NATIVE LINK');
     const exhaust = new Exhaust(flapLink, () => {
-        if (debug.ready) debug.event('exhaust.state', {
+        debug.event('exhaust.state', {
             state: exhaust.confirmed, requested: exhaust.requested, owned: exhaust.owner, status: exhaust.message
         }, exhaust.confirmed === 'UNKNOWN' && exhaust.message !== 'OFF' ? 'error' : null);
         if (stopped) return;
         if (settings.get('exhaustFlap') !== exhaust.requested) settings.set('exhaustFlap', exhaust.requested, 'app');
+        line('flap', 'switch ' + (settings.get('exhaustFlap') ? 'ON' : 'OFF') + ' / ' + exhaust.confirmed);
         if (exhaust.changeUI) exhaust.changeUI();
         cluster();
     });
@@ -147,8 +187,14 @@ function background(ctx) {
             ' MAP=' + panel.value + ' HUD=' + enabled('hud'));
     }
 
+    // Give native guidance the whole HUD, including camera/preview and
+    // gear layers. Never acquire a surface just to await the first FES sample.
+    function hudAllowed() {
+        return enabled('hud') && outputReady(hud) && nativeRoute !== 'Active';
+    }
+
     function hudLight() {
-        return outputReady(hud) && enabled('hud') ? lights.display('hud') : null;
+        return hudAllowed() ? lights.display('hud') : null;
     }
 
     let nextCheckSample = 0;
@@ -170,13 +216,15 @@ function background(ctx) {
 
     function paint() {
         const current = liveSession() ? state : null;
-        const on = outputReady(hud) && enabled('hud');
+        const on = hudAllowed();
         const preview = settings.get('hudModePreview');
         const icon = !on ? null : preview && preview !== 'off' ? hud.modeSprite(preview) :
             current && current.quality === 'valid' ? hud.visual(current.name) : null;
         const frame = hudLight();
-        if (nativeSignals && on && !current && !icon && frame === null && !hud.value) hud.prepare();
-        else hud.render(icon, frame);
+        if (hud.value && !on) line('HUD', 'release: ' + (!enabled('hud') ? 'master OFF' :
+            !liveSession() ? 'session inactive' : nativeRoute === 'Active' ? 'BMW ACTIVE' : 'startup'));
+        if (on) hud.render(icon, frame);
+        else hud.render(null, null, null);
         if (debug.ready) debug.event('output.hud', { mode: icon, frame, reason: lights.reason }, null, 'hudFrame');
         if (active.has('FES') && checkVisible) diag.fes(current && current.value);
         if (listener) listener(current);
@@ -217,6 +265,12 @@ function background(ctx) {
 
     function cluster() {
         const view = snapshot(model, state);
+        const changedRoute = nativeRoute !== view.guidance;
+        nativeRoute = view.guidance;
+        if (changedRoute) {
+            line('NAV', 'BMW ' + nativeRoute);
+            paint();
+        }
         if (debug.ready) debug.event('gear.decoded', {
             position: view.position, selector: view.selector, gear: view.gear, mode: view.mode, shift: view.shift,
             dl: view.step, program: view.program, guidance: view.guidance
@@ -238,10 +292,13 @@ function background(ctx) {
         if (debug.ready) debug.event('output.cluster', { layout: panel.value, on, mode: state && state.name,
             gear: view.gear, engine: view.engine, engineSource: view.engineLabel, steering: view.steering, suspension: view.suspension,
             visible: panel.hasImage() }, null, 'clusterFrame');
+        if (previous !== panel.value) line('MAP', (panel.value || 'off') + ' / ' +
+            (!on ? 'master or session off' : !detail() ? 'icon only' :
+            nativeRoute === 'Active' ? 'guidance' : 'normal ' + nativeRoute));
         if (previous !== panel.value) init('MAP layout=' + panel.value + ' subscribed VI=' + active.has('VI') +
             ' MD=' + active.has('MD') + ' FES=' + active.has('FES'));
         diagnoseShift();
-        const hudOn = outputReady(hud) && enabled('hud');
+        const hudOn = hudAllowed();
         let mark = null;
         const letterPreview = enabled('hudGearPreview');
         const calibrating = letterPreview || enabled('hudDriveLogicPreview');
@@ -250,7 +307,7 @@ function background(ctx) {
                 if (enabled(key)) settings.set(key, false, 'app');
             }
         }
-        if (benchSample && calibrating && outputReady(hud) && !starting) {
+        if (benchSample && calibrating && outputReady(hud) && !starting && nativeRoute !== 'Active') {
             mark = benchSample(letterPreview, view);
         } else if (hudOn && !starting) {
             // Only a confirmed P permits a calibration sample on a vehicle.
@@ -262,7 +319,7 @@ function background(ctx) {
             mark = null;
         }
         hud.setFrame(hudLight(), mark);
-        if (nativeSignals && on && !state && (detail() || enabled('clusterIcon'))) panel.prepare();
+        if (nativeSignals && on && !state && !panel.value && (detail() || enabled('clusterIcon'))) panel.prepare();
         if (!checkVisible) return;
         const rows = [];
         rows.push(['Shift raw / RPM / program', [rawRpm, lights.rpm, lights.mode].map((v) => v == null ? '?' : String(v)).join(' / ')]);
@@ -320,6 +377,12 @@ function background(ctx) {
             }
             if (id === 'FES') return fes(payload);
             const f = model[id].fields[index];
+            if (id === 'NAV') {
+                f.receivedAt = Date.now();
+                f.lastValue = payload && typeof payload === 'object' ?
+                    (payload.name === undefined ? payload.value : payload.name) : payload;
+                line('NAV', f.sync + ' ' + String(f.lastValue).slice(0, 36));
+            }
             if (id === 'MD' || id === 'PT') {
                 const old = f.changes, wasLive = f.live;
                 diag.data(id, index, payload);
@@ -343,6 +406,7 @@ function background(ctx) {
             cluster();
         },
         availability(id, value) {
+            if (id === 'NAV') line('NAV', value);
             debug.event('service', { id, value }, /Failed|Unsupported|Offline/.test(value) ? 'error' : null, id);
             if (id === 'SPEED') {
                 if (value !== 'Online') cameras.input('speed', null);
@@ -403,6 +467,10 @@ function background(ctx) {
         const expanded = live && detail();
         const hudRpm = live && enabled('hud') && enabled('hudShiftEnabled') && !enabled('hudShiftPreview');
         const hudLive = live && enabled('hud');
+        if (!hudLive && (hud.client || hud.value)) {
+            line('HUD', 'release: ' + (!live ? 'session inactive' : 'master OFF'));
+            hud.render(null, null, null);
+        }
         const canPreview = live && (benchSample || hudLive);
         const hudLogic = (hudLive && enabled('hudDriveLogicEnabled')) ||
             (canPreview && benchSample && enabled('hudDriveLogicPreview'));
@@ -417,7 +485,7 @@ function background(ctx) {
             const id = def.id;
             let wanted = checking || expanded;
             if (id === 'SPEED') wanted = needCamera;
-            else if (id === 'NAV') wanted = wanted || needCamera;
+            else if (id === 'NAV') wanted = live && (expanded || needCamera || hudLive);
             else if (id === 'RPM') wanted = needRpm;
             else if (id === 'MD') wanted = wanted || hudRpm || hudLogic;
             else if (id === 'VI') wanted = wanted || hudRpm || hudLogic || hudPosition;
@@ -466,7 +534,16 @@ function background(ctx) {
             return settings.set(key, exhaust.requested, 'app');
         }
         if (!key || ['hud', 'cluster', 'clusterDetail', 'clusterIcon', 'clusterAuto'].includes(key)) return sync();
-        if (key === 'hudModePreview') return paint();
+        if (key === 'hudModePreview' || key === 'hudComfortEnabled') return paint();
+        if (key === 'hudModeOpacity') {
+            if (hud.modeIcon && hud.modeOpacity()) return hud.updateModeOpacity();
+            return paint();
+        }
+        if (key === 'hudDriveLogicOpacity') {
+            if (hud.mark && /^[PRN]$/.test(hud.mark)) return;
+            if (hud.mark && hud.logicOpacity()) return hud.moveIndicator();
+            return cluster();
+        }
         if (key.startsWith('hudGear') || key.startsWith('hudDriveLogic')) {
             if (key.endsWith('Preview') && enabled(key)) {
                 const other = key === 'hudGearPreview' ? 'hudDriveLogicPreview' : 'hudGearPreview';
@@ -503,6 +580,7 @@ function background(ctx) {
         if (!model[s.id]) model[s.id] = { availability: 'Unknown', fields: (s === nav ? combined : s).fields.map(() => ({ status: 'Waiting' })) };
     });
     function restart(reason) {
+        line('HUD', 'session ' + reason);
         debug.event('session', { reason, live: liveSession(), sleeping, paused, ignitionOff, starting });
         if (!liveSession() || starting) {
             clearTests();
@@ -571,8 +649,44 @@ function background(ctx) {
         }
     };
     restart('startup');
+    function traceRows() {
+        const navState = model.NAV, f = navState.fields[0];
+        const time = (ms) => ms ? new Date(ms).toTimeString().slice(0, 8) : '--';
+        const last = (name) => history[name].slice(0, 6).map((e) => [name + '   ' + time(e.at), e.message]);
+        const service = (id) => active.has(id) ? 'watch' : 'off';
+        const layout = (widget) => {
+            const connection = !widget.client ? 'closed' : widget.blocked ? 'blocked' : widget.client.ready ? 'ready' : 'connecting';
+            return [connection, widget.hasImage() ? 'layers' : 'empty', widget.value || '-'].join(' / ');
+        };
+        const reason = !enabled('hud') ? 'master OFF' : !liveSession() ? 'session inactive' :
+            starting ? 'starting' : nativeRoute === 'Active' ? 'give way to guidance' :
+            hud.client ? 'overlay requested' : 'no content';
+        const result = [
+            ['Guidance.guidanceState', navState.availability + ' / ' + (active.has('NAV') ? (f.sync || 'waiting') : 'unsubscribed')],
+            ['Last raw / received', String(f.lastValue === undefined ? '--' : f.lastValue).slice(0, 36) + ' / ' + time(f.receivedAt) + ' / ' + (f.live ? 'live' : 'invalid')],
+            ['BMW / CarPlay / AA', nativeRoute + ' / not queried / not queried'],
+            ['HUD / ' + reason, layout(hud)],
+            ['MAP / ' + (detail() ? 'detail requested' : 'detail off'), layout(panel)],
+            ['Route / Camera / Flap', service('NAV') + ' / ' + (cameras.stopQuery ? 'list' : 'off') + ' / ' + exhaust.message],
+        ];
+        result.push(['TARO layers only', 'HUD ambient / MAP overlay / no OEM mode command']);
+        for (const name of ['HUD', 'NAV', 'MAP']) {
+            const rows = last(name);
+            result.push(...rows);
+        }
+        return result;
+    }
     return {
-        stop, debug, check: diag,
+        stop, debug, traceRows, check: diag,
+        flapHistory() {
+            const rows = history.flap.map((e) => [new Date(e.at).toTimeString().slice(0, 8), e.message]);
+            return [['Native / control link', (nativeSignals ? 'native' : 'mock') + ' / ' + (flapLink ? 'present' : 'unavailable')],
+                ['Controller / reply', exhaust.message + ' / ' + exhaust.confirmed],
+                ['Preconditions', 'ignition=' + (ignitionKnownOn ? 'on' : '?') + ' live=' + exhaustLive() + ' pending=' + exhaust.pending],
+                ['Last sample / travel', feedback + ' / travel unverified'],
+                ['Last return', handBack],
+                ['First issue / tap', firstFailure || linkIssue || '--']].concat(rows);
+        },
         cameraAxis(key) {
             const { cameraAxis, cameraFrame } = require('./map_camera');
             const anchor = panel.detail.lightLayout || require('./layout').mapShiftLayout(
@@ -595,15 +709,29 @@ function background(ctx) {
         },
         previewIcon, readFlap, testVisible,
         toggleExhaust() {
+            firstFailure = '';
+            history.flap.length = 0;
+            if (!exhaust.requested) feedback = '--';
+            handBack = exhaust.requested ? 'Awaiting hand-back' : 'No return ACK for this tap';
+            line('flap', 'MAIN: click');
+            if (exhaust.pending && !exhaust.requested) {
+                firstFailure = 'BUSY';
+                line('flap', firstFailure);
+            }
             debug.event('exhaust.user', { request: exhaust.requested ? 'OEM' : 'OPEN' });
             // Hand-back never needs a gear, screen or prior check-page visit.
             if (exhaust.requested) return exhaust.request(false);
             if (!flapLink) {
+                firstFailure = linkIssue || 'NO NATIVE LINK';
+                line('flap', firstFailure);
                 if (nativeSignals) exhaust.publish('UNKNOWN', 'NO NATIVE LINK');
                 return;
             }
-            if (reading) return exhaust.publish('UNKNOWN', 'READ IN PROGRESS');
-            if (flapLink && !exhaustLive()) return exhaust.publish('UNKNOWN', 'IGNITION UNKNOWN');
+            if (reading || !exhaustLive()) {
+                firstFailure = reading ? 'READ IN PROGRESS' : 'IGNITION UNKNOWN';
+                line('flap', firstFailure);
+                return exhaust.publish('UNKNOWN', firstFailure);
+            }
             endPreview();
             exhaust.request(true);
         },

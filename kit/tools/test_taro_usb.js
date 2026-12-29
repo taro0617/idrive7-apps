@@ -17,7 +17,15 @@ async function kernel() {
     let id = '321', device = '/sys/devices/usb1/1-5/host2/block/sda/sda1';
     let table = '321 10 8:1 / /media/usb0 rw - vfat /dev/sda1 rw';
     const made = [];
-    fake.readFile = (name, enc, done) => done(null, name === '/proc/self/mountinfo' ? table : 'mnt_id:\t' + id);
+    let mounts = '', visibleDev = 2049, fdDev = 2049, idAvailable = true;
+    fake.readFile = (name, enc, done) => {
+        if (name === '/proc/mounts') return done(null, mounts);
+        if (name === '/proc/self/mountinfo') return done(null, table);
+        done(null, idAvailable ? 'mnt_id:\t' + id : 'pos:\t0');
+    };
+    fake.lstat = (name, next) => next(null, { dev: visibleDev, isDirectory: () => true });
+    fake.stat = (name, next) => next(null, { dev: 1 });
+    fake.fstat = (file, next) => next(null, { dev: fdDev });
     fake.realpath = (name, done) => done(null, device);
     fake.mkdir = (name, mode, done) => { made.push(name); done(); };
     fake.fdatasync = (n, done) => done();
@@ -71,6 +79,7 @@ async function kernel() {
     const before = made.length;
     fake.readdir = (name, next) => next(null, ['other.txt', 'notes.jsonl', '../' + filename].concat(
         Array.from({ length: 7 }, (_, n) => filename.replace('010203', '01020' + n))));
+    const directoryStat = fake.lstat;
     fake.lstat = (name, next) => next(null, { isFile: () => !name.endsWith('010200.jsonl'), size: 2345 });
     const first = await backend.list(mount, folders[0], 0);
     assert(first.pages === 2 && first.rows.length === 5 && first.rows[0].name.endsWith('010206.jsonl'));
@@ -79,12 +88,47 @@ async function kernel() {
     assert.strictEqual(second.rows.length, 1);
     assert.strictEqual(made.length, before);
     await assert.rejects(backend.list(mount, '../../', 0), /PATH/);
+    fake.lstat = directoryStat;
     table = table.replace('rw -', 'ro -');
     assert(!(await backend.detect()).writable);
     device = '/sys/devices/platform/soc/mmc0';
     assert.strictEqual(await backend.detect(), null);
     table = '';
+    await assert.rejects(backend.detect(), /MOUNT_TABLE/);
+    mounts = '/dev/root / ext4 rw 0 0';
     assert.strictEqual(await backend.detect(), null);
+    // Real Live Data path contract: no sysfs, no mountinfo, no fdinfo.
+    mounts = '/dev/sdb1 /media/usb0 texfat rw,nosuid 0 0';
+    fake.realpath = (name, done) => done(Object.assign(new Error(), { code: 'EACCES' }));
+    const fallback = await backend.detect();
+    assert(fallback && fallback.writable && fallback.root === '/media/usb0');
+    await backend.verifyAccess(fallback, folders[0]);
+    const prior = made.length;
+    fdDev = 1;
+    await assert.rejects(backend.create(fallback, folders[0], filename), /MOUNT_CHANGED/);
+    assert.strictEqual(made.length, prior);
+    visibleDev = 1;
+    await assert.rejects(backend.detect(), /MOUNT_CHANGED/);
+    visibleDev = fdDev = 2049;
+    mounts = '/dev/sdb1 /media/usb texfat ro,nosuid 0 0\n/dev/disk/by-label/TARO /media/usb2 texfat rw,nosuid 0 0';
+    table = '340 10 8:1 / /media/usb2 rw - texfat /dev/disk/by-label/TARO rw';
+    const alias = await backend.detect();
+    assert(alias && alias.root === '/media/usb2' && alias.writable);
+    idAvailable = false;
+    await backend.verifyAccess(alias, folders[0]);
+    mounts = '/dev/sdb1 /media/usb texfat ro,nosuid 0 0';
+    assert(!(await backend.detect()).writable);
+    mounts = '/dev/sdb1 /media/usb-backup vfat rw 0 0';
+    assert.strictEqual(await backend.detect(), null);
+    let probe;
+    table = '';
+    mounts = '/dev/sdb1 /mnt/usb0 exfat rw 0 0';
+    assert.strictEqual(await backend.detect((v) => { probe = v; }), null);
+    assert(probe.root === '/mnt/usb0' && probe.stage === 'path filter');
+    mounts = '';
+    await assert.rejects(backend.detect((v) => { probe = v; }), /MOUNT_TABLE/);
+    assert(probe.stage === 'mount table');
+    console.log('PASS Live Data proc mounts, texfat, aliases, multiple sticks, missing sysfs/mnt_id, internal path rejection');
     console.log('PASS mock mountinfo, sysfs, access flags and detach before mkdir; no fallback');
 }
 
@@ -121,9 +165,11 @@ async function test() {
     io.verifyAccess = async () => { throw Object.assign(new Error(), { code: 'EACCES' }); };
     await tick();
     assert.strictEqual(d.access, 'No access');
+    assert.deepStrictEqual([d.probe.root, d.probe.stage, d.probe.code], [stick.root, 'access', 'EACCES']);
     io.verifyAccess = async () => {};
     await tick();
     assert.strictEqual(d.access, 'Writable');
+    assert.strictEqual(d.probe.stage, 'access');
     assert(!opened && !d.enabled && !d.ready);
     d.page(false);
     stick = null;
@@ -180,6 +226,8 @@ async function test() {
     d.event('discard', {});
     await tick();
     assert(!d.ready && d.state === 'ENOSPC' && d.written === previous);
+    assert.strictEqual(d.probe.code, 'ENOSPC');
+    assert(d.probe.stage.includes('write'));
     error = null;
     d.configure(true, 'ERROR', folders[0]);
     await tick();

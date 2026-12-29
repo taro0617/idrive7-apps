@@ -40,8 +40,12 @@ function attach(signals, diag, definition, instance) {
     }
     // One deadline per missing field, including the gap between cycles.
     // A healthy event-only field has no age limit and no scheduled work.
+    // Only the route state on Guidance is snapshot + event. Its camera
+    // sibling and the drivetrain keep their existing recovery policy.
+    const isRoute = (i) => id === 'NAV' && fields[i] === 'guidanceState';
     function recover(i) {
         const job = tasks[i], f = records[i], p = proxy, session = epoch;
+        if (isRoute(i)) return;
         if (closed || !online || !job.installed || job.timer || job.seen === session || job.busy || job.pending === session) return;
         const attempt = job.attempt || 0;
         if (attempt >= 9) {
@@ -130,6 +134,11 @@ function attach(signals, diag, definition, instance) {
             if (!current()) return recover(i);
             if (diag.debug) diag.debug.event('getter.failed', { id, field: fields[i], attempt: attempt + 1,
                 timeout: /timed? ?out/i.test(String(err)) }, 'error');
+            if (isRoute(i)) {
+                f.sync = 'Getter failed / await notification';
+                report('guidanceState initial read failed; wait for event');
+                return;
+            }
             report(fields[i] + ' getter failed attempt=' + (attempt + 1));
             if (job.tracked) {
                 f.sync = job.attempt >= 9 ? 'Read failed' : 'Retry';

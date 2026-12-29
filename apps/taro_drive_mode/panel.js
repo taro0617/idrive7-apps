@@ -42,11 +42,11 @@ class Panel extends Widget {
     render(on, state, view) {
         const preview = on && this.settings.get('clusterShiftPreview') === true;
         const requested = on && (preview || this.settings.get('clusterDetail') === true);
-        const idle = view.guidance === 'Idle';
+        const idle = view.guidance !== 'Active';
         // Ignore an empty startup snapshot, even if guidance synchronizes first.
         const allowed = requested && idle && (preview || view.gear !== '--' || view.engine !== '--' || view.mode !== 'Unknown' || !!view.step);
         const compact = on && this.settings.get('clusterIcon') !== false &&
-            (!requested || this.settings.get('clusterAuto') !== false || view.guidance === 'Unknown');
+            (!requested || (!idle && this.settings.get('clusterAuto') !== false));
         this.view = view;
         this.lights.sample(this.lights.rpm, view.mode);
         const family = state && state.quality === 'valid' && icons[state.name];

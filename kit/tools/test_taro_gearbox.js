@@ -204,10 +204,19 @@ async function test() {
         assertEqual(watch, 1);
         assert.strictEqual(hu.settings.get('hud'), false);
         assert.strictEqual(hu.settings.get('cluster'), false);
-        const extras = require(path.join(js, 'vehicle')).sources.slice(1);
+        const extras = require(path.join(js, 'vehicle')).sources.slice(1).filter((s) => s.id !== 'NAV');
         const expected = extras.reduce((all, s) => all.concat(s.fields), [secure, gear, ctrl]);
         assert.deepStrictEqual(bench.subscriptions.slice().sort(), expected.sort());
         await shot('waiting');
+        assert(!bench.subscriptions.includes('guidanceState'));
+        await hit('TRACE');
+        await shot('trace');
+        await hit('Next');
+        await shot('trace-events');
+        await hit('FlapLog');
+        await shot('flap-log');
+        await hit('Summary');
+        assert.deepStrictEqual(bench.subscriptions.slice().sort(), expected.sort());
         await hit('UsbDebug');
         await shot('usb-off');
         assert.equal(recorder.access, 'Writable');
@@ -348,7 +357,7 @@ async function test() {
         await hit('check');
         assertEqual(bench.peers.size, 2 + extras.length);
         assertEqual(watch, 2);
-        const groups = ['Summary', 'Powertrain', 'MDrive', 'History', 'FlapTest', 'UsbDebug'];
+        const groups = ['TRACE', 'Summary', 'Powertrain', 'MDrive', 'History', 'FlapTest', 'UsbDebug'];
         for (const group of groups) {
             await hit(group);
             if (group === 'Powertrain' || group === 'MDrive') {

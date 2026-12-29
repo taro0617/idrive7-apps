@@ -31,7 +31,7 @@ G02 사용자 관측에서 D와 M 모두 _1·_2·_3을 수신했다. 순정 BC·
 | Auto Compact on Guidance | ON | 안내 중 COMPACT로 전환한다. 끄면 안내 중 계기판 앱 출력을 숨긴다. |
 | Compact Engine | ON | COMPACT에서 유효한 FES에 대응하는 축소 Engine을 표시한다. 끄면 해당 레이어를 비운다. |
 
-축소 Engine만 사용하는 경우에는 안내 여부와 무관하게 축소 설정을 따른다. 안내 미확인 시 COMPACT로 제한한다. 상세 표시를 선택한 동안에는 COMPACT에서도 구독을 유지한다. HUD P/R/N은 VI를, HUD Drive Logic은 VI와 MD를 기존 MAP·Shift Light 구독과 공유한다. HUD 전용일 때 NAV 또는 PT를 요구하지 않는다. 기존 clusterMap, clusterX/Y 저장값은 숨기고 panel은 열지 않는다.
+축소 Engine만 사용하는 경우에는 안내 여부와 무관하게 축소 설정을 따른다. 안내 상태 미수신·계산 중에는 유효한 표시 데이터가 도착하는 대로 상세 레이아웃을 사용한다. 상세 표시를 선택한 동안에는 COMPACT에서도 구독을 유지한다. HUD P/R/N은 VI를, HUD Drive Logic은 VI와 MD를 기존 MAP·Shift Light 구독과 공유한다. HUD 단독도 안내 양보를 위해 NAV를 공유한다. PT는 CHECK에서만 사용한다. 기존 clusterMap, clusterX/Y 저장값은 숨기고 panel은 열지 않는다.
 
 **CHECK → Summary → Next**에서 BMW 순정 guidanceState만 확인한다. INACTIVE(0)는 Idle, ACTIVE(2)는 Active이며 미수신·계산 중·알 수 없는 값은 Unknown이다. 스마트폰 투영 경로가 순정 안내를 바꾸지 않는 경우 상세 표시가 유지될 수 있다.
 
@@ -67,7 +67,7 @@ NODE_BIN="$(python3 kit/tools/node22.py)"
 BENCH_PORT=28127 ./cluster_map_run.sh
 ```
 
-MAP 호스트는 이 앱의 로컬 페이지에만 [모의 입력](../../kit/tools/bench_taro_gearbox.js)을 붙인다. Navigation Route Guidance OFF/ON은 NAV guidanceState INACTIVE/ACTIVE를 기존 /signals에 보낸다. 실제 route()가 판정한다. Unknown은 표본이 불완전할 때 기존 축소 정책으로 처리한다. Manual에서 gear를 1~8로 고르고 Gear Program의 Auto D·Manual D와 Drive Logic 1~3을 함께 선택한다. 시뮬레이션 수치는 차량 enum 확정에 쓰지 않는다.
+MAP 호스트는 이 앱의 로컬 페이지에만 [모의 입력](../../kit/tools/bench_taro_gearbox.js)을 붙인다. Navigation Route Guidance OFF/ON은 NAV guidanceState INACTIVE/ACTIVE를 기존 /signals에 보낸다. 실제 route()가 판정한다. Unknown에서는 표시할 데이터가 있으면 상세 모드를 유지한다. Manual에서 gear를 1~8로 고르고 Gear Program의 Auto D·Manual D와 Drive Logic 1~3을 함께 선택한다. 시뮬레이션 수치는 차량 enum 확정에 쓰지 않는다.
 
 같은 샘플을 별도 터미널에서 다음 순서로 주입할 수도 있다. 실차 입력은 사용하지 않는다.
 
