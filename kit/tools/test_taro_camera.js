@@ -238,7 +238,7 @@ async function run() {
         for (const d of [600, 123, 456, 111, 78, 99, 9, 1]) {
             surfaces[1].widget.draw(cr, surfaces[1].anchor, { limit: 80, distance: d, flash: false });
             const layer = hud.layers.get('camera_off').ref;
-            assert.deepStrictEqual([layer.x, layer.y, layer.w, layer.h], [122, 327, 51, 53]);
+            assert.deepStrictEqual([layer.x, layer.y, layer.w, layer.h], [121, 327, 51, 53]);
             const run = String(d);
             const width = run.length * 8 + 10 - 2 * (run.split('1').length - 1);
             let x = Math.floor((51 - width) / 2);

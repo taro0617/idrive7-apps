@@ -485,9 +485,9 @@ async function test() {
             changeProgram(mode, '_' + level);
             const steps = overlay(34).sort((a, b) => a.y - b.y);
             assert.deepStrictEqual(steps.map((s) => [s.x, s.y, s.iw, s.ih, s.w, s.h]), [
-                [297, 264, 34, 16, 34, 16],
-                [297, 274, 34, 13, 34, 13],
-                [297, 283, 34, 7, 34, 7],
+                [287, 290, 34, 16, 34, 16],
+                [287, 300, 34, 13, 34, 13],
+                [287, 309, 34, 7, 34, 7],
             ]);
             assert.deepStrictEqual(steps.map((s) => s.opacity), [level === 3 ? 1 : 0.5, level >= 2 ? 1 : 0.5, 1]);
             assert.strictEqual(overlay(98).length, 0);

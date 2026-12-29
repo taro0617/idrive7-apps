@@ -528,7 +528,7 @@ class Widget {
         const centre = settings.get('hudCameraY');
         const win = layout.hud.window;
         // Keep the saved one-based origin; 0 is one pixel left of the window.
-        const offset = Number.isInteger(left) ? left - 1 : 2;
+        const offset = (Number.isInteger(left) ? left : 2) - 1;
         this.box.x = Math.max(0, win.x + Math.min(win.width - SIGN_W, offset));
         // Y is local to the visible window. Allow signed calibration on the
         // full HUD target; visibility on the windshield varies by vehicle.
