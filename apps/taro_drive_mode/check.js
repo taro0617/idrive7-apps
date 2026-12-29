@@ -103,6 +103,7 @@ function wrap(cv, items) {
 
 module.exports = function checkPage(ctx, drive) {
     const diag = drive.check;
+    let usbPage = false;
     let tab = 0, page = 0, previous = '', due = 0;
     function refresh() {
         previous = '';
@@ -113,6 +114,10 @@ module.exports = function checkPage(ctx, drive) {
         const time = Date.now();
         if (time < due) return;
         due = time + 500;
+        if (usbPage) return require('./debug_ui').draw(ctx, drive.debug, refresh, () => {
+            usbPage = false;
+            drive.debug.page(false);
+        });
         const view = diag.view(), frozen = view.time !== undefined;
         if (frozen && previous) return;
         const test = tab === 4 ? drive.flapTest() : null;
@@ -135,7 +140,18 @@ module.exports = function checkPage(ctx, drive) {
         function button(key, title, x, y, width, action, active) {
             cv.roundRect(x, y, width, 71, 12, active ? '#17394c' : '#162332');
             cv.text(title, x + width / 2, y + 37, 30, active ? ice : white, { align: 'center', literal: true });
-            cv.target(x, y, width, 71, () => { action(); refresh(); }, key, 10);
+            cv.target(x, y, width, 71, () => {
+                const debug = drive.debug;
+                if (debug && debug.ready) debug.event('panel.click', { key, x, y, w: width, h: 71, tab });
+                try {
+                    action();
+                    if (debug) debug.event('panel.action', { key, result: 'handled', tab });
+                } catch (err) {
+                    if (debug) debug.event('panel.action', { key, result: 'failed' }, 'error');
+                    throw err;
+                }
+                refresh();
+            }, key, 10);
         }
         tabs.forEach((name, n) => button(name, name, 48 + 379 * n, 9, 363,
             () => { if (tab === 4) drive.testVisible(false); page = 0; tab = n; }, tab === n));
@@ -157,8 +173,14 @@ module.exports = function checkPage(ctx, drive) {
         if (!frozen) button('FlapTest', 'FLAP TEST', 799, 435, 226, () => { drive.testVisible(true); tab = 4; page = 0; });
         button('Clear', 'CLEAR', 226, 435, 181, () => { page = 0; diag.clear(); });
         button('Freeze', frozen ? 'RESUME' : 'FREEZE', 420, 435, 205, () => frozen ? diag.resume() : diag.freeze(), frozen);
+        if (drive.debug) button('UsbDebug', drive.debug.enabled ? (drive.debug.ready ? 'REC' : 'USB !') : 'DEBUG', 633, 435, 151, () => {
+            usbPage = true;
+            drive.debug.page(true);
+        });
         const note = frozen ? 'FROZEN   ' + clock(view.time) : tab === 3 ? '*  Missing / stale' : 'LIVE';
-        cv.text(note, 658, 473, 28, frozen ? gold : ice, { literal: true });
+        if (drive.debug) {
+            cv.text(note, 910, 473, 19, frozen ? gold : ice, { align: 'center', literal: true });
+        } else cv.text(note, 658, 473, 28, frozen ? gold : ice, { literal: true });
         if (page) button('Prev', '< Prev', 1040, 435, 161, () => page--);
         cv.text((page + 1) + ' / ' + pages, 1289, 472, 30, white, { align: 'center', literal: true });
         if (page + 1 < pages) button('Next', 'Next >', 1385, 435, 165, () => page++);
@@ -167,6 +189,7 @@ module.exports = function checkPage(ctx, drive) {
     const loop = ctx.loop('CHECK', 2, draw);
     ctx.ui.onVisible((screen, visible) => {
         if (screen !== 'CHECK') return;
+        if (!visible && usbPage) { usbPage = false; drive.debug.page(false); }
         if (!visible && tab === 4) tab = page = 0;
         drive.checking(visible);
         if (visible) refresh();

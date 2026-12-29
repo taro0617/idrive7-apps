@@ -8,7 +8,10 @@ function attach(signals, diag, definition, instance) {
     let closed = false, proxy = null, retry = null, epoch = 0, online = null;
     let startup = null, previouslyOnline = false;
     const report = (message) => {
-        if (diag.log) diag.log(id + ' ' + message);
+        if (diag.debug && diag.debug.enabled) {
+            const failed = /failed|timeout|unavailable|missing|unsupported|no installed/i.test(message);
+            diag.debug.event('subscription', { id, message }, failed ? 'error' : null);
+        } else if (diag.log) diag.log(id + ' ' + message);
     };
     const schedule = [350, 1200, 3000, 5000];
     function supported(method) {
@@ -41,7 +44,11 @@ function attach(signals, diag, definition, instance) {
         const job = tasks[i], f = records[i], p = proxy, session = epoch;
         if (closed || !online || !job.installed || job.timer || job.seen === session || job.busy || job.pending === session) return;
         const attempt = job.attempt || 0;
-        if (attempt >= 9) { f.sync = 'Retry limit'; return; }
+        if (attempt >= 9) {
+            f.sync = 'Retry limit';
+            if (diag.debug) diag.debug.event('service.retry.limit', { id, field: fields[i] }, 'error');
+            return;
+        }
         if (!f.getter && !job.tracked && attempt) return;
         const wait = !job.tracked ? 2500 : attempt && attempt % 3 === 0 ? 180000 : 3000;
         job.timer = setTimeout(async () => {
@@ -78,6 +85,9 @@ function attach(signals, diag, definition, instance) {
     function deliver(i, value) {
         const job = tasks[i], f = records[i];
         const valid = !job.tracked || (definition.validSample || definition.usable)(value, i, f.schema);
+        if (diag.debug && diag.debug.ready) {
+            require('./debug_events').received(diag.debug, id, fields[i], value, f.sync, valid, f.event, iface);
+        }
         if (valid) {
             clearTimeout(job.timer);
             job.timer = null;
@@ -115,9 +125,11 @@ function attach(signals, diag, definition, instance) {
             report(fields[i] + ' first=getter attempt=' + (attempt + 1));
             f.sync = 'Getter';
             deliver(i, v);
-        }).catch(() => {
+        }).catch((err) => {
             if (job.pending === session) job.pending = null;
             if (!current()) return recover(i);
+            if (diag.debug) diag.debug.event('getter.failed', { id, field: fields[i], attempt: attempt + 1,
+                timeout: /timed? ?out/i.test(String(err)) }, 'error');
             report(fields[i] + ' getter failed attempt=' + (attempt + 1));
             if (job.tracked) {
                 f.sync = job.attempt >= 9 ? 'Read failed' : 'Retry';
@@ -161,6 +173,7 @@ function attach(signals, diag, definition, instance) {
         try {
             if (p.isAvailable()) return available(true);
         } catch (err) { /* Keep waiting for the availability event. */ }
+        if (diag.debug) diag.debug.event('availability.timeout', { id, attempt }, 'error');
         if (attempt < schedule.length) {
             startup = setTimeout(() => confirmAvailability(p, attempt + 1), schedule[attempt]);
         }
@@ -197,6 +210,7 @@ function attach(signals, diag, definition, instance) {
                 else recover(i);
             } catch (err) {
                 if (closed) return;
+                if (diag.debug) diag.debug.event('subscription.failed', { id, field: fields[i] }, 'error');
                 f.status = 'Failed';
                 // A failed notifier must not prevent a supported startup read.
                 if (f.getter) read(i, 0);
@@ -218,6 +232,7 @@ function attach(signals, diag, definition, instance) {
         fields.forEach((name, i) => {
             const f = cfg.fields && cfg.fields[name], record = records[i];
             const event = (f && f.event) || (cfg.events && cfg.events[name]);
+            record.name = name;
             record.event = event && event.id;
             record.notify = supported(event);
             record.getter = supported(f && f.getter);

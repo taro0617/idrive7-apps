@@ -1,4 +1,8 @@
-# Drive Mode 0.1.64
+# Drive Mode 0.1.65
+
+## USB Debug
+
+MAIN → CHECK → DEBUG에서 검증된 USB 경로와 쓰기 상태를 확인한다. Debug는 실행할 때마다 OFF로 시작한다. Level과 Folder를 선택하고 ON으로 전환한 뒤 Logging 및 Written 증가를 확인한다. [수집 범위, JSONL 분석과 분리 절차](USB_DEBUG.md).
 
 `taro_drive_mode`는 iDrive 7의 읽기 전용 주행 모드 앱이다. 최초 설정은 둘 다 OFF다.
 

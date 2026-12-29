@@ -118,6 +118,6 @@ BENCH의 Gear Program → Auto D / Auto D + Paddle Manual / Manual D / Sport S. 
 
 ### 실차 비교용 기록
 
-CHECK를 열면 기존 구독의 최신 표본과 이후 변경을 앱 로그에서 [GearTrace]로 찾을 수 있다. CHECK를 닫으면 비교 기록이 멈춘다. 체크 화면의 FREEZE는 화면만 정지한다. 시작 표본은 캐시일 수 있다. 같은 값 및 CRC/Alive 전용 변화는 생략한다. 수신 시각(ms), VI/0 statusGearboxDrive, VI/1 DataPowerTrain2의 기어 관련 멤버, MD/0 dataDisplayGearbox, PT/0 dataDisplayGearboxSecure를 비교한다. 새 권한, setter, 진단 세션, 추가 폴링은 없다.
+실차 비교 시 [CHECK → DEBUG](USB_DEBUG.md)에서 USB를 확인하고 RAW를 켠다. VI·MD·PT의 기존 구독에서 signal과 gear.decoded, gear.wait/cancel/stable, hud.letter를 동일한 monotonicMs 기준으로 비교한다. 시작 시 캐시된 표본은 cached로 구분한다. CHECK의 FREEZE는 기록을 멈추지 않는다. 상세 기어 기록은 USB로만 전달한다.
 
 기존 수신 기록 중 자동 D → 패들 수동 → 자동 복귀, 패들로 직접 D 복귀, D → 기어봉 M/S → 수동 → D, S 중 수동 전환의 구간별 시각과 관련 행을 대조한다. 단수가 같은 구간도 포함한다. 기어봉과 프로그램을 분리할 수 없으면 대상 HU의 일부 필드 정의(이름·enum·getter/notifier·instance)부터 확인한다. 실차 지원 판정은 두 종류의 원본과 복귀 관측 후에만 한다.

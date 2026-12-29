@@ -150,14 +150,20 @@ class ImageLayers {
         this.connection = cr;
         let layer = this.layers.get(key);
         if (!layer) {
-            if (!this.reserve(cr)) return false;
+            if (!this.reserve(cr)) {
+                if (this.debug) this.debug.event('render.capacity', { target: this.target, key }, 'error');
+                return false;
+            }
             const ref = cr.image({
                 target: this.target, klass: this.target === 'hud' ? 'ambient' : 'overlay',
                 z: zOrder(key), opacity: box.opacity,
                 x: box.x, y: box.y, w: box.w, h: box.h, iw: src.iw, ih: src.ih,
                 exclusive: false, contend: false, yield: true, guide_hold: false,
             });
-            if (!ref) return false;
+            if (!ref) {
+                if (this.debug) this.debug.event('render.allocate', { target: this.target, key }, 'error');
+                return false;
+            }
             layer = { ref, visible: true, x: box.x, y: box.y, w: box.w, h: box.h, opacity: box.opacity };
             this.layers.set(key, layer);
         } else {
@@ -171,10 +177,16 @@ class ImageLayers {
                 if (!change) change = {};
                 layer.visible = change.visible = true;
             }
-            if (change) cr.set(layer.ref, change);
+            if (change) {
+                cr.set(layer.ref, change);
+                if (this.debug && this.debug.ready) require('./debug_events').layer(this.debug, this.target, key, box, 'set');
+            }
         }
         if (layer.token === token) return true;
-        if (!cr.pixels(layer.ref, null, src.rgba)) return false;
+        const sent = cr.pixels(layer.ref, null, src.rgba);
+        if (this.debug && this.debug.ready) require('./debug_events').layer(this.debug, this.target,
+            box.asset || key, box, sent ? 'submitted' : 'failed');
+        if (!sent) return false;
         layer.token = token;
         return true;
     }
@@ -184,6 +196,7 @@ class ImageLayers {
         const layer = this.layers.get(this.light);
         if (layer && layer.visible) {
             cr.set(layer.ref, { visible: false });
+            if (this.debug) this.debug.event('render.hide', { target: this.target, ref: layer.ref });
             layer.visible = false;
         }
         this.light = null;
@@ -261,6 +274,7 @@ class Detail extends ImageLayers {
         if (!enabled) {
             if (layer && layer.visible) {
                 cr.set(layer.ref, { visible: false });
+                if (this.debug) this.debug.event('render.hide', { target: this.target, image: key, ref: layer.ref });
                 layer.visible = false;
             }
             return;

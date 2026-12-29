@@ -1,6 +1,10 @@
+# Drive Mode 0.1.65 · USB
+
+CHECK → DEBUG에서 OFF, 경로·레벨 전환, 쓰기 성공, 대기·유실 수를 확인한다. HUD Gear Preview를 끄고 정차 상태에서 D → P를 전환한다. RAW의 VI, gear.wait/cancel/stable, hud.letter를 monotonicMs 순으로 대조한다. 앱의 표시 요청 시각과 실차 화면 투사 시간은 다를 수 있다. [검증 절차 및 한계](USB_DEBUG.md).
+
 # Drive Mode 0.1.64 · HUD P/R/N
 
-정차 검증 시 HUD Gear Preview를 끄고 CHECK에서 D → P 전환을 확인한다. 기존 GearTrace의 VI 원시 수신과 cancel(취소), stable(500ms 확정), HUD hide(숨김 요청), show-request(표시 요청) 시각을 비교한다. 표시 요청 시각은 실제 투사 시각과 다를 수 있다. N을 유지한 경우에는 N도 표시되어야 한다. CHECK가 닫힌 동안 추가 추적은 꺼진다.
+정차 검증 시 HUD Gear Preview를 끄고 CHECK에서 D → P 전환을 확인한다. 0.1.64 당시 GearTrace의 VI 원시 수신과 cancel(취소), stable(500ms 확정), HUD hide(숨김 요청), show-request(표시 요청) 시각을 비교한다. 표시 요청 시각은 실제 투사 시각과 다를 수 있다. N을 유지한 경우에는 N도 표시되어야 한다. CHECK가 닫힌 동안 추가 추적은 꺼진다.
 
 # Drive Mode 0.1.63 · MAP 기어 X 기본값
 

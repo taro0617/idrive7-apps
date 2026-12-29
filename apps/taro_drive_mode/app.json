@@ -2,7 +2,7 @@
   "id": "taro_drive_mode",
   "title": "Drive Mode",
   "vendor": "taro",
-  "version": "0.1.64",
+  "version": "0.1.65",
   "loggingId": "TD01",
   "description": "Driving mode overlays and an optional, vehicle-gated exhaust flap request.",
   "autostart": true,
@@ -111,6 +111,25 @@
       "label": "계기판 드라이브 모드",
       "type": "bool",
       "default": false
+    },
+    {
+      "key": "debugLevel", "hidden": true, "type": "choice",
+      "label": "Debug Level", "default": "NORMAL",
+      "options": [
+        ["NORMAL", "NORMAL"],
+        ["RAW", "RAW"],
+        ["ERROR", "ERROR"]
+      ]
+    },
+    {
+      "key": "debugFolder", "hidden": true, "type": "choice",
+      "label": "USB Directory", "default": "TARO/debug",
+      "options": [
+        ["TARO/debug", "TARO/debug"],
+        ["TARO/debug/gear", "TARO/debug/gear"],
+        ["TARO/debug/camera", "TARO/debug/camera"],
+        ["TARO/debug/system", "TARO/debug/system"]
+      ]
     },
     {
       "key": "exhaustFlap",

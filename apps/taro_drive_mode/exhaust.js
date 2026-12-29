@@ -134,7 +134,7 @@ class Exhaust {
 
 // G02 stock single-unit adapter. Only a deliberate switch request
 // starts capability checks. No vehicle trace, permanent job or cached profile.
-function vehicleLink(ctx, sessionLive) {
+function vehicleLink(ctx, sessionLive, debug) {
     if (typeof sessionLive !== 'function' || !ctx.signals.hasNative || !ctx.signals.hasNative()) return null;
     const { Diag, replyTo } = require('./kit/diag');
     const target = 0x12;
@@ -157,9 +157,15 @@ function vehicleLink(ctx, sessionLive) {
         const accept = replyTo(sid, bytes);
         waiting = accept;
         try {
+            const operation = sid === 0x2F ? (bytes[2] === 3 ? 'OPEN' : 'OEM') : sid === 0x22 ? 'read' : 'session';
+            if (debug) debug.event('exhaust.request', { operation, sid });
             const reply = await diag.physical(target, sid, bytes, 1800, accept,
                 { hardTimeoutMs: 3000, callTimeoutMs: 2000, maxRetries: 0 });
-            if (epoch !== generation || !live() || !reply || !accept(reply)) return null;
+            const accepted = epoch === generation && live() && reply && accept(reply);
+            if (debug) debug.event('exhaust.response', { operation, valid: !!accepted,
+                negativeCode: accepted && reply[0] === 0x7F ? reply[2] : undefined },
+                !accepted || reply[0] === 0x7F ? 'error' : null);
+            if (!accepted) return null;
             if (reply[0] === 0x7F) {
                 // Only an explicit out-of-range read permits an alternate DID.
                 unsupportedRead = sid === 0x22 && reply[2] === 0x31;
@@ -171,6 +177,9 @@ function vehicleLink(ctx, sessionLive) {
             }
             if (reply[0] !== sid + 64) return null;
             return reply;
+        } catch (err) {
+            if (debug) debug.event('exhaust.error', { sid, timeout: /timed? ?out/i.test(String(err)) }, 'error');
+            throw err;
         } finally {
             waiting = null;
         }
@@ -184,6 +193,7 @@ function vehicleLink(ctx, sessionLive) {
         const payload = await read(family.feedback);
         if (!payload || payload.length !== 2) return null;
         const value = family === driveOutput ? payload.readInt16BE(0) / 100 : payload.readUInt16BE(0) / 163.84;
+        if (debug) debug.event('exhaust.feedback', { family: family.name, percent: value });
         return value >= 0 && value <= 100 ? value : null;
     }
     async function verify() {
@@ -316,14 +326,14 @@ function vehicleLink(ctx, sessionLive) {
 
 // The public stage strips the diagnostic proxy. Neither a saved setting
 // nor a BENCH control can grant a transport that the package does not have.
-function linkFor(ctx, sessionLive) {
+function linkFor(ctx, sessionLive, debug) {
     if (!ctx.signals.hasNative || !ctx.signals.hasNative()) return null;
     const file = require('path').join(__dirname, '..', 'manifest.json');
     let manifest;
     try { manifest = JSON.parse(require('fs').readFileSync(file, 'utf8')); }
     catch (_) { return null; }
     if (!manifest.proxies || !manifest.proxies['com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu']) return null;
-    return vehicleLink(ctx, sessionLive);
+    return vehicleLink(ctx, sessionLive, debug);
 }
 
 module.exports = { Exhaust, vehicleLink, linkFor };

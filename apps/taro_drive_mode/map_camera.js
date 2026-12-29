@@ -215,11 +215,16 @@ class MapCamera {
         this.model.leave(this);
         for (const phase of this.phases) phase.reveal(this, false);
         this.visible = false;
+        if (this.model.debug) this.model.debug.event('camera.hidden', { target: 'map' });
         this.last = null;
     }
 
     ring(warning) {
         const index = warning ? 1 : 0;
+        if (this.model.debug && this.model.debug.ready && this.last && this.phases[index]) this.model.debug.event('camera.frame', {
+            target: 'map', image: this.phases[index].tiles[0].key, limit: this.last.limit, metres: this.last.distance, warning: !!warning,
+            preview: this.surface.settings.get('clusterCameraPreview'), x: this.box.x, y: this.box.y, result: 'submitted'
+        }, null, 'mapCamera');
         if (this.phases[index]) this.phases[index].reveal(this, true);
         if (this.phases[1 - index]) this.phases[1 - index].reveal(this, false);
     }

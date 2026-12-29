@@ -11,6 +11,10 @@ const { definitions, readRpm, snapshot, leverGate, confirmedPosition } = require
 
 function background(ctx) {
     const settings = ctx.settings;
+    const { UsbDebug } = require('./usb_debug');
+    const debug = new UsbDebug();
+    const events = require('./debug_events');
+    debug.bind(settings, ctx.spec.settings);
     // Kit loads persisted Settings before background(), including autostart
     // without a CID. Never reset existing switches or read a second copy.
     // Position and size choices are Kit list rows, not static HU component strings.
@@ -18,7 +22,10 @@ function background(ctx) {
         if (item.sheetSteps) item.steps = item.sheetSteps;
     }
     normalize(settings);
-    const init = (message) => ctx.log.info('[DriveInit] ' + Date.now() + ' ' + message);
+    const init = (message) => {
+        if (!debug.enabled) ctx.log.info('[DriveInit] ' + Date.now() + ' ' + message);
+        else if (debug.ready && /^Shift /.test(message)) debug.event('shift.status', { reason: lights.reason, rpm: lights.rpm });
+    };
     const { ShiftLights } = require('./detail');
     function stopCalibration() {
         if (settings.get('hudModePreview') !== 'off') settings.set('hudModePreview', 'off', 'app');
@@ -29,10 +36,13 @@ function background(ctx) {
     stopCalibration();
     const lights = new ShiftLights(settings);
     const { Cameras, speedInput, names } = require('./camera');
-    const cameras = new Cameras(settings, cluster, init);
+    const cameras = new Cameras(settings, cluster, (message) => { if (!debug.enabled) init(message); });
+    cameras.debug = debug;
     lights.cameras = cameras;
     const hud = new Hud(ctx.log, settings, lights);
     const panel = new Panel(ctx.log, settings, lights);
+    hud.debug = hud.strip.debug = debug;
+    panel.debug = panel.detail.debug = debug;
     const diag = diagnostics(Date.now);
     const model = diag.model;
     const active = new Map();
@@ -61,9 +71,12 @@ function background(ctx) {
     // A persisted switch is never authority to take control after restarts.
     if (settings.get('exhaustFlap')) settings.set('exhaustFlap', false, 'app');
     let flapLink = null;
-    try { flapLink = linkFor(ctx, exhaustLive); }
+    try { flapLink = linkFor(ctx, exhaustLive, debug); }
     catch (_) { flapLink = null; }
     const exhaust = new Exhaust(flapLink, () => {
+        if (debug.ready) debug.event('exhaust.state', {
+            state: exhaust.confirmed, requested: exhaust.requested, owned: exhaust.owner, status: exhaust.message
+        }, exhaust.confirmed === 'UNKNOWN' && exhaust.message !== 'OFF' ? 'error' : null);
         if (stopped) return;
         if (settings.get('exhaustFlap') !== exhaust.requested) settings.set('exhaustFlap', exhaust.requested, 'app');
         if (exhaust.changeUI) exhaust.changeUI();
@@ -113,6 +126,7 @@ function background(ctx) {
         try {
             const result = flapLink && flapLink.probe ? await flapLink.probe(ready) : 'NO NATIVE LINK';
             if (ready()) readStatus = result;
+            debug.event('exhaust.check', { result });
         } catch (_) {
             if (ready()) readStatus = 'NO RESPONSE';
         } finally {
@@ -140,6 +154,9 @@ function background(ctx) {
     let nextCheckSample = 0;
     function sampleSpeed(rpm) {
         const changed = lights.sample(rpm, lights.mode);
+        if (debug.ready && changed) debug.event('shift.frame', {
+            mode: lights.mode, reason: lights.reason, hud: hudLight(), map: lights.display('map')
+        }, null, 'shiftFrame');
         if (lights.reason !== lastShiftReason) diagnoseShift();
         if (checkVisible && Date.now() >= nextCheckSample) {
             nextCheckSample = Date.now() + 1000;
@@ -160,6 +177,7 @@ function background(ctx) {
         const frame = hudLight();
         if (nativeSignals && on && !current && !icon && frame === null && !hud.value) hud.prepare();
         else hud.render(icon, frame);
+        if (debug.ready) debug.event('output.hud', { mode: icon, frame, reason: lights.reason }, null, 'hudFrame');
         if (active.has('FES') && checkVisible) diag.fes(current && current.value);
         if (listener) listener(current);
     }
@@ -173,13 +191,14 @@ function background(ctx) {
         if (candidate && candidate.letter === letter) return !candidate.ready;
         if (candidate && candidate.timer !== null) {
             clearTimeout(candidate.timer);
-            if (checkVisible) ctx.log.info('[GearTrace] ' + Date.now() + ' cancel=' + candidate.letter);
+            debug.event('gear.cancel', { letter: candidate.letter, next: letter });
         }
         candidate = null;
         if (!letter) return false;
 
         const job = { letter, ready: false, timer: null };
         candidate = job;
+        debug.event('gear.wait', { letter, delay: LETTER_HOLD_MS });
         const current = () => candidate === job && liveSession() && !starting;
         // Let pending signal callbacks run before committing the frame.
         job.timer = setTimeout(() => {
@@ -190,7 +209,7 @@ function background(ctx) {
         function commitLetter() {
             if (!current()) return;
             job.ready = true;
-            if (checkVisible) ctx.log.info('[GearTrace] ' + Date.now() + ' stable=' + letter);
+            debug.event('gear.stable', { letter });
             cluster();
         }
         return true;
@@ -198,6 +217,10 @@ function background(ctx) {
 
     function cluster() {
         const view = snapshot(model, state);
+        if (debug.ready) debug.event('gear.decoded', {
+            position: view.position, selector: view.selector, gear: view.gear, mode: view.mode, shift: view.shift,
+            dl: view.step, program: view.program, guidance: view.guidance
+        }, null, 'gear');
         const showLetters = detail() || (enabled('hud') && enabled('hudGearEnabled'));
         view.letterPending = settleLetter(showLetters && liveSession() && !starting ? view.position : null);
         if (panel.view && panel.view.guidance !== view.guidance) {
@@ -212,6 +235,9 @@ function background(ctx) {
         const on = outputReady(panel) && enabled('cluster');
         const previous = panel.value;
         panel.render(on, state, view);
+        if (debug.ready) debug.event('output.cluster', { layout: panel.value, on, mode: state && state.name,
+            gear: view.gear, engine: view.engine, engineSource: view.engineLabel, steering: view.steering, suspension: view.suspension,
+            visible: panel.hasImage() }, null, 'clusterFrame');
         if (previous !== panel.value) init('MAP layout=' + panel.value + ' subscribed VI=' + active.has('VI') +
             ' MD=' + active.has('MD') + ' FES=' + active.has('FES'));
         diagnoseShift();
@@ -263,8 +289,10 @@ function background(ctx) {
     }
 
     function fes(payload, issue) {
+        if (issue) debug.event('mode.error', { quality: issue }, 'error');
         const next = issue ? { value: null, quality: issue } :
             decode(payload && typeof payload === 'object' ? payload[member] : undefined);
+        if (debug.ready && !nativeSignals) events.received(debug, 'FES', field, payload, 'mock', !issue);
         next.updatedAt = Date.now();
         const changed = !state || next.name !== state.name || next.quality !== state.quality;
         state = next;
@@ -277,34 +305,11 @@ function background(ctx) {
 
     // PT/MD retain their CHECK counters even while running for the cluster.
     // Gear updates can change the HUD strip, never the FES color bar.
-    // CHECK-only comparison trace. Read existing notifications, including
-    // selector candidates that the display decoder intentionally ignores.
-    hud.traceLetter = (action, letter) => {
-        if (checkVisible) ctx.log.info('[GearTrace] ' + Date.now() + ' HUD ' + action + '=' + letter);
-    };
-    const observed = new Map();
-    function trace(id, index, payload) {
-        if (!checkVisible || paused || stopped || !payload) return;
-        if (id !== 'VI' && id !== 'PT' && id !== 'MD') return;
-        if (id === 'MD' && index) return;
-        const name = model[id].fields[index];
-        let value = payload;
-        if (id === 'VI' && index) {
-            value = {};
-            for (const key of Object.keys(payload)) {
-                if (/gear|shift|stage|program|lever|selector|paddle|schalt|wahlhebel/i.test(key)) {
-                    value[key] = payload[key];
-                }
-            }
-        }
-        const text = raw(value, true);
-        if (observed.get(name) === text) return;
-        observed.set(name, text);
-        ctx.log.info('[GearTrace] ' + Date.now() + ' ' + id + '/' + index + ' ' + text);
-    }
+    // Correlate raw VI events with renderer requests on the same USB clock.
+    hud.traceLetter = (action, letter) => debug.event('hud.letter', { action, letter });
 
     const sink = {
-        model, log: init,
+        model, debug, log: init,
         data(id, index, payload) {
             if (id === 'SPEED') return cameras.input('speed', payload);
             if (id === 'NAV' && index === cameraDart) return cameras.input('dart', payload);
@@ -314,7 +319,6 @@ function background(ctx) {
                 return sampleSpeed(readRpm(payload));
             }
             if (id === 'FES') return fes(payload);
-            trace(id, index, payload);
             const f = model[id].fields[index];
             if (id === 'MD' || id === 'PT') {
                 const old = f.changes, wasLive = f.live;
@@ -339,6 +343,7 @@ function background(ctx) {
             cluster();
         },
         availability(id, value) {
+            debug.event('service', { id, value }, /Failed|Unsupported|Offline/.test(value) ? 'error' : null, id);
             if (id === 'SPEED') {
                 if (value !== 'Online') cameras.input('speed', null);
                 return;
@@ -350,10 +355,6 @@ function background(ctx) {
                 return;
             }
             const svc = model[id];
-            if (checkVisible && (id === 'VI' || id === 'MD' || id === 'PT') && value !== svc.availability) {
-                ctx.log.info('[GearTrace] ' + Date.now() + ' ' + id + ' ' + value);
-                if (value !== 'Online') svc.fields.forEach((f) => observed.delete(f));
-            }
             if (id === 'MD' || id === 'PT') diag.availability(id, value);
             else {
                 svc.availability = value;
@@ -434,6 +435,7 @@ function background(ctx) {
             if (def === nav) withCamera = needCamera;
             const source = def === nav && needCamera ? combined : def;
             const injected = id === 'FES' && !nativeSignals;
+            debug.event('subscribe', { id, fields: source.fields });
             active.set(id, injected ? previewFes() : attach(ctx.signals, sink, source, source.instance));
         }
         paint();
@@ -444,6 +446,7 @@ function background(ctx) {
         settleLetter(null);
         if (stopped) return;
         stopped = true;
+        debug.stop();
         clearTests();
         exhaust.reset();
         for (const watch of monitors) {
@@ -458,6 +461,7 @@ function background(ctx) {
 
     ctx.settings.onChange((key) => {
         // The switch mirrors the controller; direct settings edits cannot arm it.
+        if (key === 'debugFolder' || key === 'debugLevel') return;
         if (key === 'exhaustFlap' && settings.get(key) !== exhaust.requested) {
             return settings.set(key, exhaust.requested, 'app');
         }
@@ -499,6 +503,7 @@ function background(ctx) {
         if (!model[s.id]) model[s.id] = { availability: 'Unknown', fields: (s === nav ? combined : s).fields.map(() => ({ status: 'Waiting' })) };
     });
     function restart(reason) {
+        debug.event('session', { reason, live: liveSession(), sleeping, paused, ignitionOff, starting });
         if (!liveSession() || starting) {
             clearTests();
             exhaust.reset();
@@ -544,9 +549,30 @@ function background(ctx) {
             restart('vehicle=' + n);
         }, { strict: true }));
     }
+    debug.snapshot = () => {
+        debug.event('app.session', { live: liveSession(), mode: state && state.name,
+            active: Array.from(active.keys()), hud: enabled('hud'), cluster: enabled('cluster') });
+        debug.event('settings.snapshot', debug.settingsSnapshot());
+        for (const id of active.keys()) {
+            const service = model[id];
+            if (!service) continue;
+            debug.event('service.snapshot', { id, status: service.availability,
+                fields: service.fields.map((f) => ({ name: f.name, eventId: f.event, status: f.status, sync: f.sync })) });
+        }
+        const current = snapshot(model, state);
+        debug.event('gear.snapshot', { position: current.position, selector: current.selector, step: current.step,
+            mode: current.mode, shift: current.shift, gear: current.gear, guidance: current.guidance });
+        for (const id of ['FES', 'VI', 'NAV']) {
+            if (!model[id] || !active.has(id)) continue;
+            model[id].fields.forEach((f, i) => {
+                if (f.live && f.sample != null) events.received(debug, id, f.name || String(i),
+                    f.sample, 'snapshot', true);
+            });
+        }
+    };
     restart('startup');
     return {
-        stop, check: diag,
+        stop, debug, check: diag,
         cameraAxis(key) {
             const { cameraAxis, cameraFrame } = require('./map_camera');
             const anchor = panel.detail.lightLayout || require('./layout').mapShiftLayout(
@@ -556,19 +582,8 @@ function background(ctx) {
         checking(visible) {
             checkVisible = visible;
             if (!visible) { testing = false; clearTests(); }
-            observed.clear();
-            if (visible) ctx.log.info('[GearTrace] ' + Date.now() + ' CHECK start (latest samples follow)');
+            debug.event('check.visible', { visible });
             sync();
-            if (visible) {
-                const vi = model.VI.fields[0].schema;
-                if (vi && Array.isArray(vi.e)) {
-                    const fields = vi.e.filter((e) => e && e.n).map((e) => e.n);
-                    ctx.log.info('[GearTrace] VI/0 fields ' + fields.join(','));
-                }
-                for (const id of ['VI', 'MD', 'PT']) {
-                    model[id].fields.forEach((f, i) => { if (f.live) trace(id, i, f.sample); });
-                }
-            }
         },
         exhaust,
         flapTest() {
@@ -580,6 +595,7 @@ function background(ctx) {
         },
         previewIcon, readFlap, testVisible,
         toggleExhaust() {
+            debug.event('exhaust.user', { request: exhaust.requested ? 'OEM' : 'OPEN' });
             // Hand-back never needs a gear, screen or prior check-page visit.
             if (exhaust.requested) return exhaust.request(false);
             if (!flapLink) {
@@ -599,6 +615,15 @@ mgu.run({
     background,
     start(ctx) {
         const drive = ctx.background || background(ctx);
+        // Observe page presses only. False preserves Kit target handling and
+        // controller presses still have their own target rectangle and ID.
+        if (ctx.ui.onTouch) ctx.ui.onTouch((phase, x, y) => {
+            if (phase === 1 && drive.debug.ready && ctx.ui.isVisible('CHECK')) {
+                drive.debug.event('panel.touch', { x, y });
+            }
+            return false;
+        });
+        ctx.ui.onVisible((screen, shown) => drive.debug.event('screen', { screen, shown }));
         require('./menu')(ctx, drive);
     },
 });

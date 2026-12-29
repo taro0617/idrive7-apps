@@ -55,6 +55,21 @@ function symbol(cv, key, x, y, color) {
 
 module.exports = function menu(ctx, drive) {
     require('./check')(ctx, drive);
+    function target(cv, x, y, w, h, run, key, radius) {
+        cv.target(x, y, w, h, () => {
+            const debug = drive.debug;
+            if (debug && debug.ready) debug.event('panel.click', { key, x, y, w, h, screen: 'MAIN' });
+            let result;
+            try { result = run(); }
+            catch (err) {
+                if (debug) debug.event('panel.action', { key, result: 'failed' }, 'error');
+                throw err;
+            }
+            if (debug && debug.ready) debug.event('panel.action', { key, result: 'handled',
+                applied: key === 'exhaustFlap' ? drive.exhaust.message : undefined });
+            return result;
+        }, key, radius);
+    }
     const { listSheet } = require('./kit/sheet');
     const rows = ctx.spec.settings.filter((s) => s.key === 'hud' || s.key === 'cluster');
     const panels = [
@@ -168,7 +183,7 @@ module.exports = function menu(ctx, drive) {
             cv.roundRect(713, y - 26, 52, 52, 9, on ? ice : '#94a8bb');
             if (on) cv.polyline([[724, y], [735, y + 11], [754, y - 11]], 6, bg);
             else cv.roundRect(717, y - 22, 44, 44, 6, bg);
-            cv.target(55, y - 73, 750, 146, () => ctx.settings.cycle(item.key, 'user'), item.key, 10);
+            target(cv, 55, y - 73, 750, 146, () => ctx.settings.cycle(item.key, 'user'), item.key, 10);
             const group = panels.find((p) => p.id === item.key);
             cv.text(group.title, 882, y - 1, 41, white, { literal: true });
             const detail = item.key === 'cluster' && ctx.settings.get('clusterDetail') === true;
@@ -180,7 +195,7 @@ module.exports = function menu(ctx, drive) {
             }).join('      ');
             cv.text(values, 883, y + 48, 29, ice, { literal: true });
             cv.polyline([[1488, y - 16], [1503, y], [1488, y + 16]], 4, ice);
-            cv.target(851, y - 73, 700, 146, () => openSettings(group), item.key + 'Settings', 10);
+            target(cv, 851, y - 73, 700, 146, () => openSettings(group), item.key + 'Settings', 10);
         });
         cv.line(66, 370, 1550, 370, 2, '#273443');
         const armed = drive.exhaust.requested;
@@ -190,10 +205,10 @@ module.exports = function menu(ctx, drive) {
         if (drive.exhaust.message !== 'OFF') {
             cv.text(drive.exhaust.message, 538, 448, 22, ice, { literal: true });
         }
-        cv.target(55, 383, 742, 124, () => drive.toggleExhaust(), 'exhaustFlap', 10);
+        target(cv, 55, 383, 742, 124, () => drive.toggleExhaust(), 'exhaustFlap', 10);
         cv.roundRect(1290, 398, 260, 96, 18, '#173448');
         cv.text('CHECK', 1420, 447, 36, ice, { align: 'center', literal: true });
-        cv.target(1270, 380, 300, 132, () => ctx.ui.open('CHECK'), 'check', 10);
+        target(cv, 1270, 380, 300, 132, () => ctx.ui.open('CHECK'), 'check', 10);
         cv.text(mode || '-', 1035, 449, 35, mode ? ice : '#52687e',
             { align: 'center', font: 'bold', literal: true });
         return ctx.ui.image('MAIN_GFX', cv);

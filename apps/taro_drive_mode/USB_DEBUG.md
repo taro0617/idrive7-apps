@@ -1,0 +1,44 @@
+# TARO USB Debug · 0.1.65
+
+## 사용
+
+1. 정차 중 MAIN → CHECK → DEBUG를 연다. 기본은 OFF다. 앱을 새로 시작하면 OFF로 돌아간다. APP이 살아 있는 동안 페이지를 닫아도 ON은 유지된다.
+2. Folder로 USB 안의 TARO/debug, TARO/debug/gear, TARO/debug/camera, TARO/debug/system 중 하나를 선택한다. Level과 폴더는 기존 Kit 설정에 저장된다. 임의 절대 경로·상위 폴더·링크는 사용할 수 없다.
+3. Debug ON 후 USB 경로, Logging, 새 파일명과 Written 증가를 확인한다. ON은 기록을 요청한 상태다. Logging은 USB 파일 생성에 성공한 상태다. Queued는 아직 쓰기 대기 중인 건수다. Lost에는 버퍼 초과, 실패한 배치, 분리·OFF·설정 변경으로 버린 대기 행이 포함된다. 연결 확인 전 이벤트는 수집하지 않는다.
+4. 정차한 뒤 Queued가 0이 되고 Written이 갱신되면 OFF로 전환하고 USB를 분리한다. OFF 시 대기열은 비우고 진행 중인 한 건의 비동기 쓰기는 완료될 수 있다. 갑작스러운 분리·종료 시 끝의 불완전한 JSON 행은 분석에서 제외한다. Lost는 누락 가능성을 표시하는 세션 누계로 실제 매체에 복구 가능한 행 수와 차이가 날 수 있다.
+
+## 기록 형식
+
+- USB 루트 아래 기본 경로는 `TARO/debug/taro_debug_YYYYMMDD_HHmmss.jsonl`이다. UTC 기준으로 1행에 JSON 객체 하나를 기록한다. 예시는 `{"timestamp":"2026-12-29T00:01:02.345Z","session":1,"monotonicMs":76543,"topic":"gear.wait","level":"NORMAL","data":{"letter":"P","delay":500}}`이다. 순서 비교에는 같은 부팅 세션의 monotonicMs를 쓴다.
+- NORMAL은 원시값 중 분석 대상 필드와 디코딩 결과를 기록한다. 같은 표본은 주제별로 합치며 RPM·속도는 단계 또는 안내 상태 중심이다. RAW는 기존 수신 콜백의 반복 표본과 getter/notification 구분, 제공된 이벤트 ID, 파싱 결과 및 허용 필드만 보존한다. ERROR는 오류·실패·유실 중심이다. 전체 패킷이나 SDK 객체 덤프를 기록하지 않는다.
+- 기존 카탈로그의 인터페이스 이름과 필드가 우선이다. 서비스 약어는 현재 앱의 [신호 정의](vehicle.js), [변속기 정의](gearbox.js), [카메라 정의](camera.js)를 따른다. 필드·이벤트 번호가 SDK에서 제공되지 않으면 해당 값을 비워 둔다. 앱 시작 시각과 활성 구독은 접속 후 스냅샷에 포함하며 캐시 표본에는 cached가 붙는다.
+- NORMAL에서 상태를 비교하고 반복 알림 시점을 볼 때만 RAW를 선택한다. 디버그 자체로 구독이나 명령을 추가하지 않는다. CHECK를 벗어나면 PT 등의 기존 화면 전용 구독이 종료될 수 있다. PT와 MD 비교에는 CHECK를 유지한다. 기존 CHECK의 GearTrace 원문은 USB로만 전달한다.
+- 8 MiB마다 새 파일로 회전한다. 이미 존재하는 파일은 덮어쓰지 않는다. 같은 초에 파일명이 충돌하면 다음 재탐색에서 재시도한다. 이전 파일은 자동 삭제하지 않는다. 여유 공간이 없으면 쓰기를 중단한다. 큐는 최대 256 KiB·1,024행이며 한 행은 최대 16 KiB다. 500ms마다 최대 64 KiB씩 비동기로 기록하고 fdatasync 한다. 대기 중 USB 재탐색은 2초 간격이다. USB 오류가 있으면 다음 성공한 파일에 사유와 누적 누락 수를 기록한다.
+
+## 분석할 이벤트
+
+| 주제 | 설명 |
+|---|---|
+| signal | FES 원시 모드·변환, VI 실제/보조 기어, PT 표시, MD 변속 프로그램·DL·CTRL, 기존 RPM·차속, NAV 경로 상태와 카메라 허용 필드 |
+| gear.decoded, gear.wait/cancel/stable, hud.letter | VI 수신 → 기어·레버·DL 해석 → 지연 예약과 취소 → 자체 HUD 표시 요청. 같은 기어도 반복 수신 시각이 필요하면 RAW를 쓴다. |
+| panel.click, panel.touch, panel.action | MAIN/CHECK/DEBUG 버튼 키와 사각형, 동작 처리 결과. CHECK에서 Kit가 전달한 누름 좌표만 별도 기록한다. 컨트롤러와 터치 좌표는 구분한다. |
+| exhaust.* | 기존 앱에서 이미 실행 중인 동작의 요청 종류·응답 유효성·거부 코드·지원 계열·기존 피드백·제어권 반환 결과. 물리적 플랩 위치와 제어권은 다르다. 진단 패킷·식별값·추가 명령 없음. |
+| camera.list, camera.parse, camera.transition, camera.display | 기존 조회 및 알림에서 확인한 지점/구간, 제한속도·잔여 거리, 유효성, 수신·섹션 내부·만료·소실 및 화면별 표시 조건 |
+| camera.frame, render, renderer.*, output.* | 경고/정상 이미지 선택, HUD·MAP 대상, 좌표, 표시 요청과 오류. submitted는 클라이언트에 전달한 결과다. 실제 투사 확인에는 화면 관측이 필요하다. |
+| setting, settings.snapshot, screen, service.*, subscription, session, app.*, usb.*, system.loss | 앱 소유 설정과 변경 전후 값, 화면, 서비스 연결·해제, 구독 및 제한 재시도, 전원 상태, 재연결·유실·정상 종료 시도 |
+
+## USB 전용 저장 경계
+
+기존 Live Data의 /media/usb 계열 후보와 현재 프로세스의 Linux mountinfo, /sys/dev/block USB 계보, 볼륨 및 마운트 양쪽 rw, /proc/self/fdinfo의 mnt_id, 디렉터리 접근 및 파일 단독 생성 결과를 확인한다. 검증한 디렉터리 FD를 기준으로 하위 폴더를 열고 매 단계 마운트 ID를 재확인한다. 링크를 따라가지 않는다. 쓰기는 검증된 파일 FD만 사용한다. 분리 시 버퍼를 새 USB로 옮기지 않는다. 기록을 켠 상태에서 검증된 USB가 다시 나타나면 새 파일로 재개한다.
+
+경로가 보이지 않거나 읽기 전용인 경우, Linux API를 사용할 수 없거나 권한이 거부된 경우 기록을 멈춘다. 기존 설정 인프라에는 레벨·폴더만 저장하고 앱 내부 경로에 JSONL을 만들지 않는다. 종료 이벤트는 정상 종료 시 비동기로 전송을 시도한다. 강제 종료나 USB 분리 순간의 기록은 유실될 수 있다.
+
+## 수집 경계와 실차 확인
+
+현재 수신하는 BMW Guidance의 guidanceState, conclusiveDart 및 GuidanceEventList.queryContent에서 카메라 구조만 추출한다. SDK가 제공한 필드와 기존 앱의 파싱 결과를 나란히 남긴다. RAW에서도 각 뷰의 카메라 관련 행만 최대 8개로 제한한다. 주행 경로·출발지·목적지·GPS·기기/계정·인증·진단 원문·화면 픽셀은 저장 대상에서 제외한다. USB 파일은 평문이며 시간, 변속, 차량 속도 같은 주행 정보가 남는다.
+
+CarPlay 연결 상태와 네이버 내비 원천 이벤트, 카메라 고유 ID, 지점의 실제 통과 시각은 현재 구독으로 확인할 수 없다. 카메라가 사라지면 종료·만료 등 관측한 사유만 기록한다. 구간 이벤트의 isInsideEvent는 수신한 값만 사용한다. 신호의 eventId는 통신 이벤트 번호다. 지도 객체 식별자로 사용할 수 없다.
+
+실차 HU의 /proc, /sys, 실제 포트 경로 및 앱 권한은 미검증이다. 정차 상태에서 USB 없음 → 쓰기 가능한 USB → RAW → 창 닫기 → CHECK 복귀 → OFF를 확인한다. 기어 분석에는 위의 signal, gear.*, hud.letter를 시간순으로 대조한다. 접근 제한 시 UI의 오류 코드와 USB 마운트 상태를 확인한다. USB 평가에는 기존 배기 제어를 켤 필요가 없다.
+
+로컬 검증은 저장소 루트에서 ./build.sh 후 Node 22로 kit/tools/test_taro_usb.js와 kit/tools/test_taro_gearbox.js를 실행한다. 두 테스트 모두 메모리 전용 USB를 사용한다.

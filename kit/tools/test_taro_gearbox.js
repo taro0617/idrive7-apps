@@ -166,6 +166,20 @@ async function test() {
         model = diag.model;
         return diag;
     };
+    // Use the production recorder and CHECK page with a memory-only stick.
+    const { UsbDebug } = require(path.join(js, 'usb_debug'));
+    const bind = UsbDebug.prototype.bind;
+    let recorder;
+    const samples = [];
+    UsbDebug.prototype.bind = function (settings, spec) {
+        recorder = this;
+        this.io = {
+            detect: async () => ({ root: '/media/usb0', id: '52', writable: true }),
+            create: async () => 13, close: async () => {},
+            write: async (fd, buf) => samples.push(...buf.toString().trim().split('\n').map(JSON.parse)),
+        };
+        bind.call(this, settings, spec);
+    };
     hu.start();
     gearbox.diagnostics = diagnostics;
     async function shot(name) {
@@ -181,6 +195,7 @@ async function test() {
     }
     try {
         await shot('entry');
+        UsbDebug.prototype.bind = bind;
         await hit('check');
         assertEqual(hu.stack[hu.stack.length - 1], 'CHECK');
         assertEqual(watch, 1);
@@ -190,6 +205,26 @@ async function test() {
         const expected = extras.reduce((all, s) => all.concat(s.fields), [secure, gear, ctrl]);
         assert.deepStrictEqual(bench.subscriptions.slice().sort(), expected.sort());
         await shot('waiting');
+        await hit('UsbDebug');
+        await shot('usb-off');
+        await hit('DebugLevel');
+        await hit('DebugPath');
+        await hit('DebugPower');
+        await shot('usb-on');
+        assert(recorder.ready, recorder.state);
+        bench.inject({ MD: { [gear]: mdrive('M_MINUS_PROGRAMM', '_2') } });
+        await recorder.tick();
+        assert(samples.some((r) => r.topic === 'signal' && r.data.id === 'MD' && r.data.dl === '_2'));
+        assert(samples.some((r) => r.topic === 'service.snapshot'));
+        assert(!samples.some((r) => r.topic === 'snapshot.error'));
+        assert(!samples.some((r) => /exhaust.request/.test(r.topic)));
+        assert.strictEqual(hu.settings.get('debugLevel'), 'RAW');
+        assert.strictEqual(hu.settings.get('debugFolder'), 'TARO/debug/gear');
+        assert.strictEqual(watch, 1);
+        await hit('DebugPower');
+        assert(!recorder.ready);
+        await hit('DebugBack');
+        await shot('usb-return');
         await hit('FlapTest');
         await shot('flap-no-park');
         await hit('FlapFull');
@@ -214,14 +249,25 @@ async function test() {
         const summary = () => model.cluster;
         changeGate('D', 1);
         assertEqual(summary().mode, 'Paddle');
-        const count = trace.length;
+        await hit('UsbDebug');
+        await hit('DebugPower');
+        await pause(250);
+        await hit('DebugBack');
+        assert(recorder.ready);
+        const latestGate = () => samples
+            .filter((e) => e.topic === 'signal' && e.data.id === 'VI' && e.data.raw && e.data.raw.mockLever);
         changeGate('D', 2);
-        assertEqual(trace.length, count);
+        assertEqual(trace.length, 0);
         changeGate('MS', 3);
         assertEqual(summary().mode, 'M');
-        assertEqual(trace.length, count + 1);
-        assert(trace[trace.length - 1].includes('mockLever'));
-        assert(trace.some((s) => s.includes('MD/0') && s.includes('M_MINUS_PROGRAMM')));
+        await recorder.tick();
+        const gates = latestGate();
+        assert(gates.some((e) => e.data.raw.mockLever === 'D'));
+        assert(gates.some((e) => e.data.raw.mockLever === 'MS'));
+        assertEqual(trace.length, 0, 'no detailed signal copy in system log');
+        await hit('UsbDebug');
+        await hit('DebugPower');
+        await hit('DebugBack');
         changeGate('D', 4);
         assertEqual(summary().mode, 'Paddle');
         bench.inject({ VI: { online: false } });
@@ -230,7 +276,6 @@ async function test() {
         assertEqual(summary().mode, 'Unknown');
         changeGate('MS', 5);
         assertEqual(summary().mode, 'M');
-        if (out) fs.writeFileSync(path.join(out, 'mock-GearTrace.log'), trace.join('\n') + '\n');
         await shot('detail-summary');
         await hit('Next');
         await shot('detail-sync');

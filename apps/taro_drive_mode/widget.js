@@ -73,20 +73,24 @@ class Widget {
             });
         };
         cr.on('ready', () => {
+            if (this.debug) this.debug.event('renderer.ready', { target: this.target });
             this.repaired = null;
             this.blocked = false;
             this.trace('ready ' + (this.value ? 'state cached' : 'awaiting data'));
             if (!this.hasImage()) this.present();
         });
         cr.on('layer', (ref, status) => {
+            if (this.debug && this.debug.ready) this.debug.event('renderer.layer', { target: this.target, ref, status },
+                status === 'error' ? 'error' : null, this.target + ':' + ref);
             if (!this.owns(ref)) return;
-            if (this.target !== 'hud' || status === 'error') this.log.info(this.target + ' overlay: ' + status);
+            if ((!this.debug || !this.debug.enabled) && (this.target !== 'hud' || status === 'error')) this.log.info(this.target + ' overlay: ' + status);
             if (status === 'error') repair(ref);
         });
         cr.on('target', (name, status, holder, reason, guideDisabled, disabled) => {
             if (name !== this.target) return;
+            if (this.debug) this.debug.event('renderer.target', { name, status, disabled }, disabled ? 'error' : null, name);
             // The target event describes our surface, not the visibility of the car's BC widget.
-            if (name !== 'hud' || disabled || this.blocked || status !== 'active') this.log.info(name + ' target: ' + status + ' ' + (reason || ''));
+            if ((!this.debug || !this.debug.enabled) && (name !== 'hud' || disabled || this.blocked || status !== 'active')) this.log.info(name + ' target: ' + status + ' ' + (reason || ''));
             if (disabled || status === 'unavailable' || status === 'parked' || status === 'waiting') {
                 this.blocked = true;
                 if (this.pauseLight) this.pauseLight();
@@ -99,10 +103,12 @@ class Widget {
         });
         // Forget replay data before the next hello, which can advertise different sizes.
         cr.on('disconnected', () => {
+            if (this.debug) this.debug.event('renderer.disconnected', { target: this.target }, 'error');
             this.trace('disconnected');
             this.drop();
         });
         cr.on('refused', (op, ref, reason) => {
+            if (this.debug) this.debug.event('renderer.refused', { target: this.target, op, ref }, 'error');
             this.log.warn(this.target + ': ' + op + ' refused: ' + reason);
             repair(ref);
         });
@@ -122,6 +128,8 @@ class Widget {
         if (y !== this.lastY) changes.y = y;
         if (h !== this.lastH) changes.h = h;
         this.client.set(this.ref, changes);
+        if (this.debug && this.debug.ready) require('./debug_events').layer(this.debug, this.target, this.value,
+            { x, y, w: this.width, h }, 'set');
         this.lastX = x;
         this.lastY = y;
         this.lastH = h;
@@ -152,11 +160,19 @@ class Widget {
                 exclusive: false, contend: false, yield: true, guide_hold: false,
             });
         }
-        if (this.ref && !cr.pixels(this.ref, null, this.cache.get(this.value))) this.drop();
+        if (!this.ref) {
+            if (this.debug) this.debug.event('render.allocate', { target: this.target, image: this.value }, 'error');
+            return;
+        }
+        const sent = cr.pixels(this.ref, null, this.cache.get(this.value));
+        if (this.debug && this.debug.ready) require('./debug_events').layer(this.debug, this.target,
+            this.value, { x: this.lastX, y: this.lastY, w: this.width, h: this.lastH }, sent ? 'submitted' : 'failed');
+        if (!sent) this.drop();
     }
 
     drop() {
         if (this.ref) {
+            if (this.debug) this.debug.event('renderer.drop', { target: this.target, ref: this.ref });
             this.client.drop(this.ref);
             if (this.target !== 'hud') this.log.info(this.target + ' overlay: dropped');
         }

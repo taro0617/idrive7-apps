@@ -119,7 +119,7 @@ function readSpeed(v) {
 
 // One optional read-only proxy. A request is never queued behind another
 // camera read. The timer is armed only while one of the targets is enabled.
-function poll(signals, receive) {
+function poll(signals, receive, debug) {
     let nextRead = 0, tracking = false;
     function wake() {
         if (!closed && !busy && failures < 3 && online !== false && !timer && Date.now() >= nextRead) ask();
@@ -166,11 +166,17 @@ function poll(signals, receive) {
             delay = Math.max(0, 1000 - (Date.now() - began));
             let reason = 'no camera in view';
             const value = nearest(reply, (why) => { reason = why; });
+            if (debug && debug.ready) {
+                try { require('./debug_events').queryResult(debug, reply, value, reason); }
+                catch (_) { debug.event('camera.projection.failed', {}, 'error'); }
+            }
             const late = Date.now() - began > 1000;
+            if (debug && late) debug.event('camera.timeout', { method: names.query, ms: Date.now() - began }, 'error');
             tracking = !late && !!value;
             receive(tracking ? value : null, late ? 'late reply' : tracking ? 'query' : reason);
         } catch (_) {
             if (closed) return;
+            if (debug) debug.event('camera.query.failed', { method: names.query }, 'error');
             receive(null, 'failed');
             tracking = false;
             if (++failures >= 3) {
@@ -216,7 +222,11 @@ class Cameras {
     }
 
     note(key, status, values) {
+        if (this.debug && /layer|assets/.test(key)) this.debug.event('camera.error', { key }, 'error');
         if (this.reasons[key] === status) return;
+        if (this.debug && this.debug.ready && /^(?:hud|cluster|display|speed)$/.test(key)) {
+            this.debug.event('camera.status', { key, status }, /failed|invalid|timeout/.test(status) ? 'error' : null);
+        }
         this.reasons[key] = status;
         const now = Date.now();
         if (this.lastLog[key] && now - this.lastLog[key] < 3000) return;
@@ -255,12 +265,14 @@ class Cameras {
             return;
         }
         if (!this.stopQuery && native && signals.proxy && signals.call) {
-            this.stopQuery = poll(signals, (v, issue) => this.input('list', v, issue));
+            this.stopQuery = poll(signals, (v, issue) => this.input('list', v, issue), this.debug);
         }
         this.compute();
     }
 
     clear() {
+        if (this.debug && this.previousKind) this.debug.event('camera.transition', { from: this.previousKind, state: 'reset' });
+        this.previousKind = null;
         clearTimeout(this.expiry);
         this.expiry = null;
         this.dart = this.list = this.mapLive = this.live = this.speed = null;
@@ -286,6 +298,9 @@ class Cameras {
         } else {
             let status = reason || 'no camera';
             const sample = source === 'dart' ? event(data && data[names.cell], (why) => { status = why; }) : data;
+            if (this.debug && this.debug.ready) this.debug.event('camera.parse',
+                { source, sample, status: sample ? 'valid' : status },
+                !sample && /error|late|failed|limit$|unreliable|offline|invalid/.test(status) ? 'error' : null, 'parse/' + source);
             this[source] = sample ? { value: sample, until: now + 2250 } : null;
             // Independent providers. An empty list cannot cancel a fresh Dart.
             this.note(source, sample ? sample.kind : status, sample ?
@@ -302,6 +317,14 @@ class Cameras {
         const latest = this.list && this.dart && this.dart.value.distance < this.list.value.distance ?
             this.dart : this.list || this.dart;
         const data = latest && latest.value;
+        if (this.debug && this.debug.ready) {
+            const key = data && data.kind;
+            if (key !== this.previousKind) {
+                this.debug.event('camera.transition', { from: this.previousKind || null, to: key || null,
+                    state: data ? 'received' : 'cleared', sample: data });
+                this.previousKind = key;
+            }
+        }
         const validSpeed = Number.isFinite(this.speed) && now - this.speedAt < 1500;
         const excess = data && validSpeed ? this.speed - data.limit : null;
         const old = this.live, oldMap = this.mapLive;
@@ -311,6 +334,10 @@ class Cameras {
         this.mapLive = this.sample(oldMap, data, data && data.distance <= 600, excess !== null && excess >= 4);
         const changed = old !== this.live || oldMap !== this.mapLive;
         const flash = (this.live && this.live.flash) || (this.mapLive && this.mapLive.flash);
+        if (changed && this.debug) this.debug.event('camera.display', {
+            previous: oldMap || old, current: data, hud: this.live, map: this.mapLive,
+            kmh: validSpeed ? this.speed : null, excess, flash: !!flash
+        });
         if (changed) this.note('display', !data ? 'ended/expired' : !this.live && !this.mapLive ? 'outside warning distance' :
             !validSpeed ? 'steady: speed unavailable' : flash ? 'flash' : 'steady',
             data ? ' limit=' + data.limit + ' distance=' + data.distance + ' km/h=' + this.speed : '');
@@ -454,6 +481,7 @@ class Widget {
 
     hide() {
         this.model.leave(this);
+        if (this.visible && this.model.debug) this.model.debug.event('camera.hidden', { target: 'hud' });
         if (this.visible) phases.forEach((id) => this.conceal(id));
         this.visible = false;
     }
@@ -478,6 +506,10 @@ class Widget {
             this.model.note('hud layer', 'camera upload failed');
             return this.hide();
         }
+        if (this.model.debug && this.model.debug.ready) this.model.debug.event('camera.frame', {
+            target: 'hud', image: phases[index], preview: this.model.settings.get('hudCameraPreview'),
+            limit: this.data.limit, metres: this.data.distance, x: this.box.x, y: this.box.y, result: 'submitted'
+        }, null, 'hudCamera');
         this.conceal(phases[1-index]);
         this.visible = true;
     }
