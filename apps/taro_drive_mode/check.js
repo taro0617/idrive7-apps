@@ -105,6 +105,11 @@ module.exports = function checkPage(ctx, drive) {
     const diag = drive.check;
     let usbPage = false;
     let tab = 0, page = 0, previous = '', due = 0;
+    function backToMain() {
+        // CHECK is the only HU state here. DEBUG and the tabs share its canvas.
+        // Let the parent state repaint instead of queuing another CHECK frame.
+        return ctx.ui.close('CHECK');
+    }
     function refresh() {
         previous = '';
         due = 0;
@@ -114,7 +119,7 @@ module.exports = function checkPage(ctx, drive) {
         const time = Date.now();
         if (time < due) return;
         due = time + 500;
-        if (usbPage) return require('./debug_ui').draw(ctx, drive.debug, refresh, () => {
+        if (usbPage) return require('./debug_ui').draw(ctx, drive.debug, refresh, backToMain, () => {
             usbPage = false;
             drive.debug.page(false);
         });
@@ -150,7 +155,7 @@ module.exports = function checkPage(ctx, drive) {
                     if (debug) debug.event('panel.action', { key, result: 'failed' }, 'error');
                     throw err;
                 }
-                refresh();
+                if (action !== backToMain) refresh();
             }, key, 10);
         }
         tabs.forEach((name, n) => button(name, name, 48 + 379 * n, 9, 363,
@@ -161,7 +166,7 @@ module.exports = function checkPage(ctx, drive) {
             cv.text(value, 551, y, 29, white, { literal: true });
             cv.line(53, y + 26, 1547, y + 26, 1, '#223344');
         });
-        button('Back', 'Back', 48, 435, 165, () => ctx.ui.close('CHECK'));
+        button('Back', 'Back', 48, 435, 165, backToMain);
         if (test) {
             button('FlapRead', 'READ DME', 226, 435, 260, drive.readFlap);
             button('FlapFull', 'TEST 100%', 508, 435, 260, () => drive.previewIcon(1), test.preview === 1);
@@ -190,7 +195,7 @@ module.exports = function checkPage(ctx, drive) {
     ctx.ui.onVisible((screen, visible) => {
         if (screen !== 'CHECK') return;
         if (!visible && usbPage) { usbPage = false; drive.debug.page(false); }
-        if (!visible && tab === 4) tab = page = 0;
+        if (!visible) tab = page = 0;
         drive.checking(visible);
         if (visible) refresh();
     });

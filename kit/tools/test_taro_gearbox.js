@@ -175,6 +175,9 @@ async function test() {
         recorder = this;
         this.io = {
             detect: async () => ({ root: '/media/usb0', id: '52', writable: true }),
+            verifyAccess: async () => {},
+            list: async () => ({ rows: [{ name: recorder.filename, size: recorder.size },
+                { name: 'taro_debug_20261220_010203.jsonl', size: 1280721 }], page: 0, pages: 1 }),
             create: async () => 13, close: async () => {},
             write: async (fd, buf) => samples.push(...buf.toString().trim().split('\n').map(JSON.parse)),
         };
@@ -207,11 +210,18 @@ async function test() {
         await shot('waiting');
         await hit('UsbDebug');
         await shot('usb-off');
+        assert.equal(recorder.access, 'Writable');
+        assert(!recorder.ready && !recorder.enabled && !samples.length);
         await hit('DebugLevel');
         await hit('DebugPath');
         await hit('DebugPower');
         await shot('usb-on');
         assert(recorder.ready, recorder.state);
+        assert.equal(recorder.access, 'Writable');
+        await hit('DebugFiles');
+        await shot('usb-files');
+        assert.strictEqual(recorder.files.rows.length, 2);
+        await hit('FilesDebug');
         bench.inject({ MD: { [gear]: mdrive('M_MINUS_PROGRAMM', '_2') } });
         await recorder.tick();
         assert(samples.some((r) => r.topic === 'signal' && r.data.id === 'MD' && r.data.dl === '_2'));
@@ -223,7 +233,12 @@ async function test() {
         assert.strictEqual(watch, 1);
         await hit('DebugPower');
         assert(!recorder.ready);
-        await hit('DebugBack');
+        await hit('DebugFiles');
+        await shot('usb-files-off');
+        await hit('FilesRefresh');
+        assert(!recorder.ready);
+        await hit('FilesDebug');
+        await hit('DebugCheck');
         await shot('usb-return');
         await hit('FlapTest');
         await shot('flap-no-park');
@@ -252,7 +267,7 @@ async function test() {
         await hit('UsbDebug');
         await hit('DebugPower');
         await pause(250);
-        await hit('DebugBack');
+        await hit('DebugCheck');
         assert(recorder.ready);
         const latestGate = () => samples
             .filter((e) => e.topic === 'signal' && e.data.id === 'VI' && e.data.raw && e.data.raw.mockLever);
@@ -267,7 +282,7 @@ async function test() {
         assertEqual(trace.length, 0, 'no detailed signal copy in system log');
         await hit('UsbDebug');
         await hit('DebugPower');
-        await hit('DebugBack');
+        await hit('DebugCheck');
         changeGate('D', 4);
         assertEqual(summary().mode, 'Paddle');
         bench.inject({ VI: { online: false } });
@@ -333,10 +348,38 @@ async function test() {
         await hit('check');
         assertEqual(bench.peers.size, 2 + extras.length);
         assertEqual(watch, 2);
+        const groups = ['Summary', 'Powertrain', 'MDrive', 'History', 'FlapTest', 'UsbDebug'];
+        for (const group of groups) {
+            await hit(group);
+            if (group === 'Powertrain' || group === 'MDrive') {
+                await hit('Next');
+                await hit('Freeze');
+            }
+            if (group === 'UsbDebug') await hit('DebugPower');
+            await shot('back-' + group);
+            await hit(group === 'UsbDebug' ? 'DebugBack' : 'Back');
+            assert.deepStrictEqual(hu.stack, ['MAIN'], group + ' Back -> MAIN');
+            assert(!hu.ctx.ui.isVisible('CHECK'));
+            assertEqual(bench.peers.size, 0);
+            assert(!recorder.visible);
+            if (group === 'UsbDebug') assert(recorder.enabled);
+            console.log('PASS Back -> MAIN / ' + group);
+            await hit('check');
+            assert(hu.display.pageTargets.some((t) => t.key === 'FlapTest'), 'live summary on re-entry');
+            assert(!hu.display.pageTargets.some((t) => t.key === 'Prev'), 'first page on re-entry');
+        }
+        await shot('reopen-summary');
+        await hit('UsbDebug');
+        await hit('DebugFiles');
+        await hit('FilesBack');
+        assert.deepStrictEqual(hu.stack, ['MAIN']);
+        assert(!recorder.files && !recorder.visible && recorder.enabled);
+        assertEqual(bench.peers.size, 0);
+        console.log('PASS Back -> MAIN / USB Files while recording');
         hu.ctx.app.emit('shutdown');
         await pause(80);
         assertEqual(bench.peers.size, 0);
-        assertEqual(release, 2);
+        assertEqual(release, watch);
         console.log('PASS Kit CHECK controls, hidden cleanup, FES-only CHECK, availability, notifications, resumed history');
     } finally {
         await hu.ui.close('CHECK');

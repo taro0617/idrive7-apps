@@ -40,8 +40,11 @@ async function detect() {
     return blocked;
 }
 
-async function create(mount, folder, filename) {
-    if (!folders.includes(folder) || !/^taro_debug_\d{8}_\d{6}\.jsonl$/.test(filename)) throw failure('PATH');
+const filePattern = /^taro_debug_\d{8}_\d{6}\.jsonl$/;
+const pageSize = 5;
+
+async function directory(mount, folder, writing, action, missing) {
+    if (!folders.includes(folder)) throw failure('PATH');
     // Never mkdir the mountpoint. Keep every operation anchored to a pinned
     // directory descriptor even across hot-unplug, remount and path changes.
     let dir = await call('open', mount.root, dirFlags);
@@ -49,24 +52,61 @@ async function create(mount, folder, filename) {
         await checked(dir, mount);
         for (const part of folder.split('/')) {
             const path = fdPath(dir) + '/' + part;
-            try { await call('mkdir', path, 0o700); }
-            catch (e) { if (e.code !== 'EEXIST') throw e; }
-            const child = await call('open', path, dirFlags);
+            if (writing) {
+                try { await call('mkdir', path, 0o700); }
+                catch (e) { if (e.code !== 'EEXIST') throw e; }
+            }
+            let child;
+            try { child = await call('open', path, dirFlags); }
+            catch (err) {
+                // For a new stick verify the closest existing parent only.
+                // Never create a test folder or file while Debug is OFF.
+                if (missing && err.code === 'ENOENT') return await missing(fdPath(dir));
+                throw err;
+            }
             await close(dir);
             dir = child;
             await checked(dir, mount);
         }
-        await call('access', fdPath(dir), flags.W_OK);
-        const file = await call('open', fdPath(dir) + '/' + filename,
+        return await action(fdPath(dir));
+    } finally { await close(dir); }
+}
+
+async function verifyAccess(mount, folder) {
+    const check = (path) => call('access', path, flags.W_OK | flags.X_OK);
+    return directory(mount, folder, false, check, check);
+}
+
+async function create(mount, folder, filename) {
+    if (!filePattern.test(filename)) throw failure('PATH');
+    return directory(mount, folder, true, async (path) => {
+        await call('access', path, flags.W_OK);
+        const file = await call('open', path + '/' + filename,
             flags.O_WRONLY | flags.O_CREAT | flags.O_EXCL | flags.O_NOFOLLOW, 0o600);
         try { await checked(file, mount); }
         catch (e) { await close(file); throw e; }
         return file;
-    } finally { await close(dir); }
+    });
+}
+
+// No scans on the writer's hot path. Read metadata only for the visible rows.
+async function list(mount, folder, page) {
+    return directory(mount, folder, false, async (path) => {
+        const names = (await call('readdir', path)).filter((name) => filePattern.test(name)).sort().reverse();
+        const pages = Math.max(1, Math.ceil(names.length / pageSize));
+        const current = Math.max(0, Math.min(page, pages - 1));
+        const start = current * pageSize;
+        const rows = [];
+        for (const name of names.slice(start, start + pageSize)) {
+            const stat = await call('lstat', path + '/' + name);
+            if (stat.isFile()) rows.push({ name, size: stat.size });
+        }
+        return { rows, page: current, pages };
+    });
 }
 
 const usb = {
-    detect, create, close,
+    detect, create, close, list, verifyAccess,
     async write(fd, buffer) {
         let offset = 0;
         while (offset < buffer.length) {
@@ -92,6 +132,7 @@ class UsbDebug {
         this.queue = [];
         this.last = new Map();
         this.state = 'OFF';
+        this.access = 'Checking';
         this.generation = 0;
         this.boot = Date.now();
         this.stopping = false;
@@ -142,6 +183,7 @@ class UsbDebug {
         this.reset();
         this.size = 0;
         this.state = on ? 'Checking' : 'OFF';
+        this.access = 'Checking';
         this.schedule(0);
     }
 
@@ -179,8 +221,25 @@ class UsbDebug {
     }
 
     page(open) {
+        if (open && !this.enabled) this.access = 'Checking';
         this.visible = open;
+        if (!open) this.files = null;
         this.schedule(0);
+    }
+
+    async browse(page) {
+        const mount = this.mount, folder = this.folder;
+        const files = this.files = { state: 'Reading...', mount, folder, page, rows: [], pages: 1 };
+        try {
+            const device = await this.io.detect();
+            if (!device || device.id !== mount) throw failure('NO_USB');
+            const data = await this.io.list(device, folder, page);
+            if (this.files !== files) return;
+            Object.assign(files, data);
+            files.state = data.rows.length ? '' : 'No log files';
+        } catch (err) {
+            files.state = err.code === 'ENOENT' ? 'No log files' : err.code === 'NO_USB' ? 'No USB' : 'Cannot read directory';
+        }
     }
 
     toggle() {
@@ -219,11 +278,22 @@ class UsbDebug {
                     await this.release();
                 }
                 this.mount = mount && mount.id;
+                if (this.files && this.visible) this.browse(0);
                 this.root = mount && mount.root;
                 this.state = !mount ? 'No USB' : !mount.writable ? 'Read only' : 'OFF';
-                if (!mount || !mount.writable || !this.enabled) return;
+                this.access = !mount ? 'No USB' : !mount.writable ? 'Read only' : 'Checking';
+                if (!mount || !mount.writable) return;
             }
-            if (!this.enabled || version !== this.generation) return;
+            if (version !== this.generation) return;
+            if (!this.enabled) {
+                try {
+                    await this.io.verifyAccess(mount, this.folder);
+                    if (version === this.generation) this.access = 'Writable';
+                } catch (err) {
+                    if (version === this.generation) this.access = err.code === 'EROFS' ? 'Read only' : 'No access';
+                }
+                return;
+            }
             if (this.fd !== undefined && this.queue.length && this.size + this.queue[0].n > this.limit) {
                 await this.release();
             }
@@ -233,9 +303,11 @@ class UsbDebug {
                 this.fd = await this.io.create(mount, this.folder, name);
                 if (version !== this.generation) return;
                 this.filename = name;
+                if (this.files && this.visible) this.browse(0);
                 this.size = 0;
                 this.ready = true;
                 this.state = 'Logging';
+                this.access = 'Writable';
                 if (!this.queue.length) {
                     if (this.ioError) {
                         this.event('usb.failure', { code: this.ioError, lost: this.lost }, 'error');
@@ -272,6 +344,8 @@ class UsbDebug {
             const code = err && err.code;
             this.state = !this.enabled ? 'OFF' : /^[A-Z_0-9]{1,24}$/.test(code) ? code : 'USB error';
             if (code !== 'EEXIST') {
+                this.access = code === 'ENOSPC' ? 'Full' : code === 'EROFS' ? 'Read only' :
+                    /^(EACCES|EPERM)$/.test(code) ? 'No access' : 'Unavailable';
                 this.root = null;
                 this.mount = null;
                 this.ioError = this.state;
@@ -289,6 +363,7 @@ class UsbDebug {
         this.stopping = true;
         this.event('app.stop', {});
         this.visible = false;
+        this.files = null;
         this.enabled = false;
         clearTimeout(this.timer);
         if (this.busy) return this.reset();

@@ -1,11 +1,23 @@
-# TARO USB Debug · 0.1.65
+# TARO USB Debug · 0.1.67
 
 ## 사용
+
+DEBUG와 Files 상단에 USB 상태가 표시된다. 녹색 **USB / Writable**은 쓰기 가능한 USB로 인식했다는 뜻이다. Debug OFF에서도 마운트와 폴더 권한을 읽기 전용으로 점검하며 폴더가 아직 없으면 가장 가까운 기존 상위 폴더를 확인한다. 이때 시험용 파일과 폴더를 만들지 않는다. 실제 파일을 연 뒤 Logging과 Written 증가로 기록 성공을 확인한다.
+
+Checking은 확인 중, No USB는 미연결, Read only는 읽기 전용, No access는 접근 불가, Full은 용량 부족, Unavailable은 장치 또는 쓰기 확인 실패다. 저장 경로와 상세 오류는 DEBUG에 표시된다.
+
+CHECK의 모든 탭과 USB DEBUG에서 화면의 **Back**은 MAIN으로 돌아간다. DEBUG의 **CHECK**는 열었던 진단 탭으로 돌아간다. 화면을 떠나도 실행 중인 USB 기록을 유지한다. CHECK에 다시 진입하면 Summary 첫 페이지부터 표시한다.
 
 1. 정차 중 MAIN → CHECK → DEBUG를 연다. 기본은 OFF다. 앱을 새로 시작하면 OFF로 돌아간다. APP이 살아 있는 동안 페이지를 닫아도 ON은 유지된다.
 2. Folder로 USB 안의 TARO/debug, TARO/debug/gear, TARO/debug/camera, TARO/debug/system 중 하나를 선택한다. Level과 폴더는 기존 Kit 설정에 저장된다. 임의 절대 경로·상위 폴더·링크는 사용할 수 없다.
 3. Debug ON 후 USB 경로, Logging, 새 파일명과 Written 증가를 확인한다. ON은 기록을 요청한 상태다. Logging은 USB 파일 생성에 성공한 상태다. Queued는 아직 쓰기 대기 중인 건수다. Lost에는 버퍼 초과, 실패한 배치, 분리·OFF·설정 변경으로 버린 대기 행이 포함된다. 연결 확인 전 이벤트는 수집하지 않는다.
 4. 정차한 뒤 Queued가 0이 되고 Written이 갱신되면 OFF로 전환하고 USB를 분리한다. OFF 시 대기열은 비우고 진행 중인 한 건의 비동기 쓰기는 완료될 수 있다. 갑작스러운 분리·종료 시 끝의 불완전한 JSON 행은 분석에서 제외한다. Lost는 누락 가능성을 표시하는 세션 누계로 실제 매체에 복구 가능한 행 수와 차이가 날 수 있다.
+
+## Files
+
+CHECK → DEBUG → Files에서 선택한 폴더의 TARO 로그 파일명과 크기(Bytes)를 확인한다. Debug OFF와 읽기 전용 USB에서도 조회할 수 있다. 파일명 UTC 시각의 내림차순으로 한 화면에 5개씩 표시한다. Prev / Next로 페이지를 이동하고 Refresh로 첫 페이지를 다시 읽는다. REC는 현재 쓰고 있는 파일이다. 이 행의 크기는 비동기 쓰기 완료에 따라 갱신된다. 로그 본문은 읽지 않는다.
+
+Files의 DEBUG는 USB 설정으로, DEBUG의 CHECK는 이전 탭으로 돌아간다. 세 화면의 Back은 MAIN으로 복귀한다. 화면을 나가도 Debug ON은 유지된다.
 
 ## 기록 형식
 

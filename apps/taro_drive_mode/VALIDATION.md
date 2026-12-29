@@ -1,3 +1,11 @@
+# Drive Mode 0.1.67 · USB 쓰기 상태
+
+Debug OFF에서 USB 없음, 읽기 전용, 권한 거부, 쓰기 가능 전환 시 상단 상태가 바뀌고 파일이 생성되지 않는지 확인한다. ON에서는 Logging과 Written 증가를 확인하고 Files에서도 같은 상태를 확인한다. [USB 검증 절차](USB_DEBUG.md).
+
+# Drive Mode 0.1.66 · CHECK / Files
+
+Kit CID에서 Summary, Powertrain, MDrive, History, FLAP TEST, DEBUG, Files에 각각 들어가 화면 Back 후 MAIN만 남는지 확인한다. Powertrain과 MDrive는 Next → Freeze 이후에도 검사한다. 기록 중 Files에서 REC와 크기 증가를 확인하고 Debug OFF 뒤 다시 읽는다. 재진입 시 Summary 첫 페이지와 구독 해제·USB ON 유지를 점검한다.
+
 # Drive Mode 0.1.65 · USB
 
 CHECK → DEBUG에서 OFF, 경로·레벨 전환, 쓰기 성공, 대기·유실 수를 확인한다. HUD Gear Preview를 끄고 정차 상태에서 D → P를 전환한다. RAW의 VI, gear.wait/cancel/stable, hud.letter를 monotonicMs 순으로 대조한다. 앱의 표시 요청 시각과 실차 화면 투사 시간은 다를 수 있다. [검증 절차 및 한계](USB_DEBUG.md).
