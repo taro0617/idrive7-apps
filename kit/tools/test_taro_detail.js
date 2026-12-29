@@ -43,8 +43,16 @@ function decoding() {
     eq(partial.gear, '3');
     eq(gearInfo(vi(4, null), null, programState(blank, '_2')).gear, '--');
     const all = definitions();
-    eq(all.length, 6);
-    assert(!/CarPlay|AndroidAuto|NavigationStatus|projectedGuidance/i.test(JSON.stringify(app.signals)));
+    eq(all.length, 8);
+    assert(!JSON.stringify(app.signals).includes('NavigationStatus'));
+    for (const id of ['CP', 'AA']) {
+        const source = all.find((s) => s.id === id);
+        const binding = app.signals[source.iface];
+        eq(source.routeState, 'projectedGuidanceActive');
+        eq(binding.projectedGuidanceActive, 'rs');
+        eq(Object.keys(binding).filter((f) => !f.startsWith('_')).join(), 'projectedGuidanceActive');
+        assert(source.usable(true) && source.usable(false) && !source.usable('false') && !source.usable(1));
+    }
     for (const svc of all) {
         const binding = app.signals[svc.iface];
         assert(binding, svc.iface);

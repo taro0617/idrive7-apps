@@ -152,7 +152,12 @@ function driveControls() {
         sample.priority = field('taro-priority').value;
         // Each BENCH has its own vehicle. Never fan a MAP layout input
         // out to HUD ownership or overwrite /signals when the row is absent.
-        if (mapRoute) sample.NAV = { guidanceState: mapRoute.value || null };
+        if (mapRoute) {
+            const mode = mapRoute.value;
+            sample.NAV = { guidanceState: mode === 'CP' || mode === 'AA' ? 'INACTIVE' : mode || null };
+            sample.CP = { projectedGuidanceActive: mode ? mode === 'CP' : null };
+            sample.AA = { projectedGuidanceActive: mode ? mode === 'AA' : null };
+        }
         if (position.value || program.value || stage.value || position.dataset.changed || program.dataset.changed || stage.dataset.changed) {
             const selected = position.value || (position.dataset.changed ? null : 'D');
             const n = selected === 'D' && values.gear;
@@ -245,7 +250,8 @@ function mapPage(html, target) {
         ['position', 'Gear Position', [['', 'No sample'], ['D', 'D'], ['P', 'P'], ['R', 'R'], ['N', 'N']]],
         target === 'hud' ?
             ['hud-tbt', 'OEM TBT sample (BENCH only)', [['INACTIVE', 'OFF'], ['ACTIVE', 'ON'], ['', 'Unknown']]] :
-            ['route', 'MAP Route Guidance', [['INACTIVE', 'OFF'], ['ACTIVE', 'ON'], ['', 'Unknown']]],
+            ['route', 'MAP Route Guidance', [['INACTIVE', 'OFF'], ['ACTIVE', 'BMW ON'],
+                ['CP', 'CarPlay ON'], ['AA', 'Android Auto ON'], ['', 'Unknown']]],
         ['program', 'Gear Program', [['', 'No sample'], ['DUNKELSCHALTUNG', 'Auto D'], ['paddle', 'Auto D + Paddle Manual'], ['M_MINUS_PROGRAMM', 'Manual D'], ['S_MINUS_PROGRAMM', 'Sport S']]],
         ['stage', 'Drive Logic', [['', 'Hidden'], ['_1', 'DL 1'], ['_2', 'DL 2'], ['_3', 'DL 3']]],
     ].map(([id, title, options]) =>

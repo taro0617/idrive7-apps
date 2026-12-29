@@ -43,6 +43,7 @@ function received(d, id, field, v, source, valid, eventId, iface) {
         if (!raw && valid !== false && (id === 'RPM' || id === 'SPEED')) return;
         let sample;
         if (field === names.dart) sample = cameraRow(v);
+        else if (id === 'CP' || id === 'AA') sample = typeof v === 'boolean' ? v : null;
         else if (id === 'NAV') sample = fields(v, /^(name|value)$/, 2);
         else if (id === 'FES') sample = fields(v, /^(?:actual|status|mode|value|name|engine|chassis|control|display|steering|suspension)\w*$/i, 4);
         else if (id === 'SPEED') sample = v && scalar(v[names.speedAttr]);

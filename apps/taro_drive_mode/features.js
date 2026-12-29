@@ -16,6 +16,9 @@ function demandFor(flags) {
         PT: flags.record,
         // MAP and camera share Guidance. HUD overlays do not own routing.
         NAV: flags.route || flags.camera,
+        // Only MAP auto-compact needs the two projected guidance flags.
+        CP: flags.route,
+        AA: flags.route,
         SPEED: flags.camera, RPM: flags.rpm
     };
 }
@@ -48,8 +51,8 @@ function requirements(ctx, live, starting, expanded, benchSample, cameras, nativ
 
     return demandFor({
         detail: expanded, record: recording,
-        outputs: live && (enabled('hud') || enabled('cluster')),
-        route: !suppressNav && live && expanded,
+        outputs: live && ((enabled('hud') && enabled('hudModeEnabled')) || enabled('cluster')),
+        route: !suppressNav && live && expanded && enabled('clusterAuto') && enabled('clusterIcon'),
         camera: needCamera, rpm: needRpm, logic: hudLogic,
         position: hudPosition, hudRpm,
     });

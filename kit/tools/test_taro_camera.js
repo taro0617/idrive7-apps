@@ -18,7 +18,7 @@ const reply = (items) => ({ [names.view]: [{ [names.events]: items.map(dart) }] 
 
 function decoding() {
     // Lock both the source contract and the filter, independently of fixtures.
-    assert(!/carplay|androidauto|projectedguidance|projectedmode|navigationstatus/i.test(JSON.stringify(unit.signals)));
+    assert(!/carplay|androidauto|projected|navigationstatus/i.test(JSON.stringify(names)));
     assert(names.guidance.endsWith('.navigation.guiding.Guidance'));
     assert.strictEqual(names.list, names.guidance + 'EventList');
     assert(unit.signals[names.guidance][names.dart].includes('s'));

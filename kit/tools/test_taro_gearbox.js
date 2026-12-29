@@ -63,6 +63,8 @@ async function benchNavigation() {
                 return;
             }
             assert.strictEqual(sample[id][service.routeState], value || null);
+            assert.strictEqual(sample.CP.projectedGuidanceActive, value ? false : null);
+            assert.strictEqual(sample.AA.projectedGuidanceActive, value ? false : null);
             bench.inject(sample);
         };
         const connect = async () => {
@@ -75,6 +77,14 @@ async function benchNavigation() {
         };
         emit('INACTIVE');
         if (!map) continue;
+        for (const selected of ['CP', 'AA']) {
+            route.value = selected;
+            const packet = frame({ gear: 3 }).gearbox;
+            assert.strictEqual(packet.NAV.guidanceState, 'INACTIVE');
+            for (const id of ['CP', 'AA']) {
+                assert.strictEqual(packet[id].projectedGuidanceActive, id === selected);
+            }
+        }
         const session = await connect();
         emit('ACTIVE');
         assert.strictEqual(simulated.model.navigation.routeStatus === 'Active', map);
@@ -542,15 +552,15 @@ async function test() {
         hu.settings.set('cluster', true);
         hu.settings.set('hud', 'basic');
         await shot('nav-a');
-        assert(bench.peers.has('NAV'));
+        for (const id of ['NAV', 'CP', 'AA']) assert(bench.peers.has(id));
         await hit('NavCompare');
         await shot('nav-b');
-        for (const id of ['NAV', 'SPEED']) assert(!bench.peers.has(id));
+        for (const id of ['NAV', 'CP', 'AA', 'SPEED']) assert(!bench.peers.has(id));
         assert(bench.peers.has('VI') && bench.peers.has('MD'));
         assert.strictEqual(hu.settings.get('hud'), 'basic');
         await hit('NavCompare');
         await shot('nav-a2');
-        assert(bench.peers.has('NAV'));
+        for (const id of ['NAV', 'CP', 'AA']) assert(bench.peers.has(id));
         await hit('NavCompare');
         hu.settings.set('hud', true);
         await pause(110);
@@ -558,7 +568,7 @@ async function test() {
         hu.settings.set('hud', false);
         hu.settings.set('cluster', false);
         await pause(130);
-        assert(!bench.peers.has('NAV'));
+        for (const id of ['NAV', 'CP', 'AA']) assert(!bench.peers.has(id));
         console.log('PASS CHECK TRACE A/B/OFF, unaffected gear feeds and no implicit USB capture');
         await hu.ui.close('CHECK');
         hu.ctx.app.emit('shutdown');

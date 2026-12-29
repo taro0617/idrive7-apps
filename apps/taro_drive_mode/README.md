@@ -1,4 +1,4 @@
-# Drive Mode 0.1.78
+# Drive Mode 0.1.80
 
 ## 로그 확인
 
@@ -37,7 +37,7 @@ Speed Camera는 BMW Guidance의 카메라 알림과 GuidanceEventList의 차량 
 
 Normal은 이미지의 유효성, 위치, 투명도와 기존 기능별 스위치를 유지한다. 순정 안내 표시와 경고를 강제로 제어하지 않는다. 실차에서 순정 화살표와 남은 거리가 보이지 않으면 HUD를 OFF로 전환한다. 앱 재시작 후에도 선택은 유지된다.
 
-MAP은 BMW Guidance.guidanceState만 사용한다. HUD ON과 Normal은 같은 비독점 레이어를 사용한다. Normal에서 TRACE의 구독 해제 비교가 가능하다. 휴대폰 내비 연결이나 투영 안내 상태는 읽지 않는다. 화면 동시 표시는 HU 중재 결과에 달려 있다.
+MAP 상세 화면에서 Auto Compact on Guidance와 Compact Engine이 모두 켜져 있으면 BMW 경로 상태, CarPlay와 Android Auto의 실제 안내 활성 필드를 함께 읽는다. 어느 하나라도 활성인 동안 컴팩트 엔진을 유지한다. 휴대폰 연결만으로는 전환하지 않는다. HUD ON과 Normal은 내비 신호와 독립적이며 순정 안내의 동시 표시는 실차 검증이 필요하다.
 
 MAIN → Settings에서 순정 RHMI 메뉴를 연다. Cluster Settings와 HUD Settings의 첫 항목은 해당 출력 스위치다. 최초 이관 때 각 보정 좌표를 중심으로 1픽셀씩 ±50을 제공한다. 저장 후 재시작해도 중심은 유지된다. Reset은 설치 시 확보한 기준으로 돌아간다. 저장 위치가 화면 가장자리에 있으면 실제 출력은 기존 대상의 안전 범위에서 제한된다.
 
@@ -58,6 +58,14 @@ MAIN → Settings → Developer Mode ON → Debug UI / Logs → DEBUG에서 검�
 
 Runtime이 체크박스 두 개를 저장한다. 앱을 다시 시작하면 설정만 복구하고 새 FES 입력을 기다린다. CID의 Back/Home은 설정을 바꾸지 않는다. MainApp의 자동 시작과 백그라운드 실행이 허용되어야 화면을 닫은 상태에서도 동작한다. 앱 종료 및 Stop all은 두 표시를 정리한다. 렌더러는 별도 서비스이며 이 앱은 설치·재시작·차량 제어를 수행하지 않는다.
 
+## HUD 기능별 해제와 순정 안내 비교
+
+HUD Settings에서 HUD Display Mode는 OFF / ON / Normal을 유지한다. Gear Display → HUD P/R/N Enable, HUD Drive Mode Enable, HUD Drive Logic Enable, HUD Speed Camera Enable 및 HUD Shift Light는 각자 독립적이다. Drive Mode는 기존 사용자 표시를 유지하기 위해 기본 ON이다. COMFORT는 그 안의 별도 옵션이다.
+
+기능 OFF는 해당 Preview를 종료하고 숨겨 둔 레이어까지 drop한다. 다른 출력은 같은 연결을 계속 쓰고 마지막 출력이 사라지면 HUD 연결도 닫는다. CHECK → TRACE의 HUD 행에는 요청 중인 기능과 등록된 이미지 수(refs)가 표시된다. 이는 차량의 실제 슬롯 수와 다르다.
+
+정차 상태에서 순정 안내를 유지하고 Shift Light까지 모두 끄고 Preview를 해제한다. TRACE의 closed / empty를 확인한 뒤 한 번에 한 기능만 켰다가 끈다. 각 전환에서 렌더러의 해제 지연을 고려해 5초 이상 기다린다. 켰을 때 실제 이미지가 있어야 비교할 수 있다. P/R/N과 DL은 확인된 P에서 각 Preview를 사용하고 카메라는 Force Preview로 확인한다. 순정 안내가 사라지면 마스터를 끈다.
+
 ## HUD Drive Logic · Gear Display
 
 HUD Settings에서 HUD COMFORT Enable을 끄면 실제 COMFORT 계열의 드라이브 모드만 숨긴다. 기본 ON이다. HUD Drive Mode Preview는 별도로 선택한 보정 이미지를 보여준다.
@@ -70,11 +78,11 @@ HUD 메인 스위치를 켠 뒤 HUD Settings에서 두 기능을 각각 사용�
 | 메뉴 | 주행 중 표시 | 정차 위치 확인 |
 |---|---|---|
 | Drive Logic | HUD Drive Logic Enable · 유효한 전진 프로그램과 수신 단계 1~3 | HUD Drive Logic Preview · 3단계 견본 |
-| Gear Display | HUD Gear Display Enable · 명시적으로 확인한 P/R/N 한 글자 | HUD P/R/N Preview · P 견본 |
+| Gear Display | HUD P/R/N Enable · 명시적으로 확인한 P/R/N 한 글자 | HUD P/R/N Preview · P 견본 |
 
-HUD BENCH(./hud_run.sh)는 Gear Position 미선택 또는 D에서도 Preview를 켜면 P 또는 DL3를 표시한다. Gear Position에서 R/N을 선택하거나 D에서 Drive Logic 단계를 바꿔 보정한다. BENCH 견본은 HUD 메인 및 개별 Enable과 무관하다. 모의 수신 상태를 점검할 때는 Preview를 끄고 HUD 메인과 각 Enable을 켠다.
+HUD BENCH(./hud_run.sh)는 Gear Position 미선택 또는 D에서도 Preview를 켜면 P 또는 DL3를 표시한다. Gear Position에서 R/N을 선택하거나 D에서 Drive Logic 단계를 바꿔 보정한다. BENCH와 차량 모두 HUD와 해당 기능의 Enable을 먼저 켠다. 모의 수신 상태를 점검할 때는 Preview를 끄고 HUD 메인과 각 Enable을 켠다.
 
-두 Preview는 차량에서 P가 확인됐을 때 해당 Enable과 별개로 작동한다. 서로 전환하면 앞의 견본은 꺼진다. P 이탈, 위치 유효성 상실, 재시작, 절전 시 해제한다. 실제 P/R/N에서는 일반 DL 단계를 지운다. D/S/수동에서는 전진 단수와 프로그램 문자를 그리지 않는다. 차량의 순정 기어 레이어는 계속 차량이 관리한다.
+두 Preview는 차량에서 P가 확인됐을 때 해당 Enable이 켜져 있으면 작동한다. 서로 전환하면 앞의 견본은 꺼진다. P 이탈, 위치 유효성 상실, 재시작, 절전 시 해제한다. 실제 P/R/N에서는 일반 DL 단계를 지운다. D/S/수동에서는 전진 단수와 프로그램 문자를 그리지 않는다. 차량의 순정 기어 레이어는 계속 차량이 관리한다.
 
 HUD Settings → Drive Logic → HUD Drive Logic X는 -307~+120px까지 1px씩 조정한다. 기본값은 -140px이고 Y는 +26px이다. -307에서 아이콘 왼쪽 끝이 가시창 X=0에 맞는다. Drive Logic Y와 Gear Display X/Y는 기존 ±120px 범위다. 음수는 왼쪽·위쪽이며 0은 원래 위치다. MGU 목록과 BENCH에서 변경하면 즉시 적용되며 저장된다. HUD Settings의 기본값 복원은 HUD 전체에 적용된다. 기어 X/Y 기본값은 -115/+25, Drive Logic은 -120/0이다. HUD와 MAP은 P/R/N이 500ms 지속된 뒤 문자를 표시하고 전진·미확인·해제 시 즉시 숨긴다. 저장값은 업그레이드할 때 유지한다.
 
@@ -236,6 +244,7 @@ MAIN의 왼쪽은 각 표시의 독립 토글, 오른쪽은 대상별 설정이�
 | Cluster Settings | clusterIcon | MAP Drive Mode Icon | ON | ON/OFF |
 | HUD Settings | hudX | Drive Mode Position X | 58 | -120–149 |
 | HUD Settings | hudY | Drive Mode Position Y | 228 | -97–280 |
+| HUD Settings | hudModeEnabled | HUD Drive Mode Enable | ON | ON / OFF |
 | HUD Settings | hudComfortEnabled | HUD COMFORT Enable | ON | ON / OFF |
 | HUD Settings | hudModeOpacity | HUD Drive Mode Opacity (%) | 100 | 0~100, 5% |
 | HUD Settings → Drive Logic | hudDriveLogicOpacity | HUD Drive Logic Opacity (%) | 100 | 0~100, 5% |
@@ -301,7 +310,7 @@ DRIVE_MODE_FRAMES=/tmp/taro-cid "$NODE_BIN" kit/tools/test_taro_drive_mode.js
 
 Center Screen에서 확정된 레이아웃의 14개 항목은 숨긴다. 목록과 초기화 대상은 kit/tools/bench_taro_gearbox.js의 hiddenPositions에서 함께 관리한다. 앱 좌표와 설정 키는 그대로 보존한다.
 
-계기판은 Guidance.guidanceState가 ACTIVE(2)일 때만 자동 축소한다. 계산 중, 미수신, 취소, 연결 종료 시 상세 배치로 복귀한다. 순정 계기판의 화살표 표시 자체를 확인하는 필드는 미검증이다. BENCH에서는 COMFORT 등 주행 모드를 선택하고 Auto Compact on Guidance 및 Compact Engine을 켠다. Auto Compact를 끄면 안내 중 상세 화면과 축소 아이콘을 모두 숨긴다.
+TRACE 첫 쪽에서 BMW 값, CarPlay / Android Auto, MAP route / layout을 본다. 신호가 모두 미수신이면 상세 배치로 시작한다. 아이콘에는 유효한 주행 모드가 필요하다. 안내 중이면 축소하고, 활성 신호가 모두 사라지면 상세 배치로 돌아간다. 계기판 화살표 자체를 판독하지 않는다. BENCH에서 BMW ON, CarPlay ON, Android Auto ON과 OFF를 선택해 확인한다.
 
 프로젝트 루트에서 ./cluster_map_run.sh를 실행한다. 기본 http://127.0.0.1:8078/ 에서 Vehicle signals → Manual, 주행 모드, gear 1~8, Gear Program, Drive Logic을 선택한다. Center Screen에서 계기판, MAP Detail Widget, Auto Compact on Guidance, Compact Engine을 켠다. [모의 입력 계약](DETAIL.md) · [BENCH 화면](../../report/2026-12-27_20-35-55/README.md)
 
@@ -311,7 +320,7 @@ Drive Mode Spacing의 Icon to Text는 알파 기준 0~16px, 기본 16이다. Com
 
 ## BENCH
 
-- MAP · Vehicle Signals → MAP Route Guidance는 계기판 전환 전용이다. ON이면 자동 축소, OFF 또는 Unknown이면 상세 배치다. MAP Detail, Compact 아이콘 및 Auto Compact 스위치를 켠 상태에서 비교한다.
+- MAP · Vehicle Signals → MAP Route Guidance는 BMW ON, CarPlay ON, Android Auto ON을 제공한다. 마지막 두 모의 입력에서 BMW는 INACTIVE다. 안내 종료나 미수신을 확인한 뒤 자동 축소를 해제하면 두 휴대폰 읽기 경로도 해제된다.
 - HUD · Vehicle Signals → OEM TBT sample을 ON으로 한 채 HUD Display Mode만 바꾼다. 화살표와 200 m는 브라우저가 따로 그리는 모의 안내다. 드라이브로직을 켜고 유효한 프로그램 단계를 공급하면 Normal에서 주행 모드와 함께 표시된다.
 - 두 서버에는 서로 다른 화면용 입력만 나타난다. HUD에서 기어·RPM·주행 모드 변경은 MAP 안내를 전송하지 않는다.
 

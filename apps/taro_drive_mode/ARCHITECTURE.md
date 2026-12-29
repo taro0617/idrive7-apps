@@ -45,7 +45,7 @@
 
 ### 안내와 출력 소유권
 
-- 계기판은 Guidance.guidanceState만 읽는다. 초기 미수신·계산 중·종료·서비스 유실에는 안내 전용 Compact를 해제한다. 활성 안내에서 Detail을 숨기고 유효한 엔진 모드와 Auto Compact·아이콘 설정에 따라 축소 표시한다. 독립적인 아이콘 전용 모드는 보존한다.
+- MAP 상세·자동 축소·컴팩트 아이콘이 모두 켜진 경우 BMW Guidance의 안내 상태와 CP·AA의 projectedGuidanceActive를 서비스별로 한 번씩 연결한다. 카메라는 BMW 프록시만 공유한다. 차량 공급자별 품질·시각은 상태 저장소가 갖고 navigation.js가 판정한다. HUD의 사용 여부는 안내와 독립이다. HUD OFF, 앱 절전, 서비스 재접속을 각각 구분한다.
 - HUD 마스터와 출력 준비 여부로 앱 레이어를 관리한다. NAV를 잃어도 HUD는 독립적으로 동작한다. HUD OFF에서 자체 연결을 닫는다.
 * TRACE의 Guidance 원시값, 수신 시각, MAP 배치와 HUD 연결을 비교한다. 차량 내부의 순정 TBT 중재와 화살표 출력은 실차에서 확인한다.
 

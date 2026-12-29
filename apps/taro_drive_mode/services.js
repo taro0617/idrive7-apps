@@ -17,7 +17,12 @@ const sources = [
     { id: 'VI', validSample: validGear, iface: 'de.bmw.infrastructure.VehicleInformation', fields: ['statusGearboxDrive', 'DataPowerTrain2'] },
     { id: 'NAV', iface: 'de.bmw.infotainment.navigation.guiding.Guidance',
         instance: 'Main_Instance', fields: ['guidanceState'], routeState: 'guidanceState', usable: (v) => parseRoute(v) !== 'Unknown' },
-
+    { id: 'CP', iface: 'de.bmw.infotainment.a4a.carplay.CarPlayManager',
+        instance: 'CarPlayManagerInst1', fields: ['projectedGuidanceActive'],
+        routeState: 'projectedGuidanceActive', usable: (v) => typeof v === 'boolean' },
+    { id: 'AA', iface: 'de.bmw.infotainment.sdi.aap.androidautoprojectedmanager.AndroidAutoProjectedManager',
+        instance: 'AndroidAutoProjectedManagerInst1', fields: ['projectedGuidanceActive'],
+        routeState: 'projectedGuidanceActive', usable: (v) => typeof v === 'boolean' },
 ];
 
 function definitions() {

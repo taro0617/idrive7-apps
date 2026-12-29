@@ -1,0 +1,120 @@
+﻿단계,그룹,제안 파일명,폭_px,높이_px,수량,용도,제작 기준,제작 상태
+A,turn,turn/straight_on.png,64,64,1,주 안내 · 직진,원본 1:1,계획
+B,then,then/straight_on.png,24,24,1,다음 안내 · 직진,"후속 24px 전용, 주 안내 축소 금지",계획
+A,lane,lane/straight_on.png,24,32,1,차로 · 직진,공통 하단 줄기 + 분기 마스크,계획
+A,turn,turn/left.png,64,64,1,주 안내 · 좌회전,원본 1:1,계획
+B,then,then/left.png,24,24,1,다음 안내 · 좌회전,"후속 24px 전용, 주 안내 축소 금지",계획
+A,lane,lane/left.png,24,32,1,차로 · 좌회전,공통 하단 줄기 + 분기 마스크,계획
+A,turn,turn/slight_left.png,64,64,1,주 안내 · 완만한 좌회전,원본 1:1,계획
+B,then,then/slight_left.png,24,24,1,다음 안내 · 완만한 좌회전,"후속 24px 전용, 주 안내 축소 금지",계획
+A,lane,lane/slight_left.png,24,32,1,차로 · 완만한 좌회전,공통 하단 줄기 + 분기 마스크,계획
+A,turn,turn/hard_left.png,64,64,1,주 안내 · 급좌회전,원본 1:1,계획
+B,then,then/hard_left.png,24,24,1,다음 안내 · 급좌회전,"후속 24px 전용, 주 안내 축소 금지",계획
+A,lane,lane/hard_left.png,24,32,1,차로 · 급좌회전,공통 하단 줄기 + 분기 마스크,계획
+A,turn,turn/right.png,64,64,1,주 안내 · 우회전,원본 1:1,계획
+B,then,then/right.png,24,24,1,다음 안내 · 우회전,"후속 24px 전용, 주 안내 축소 금지",계획
+A,lane,lane/right.png,24,32,1,차로 · 우회전,공통 하단 줄기 + 분기 마스크,계획
+A,turn,turn/slight_right.png,64,64,1,주 안내 · 완만한 우회전,원본 1:1,계획
+B,then,then/slight_right.png,24,24,1,다음 안내 · 완만한 우회전,"후속 24px 전용, 주 안내 축소 금지",계획
+A,lane,lane/slight_right.png,24,32,1,차로 · 완만한 우회전,공통 하단 줄기 + 분기 마스크,계획
+A,turn,turn/hard_right.png,64,64,1,주 안내 · 급우회전,원본 1:1,계획
+B,then,then/hard_right.png,24,24,1,다음 안내 · 급우회전,"후속 24px 전용, 주 안내 축소 금지",계획
+A,lane,lane/hard_right.png,24,32,1,차로 · 급우회전,공통 하단 줄기 + 분기 마스크,계획
+A,turn,turn/uturn_right.png,64,64,1,주 안내 · 우측 유턴,원본 1:1,계획
+B,then,then/uturn_right.png,24,24,1,다음 안내 · 우측 유턴,"후속 24px 전용, 주 안내 축소 금지",계획
+A,lane,lane/uturn_right.png,24,32,1,차로 · 우측 유턴,공통 하단 줄기 + 분기 마스크,계획
+A,turn,turn/uturn_left.png,64,64,1,주 안내 · 좌측 유턴,원본 1:1,계획
+B,then,then/uturn_left.png,24,24,1,다음 안내 · 좌측 유턴,"후속 24px 전용, 주 안내 축소 금지",계획
+A,lane,lane/uturn_left.png,24,32,1,차로 · 좌측 유턴,공통 하단 줄기 + 분기 마스크,계획
+A,branch,branch/branch_left.png,64,64,1,좌측 갈림,"선택 경로 밝게, 다른 갈래 어둡게",계획
+A,branch,branch/branch_right.png,64,64,1,우측 갈림,"선택 경로 밝게, 다른 갈래 어둡게",계획
+A,branch,branch/highway_in_left.png,64,64,1,고속도로 진입 좌,"선택 경로 밝게, 다른 갈래 어둡게",계획
+A,branch,branch/highway_in_right.png,64,64,1,고속도로 진입 우,"선택 경로 밝게, 다른 갈래 어둡게",계획
+A,branch,branch/highway_in_straight.png,64,64,1,고속도로 진입 직진,"선택 경로 밝게, 다른 갈래 어둡게",계획
+A,branch,branch/highway_out_left.png,64,64,1,고속도로 진출 좌,"선택 경로 밝게, 다른 갈래 어둡게",계획
+A,branch,branch/highway_out_right.png,64,64,1,고속도로 진출 우,"선택 경로 밝게, 다른 갈래 어둡게",계획
+A,branch,branch/highway_out_straight.png,64,64,1,고속도로 진출 직진,"선택 경로 밝게, 다른 갈래 어둡게",계획
+A,branch,branch/fork_left.png,64,64,1,양갈래 좌,"선택 경로 밝게, 다른 갈래 어둡게",계획
+A,branch,branch/fork_right.png,64,64,1,양갈래 우,"선택 경로 밝게, 다른 갈래 어둡게",계획
+A,branch,branch/triple_fork_left.png,64,64,1,세 갈래 좌,"선택 경로 밝게, 다른 갈래 어둡게",계획
+A,branch,branch/triple_fork_right.png,64,64,1,세 갈래 우,"선택 경로 밝게, 다른 갈래 어둡게",계획
+A,branch,branch/triple_fork_straight.png,64,64,1,세 갈래 직진,"선택 경로 밝게, 다른 갈래 어둡게",계획
+A,branch,branch/overpass.png,64,64,1,고가,"선택 경로 밝게, 다른 갈래 어둡게",계획
+A,branch,branch/underpass.png,64,64,1,지하,"선택 경로 밝게, 다른 갈래 어둡게",계획
+B,geometry,geometry/two_way_fork_take_left.png,64,64,1,양갈래 → 좌,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/two_way_fork_take_right.png,64,64,1,양갈래 → 우,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/three_way_fork_take_left.png,64,64,1,세 갈래 → 좌,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/three_way_fork_take_center.png,64,64,1,세 갈래 → 가운데,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/three_way_fork_take_right.png,64,64,1,세 갈래 → 우,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/exit_left_take_left.png,64,64,1,좌측 출구 → 좌,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/exit_left_take_right.png,64,64,1,좌측 출구 → 우,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/exit_right_take_left.png,64,64,1,우측 출구 → 좌,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/exit_right_take_right.png,64,64,1,우측 출구 → 우,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/exit_left_two_way_fork_take_left_left.png,64,64,1,좌측 출구 후 분기 → 좌,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/exit_left_two_way_fork_take_left_right.png,64,64,1,좌측 출구 후 분기 → 우,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/exit_right_two_way_fork_take_right_left.png,64,64,1,우측 출구 후 분기 → 좌,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/exit_right_two_way_fork_take_right_right.png,64,64,1,우측 출구 후 분기 → 우,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/two_way_fork_overpass_left_take_left.png,64,64,1,왼쪽 고가 → 좌,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/two_way_fork_overpass_left_take_right.png,64,64,1,왼쪽 고가 → 우,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/two_way_fork_overpass_right_take_left.png,64,64,1,오른쪽 고가 → 좌,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/two_way_fork_overpass_right_take_right.png,64,64,1,오른쪽 고가 → 우,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/two_way_fork_underpass_left_take_left.png,64,64,1,왼쪽 지하 → 좌,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/two_way_fork_underpass_left_take_right.png,64,64,1,왼쪽 지하 → 우,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/two_way_fork_underpass_right_take_left.png,64,64,1,오른쪽 지하 → 좌,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/two_way_fork_underpass_right_take_right.png,64,64,1,오른쪽 지하 → 우,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/two_way_fork_overpass_left_underpass_right_take_left.png,64,64,1,왼쪽 고가·오른쪽 지하 → 좌,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/two_way_fork_overpass_left_underpass_right_take_right.png,64,64,1,왼쪽 고가·오른쪽 지하 → 우,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/two_way_fork_underpass_left_overpass_right_take_left.png,64,64,1,왼쪽 지하·오른쪽 고가 → 좌,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/two_way_fork_underpass_left_overpass_right_take_right.png,64,64,1,왼쪽 지하·오른쪽 고가 → 우,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/three_way_fork_overpass_center_take_left.png,64,64,1,세 갈래 중앙 고가 → 좌,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/three_way_fork_overpass_center_take_center.png,64,64,1,세 갈래 중앙 고가 → 가운데,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/three_way_fork_overpass_center_take_right.png,64,64,1,세 갈래 중앙 고가 → 우,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/three_way_fork_underpass_center_take_left.png,64,64,1,세 갈래 중앙 지하 → 좌,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/three_way_fork_underpass_center_take_center.png,64,64,1,세 갈래 중앙 지하 → 가운데,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+B,geometry,geometry/three_way_fork_underpass_center_take_right.png,64,64,1,세 갈래 중앙 지하 → 우,도로 형태와 진행 방향을 구분. 의미 충돌 시 제외,계획
+A,keep,keep/left.png,64,64,1,본선 유지 · left,원본 1:1,계획
+A,keep,keep/right.png,64,64,1,본선 유지 · right,원본 1:1,계획
+A,change,change/left.png,64,64,1,차로 변경 · left,원본 1:1,계획
+A,change,change/right.png,64,64,1,차로 변경 · right,원본 1:1,계획
+A,transport,transport/ferry.png,64,64,1,카페리,원본 1:1,계획
+A,transport,transport/car_train.png,64,64,1,차량 수송 열차,원본 1:1,계획
+A,arrival,arrival/stop.png,64,64,1,경유지 깃발 · 제공된 번호 합성,원본 1:1,계획
+A,arrival,arrival/finish.png,64,64,1,최종 도착 깃발,원본 1:1,계획
+A,arrival,arrival/pointer_left.png,10,12,1,목적지 방향 포인터,문자·숫자와 별도 정렬,계획
+A,arrival,arrival/pointer_right.png,10,12,1,목적지 방향 포인터,문자·숫자와 별도 정렬,계획
+A,roundabout,roundabout/clockwise.png,64,64,1,회전 방향별 진입부와 원,원 중앙은 진출 번호 영역,계획
+A,roundabout,roundabout/counterclockwise.png,64,64,1,회전 방향별 진입부와 원,원 중앙은 진출 번호 영역,계획
+A,roundabout,roundabout/exit_head.png,12,12,1,진출 화살촉,검증한 각도만 빌드 시 회전 또는 벡터 합성,계획
+A,lane,lane/stem.png,24,32,1,공통 중심선,차로마다 한 번,계획
+A,lane_info,lane_info/ellipsis.png,14,14,1,생략,"폐쇄 우선, 통행 가능 여부 미추론",계획
+B,lane_info,lane_info/bus.png,14,14,1,버스,"폐쇄 우선, 통행 가능 여부 미추론",계획
+B,lane_info,lane_info/hov.png,14,14,1,다인승,"폐쇄 우선, 통행 가능 여부 미추론",계획
+B,lane_info,lane_info/scooter.png,14,14,1,스쿠터,"폐쇄 우선, 통행 가능 여부 미추론",계획
+B,lane_info,lane_info/bike.png,14,14,1,자전거,"폐쇄 우선, 통행 가능 여부 미추론",계획
+B,lane_info,lane_info/toll_etc.png,14,14,1,전자 결제,"폐쇄 우선, 통행 가능 여부 미추론",계획
+B,lane_info,lane_info/toll_cash.png,14,14,1,현금,"폐쇄 우선, 통행 가능 여부 미추론",계획
+B,lane_info,lane_info/toll_etc_cash.png,14,14,1,겸용,"폐쇄 우선, 통행 가능 여부 미추론",계획
+A,lane_info,lane_info/blocked.png,14,14,1,진입 불가,"폐쇄 우선, 통행 가능 여부 미추론",계획
+A,divider,divider/solid.png,2,32,1,차로 경계,경계 한 번만,계획
+A,divider,divider/dashed.png,2,32,1,차로 경계,경계 한 번만,계획
+A,badge,badge/best.png,24,4,1,추천,원본 1:1,계획
+A,badge,badge/current.png,24,4,1,현 차로,원본 1:1,계획
+A,badge,badge/cut_left.png,6,32,1,좌측 생략,원본 1:1,계획
+A,badge,badge/cut_right.png,6,32,1,우측 생략,원본 1:1,계획
+B,notice,notice/pedestrian_zone.png,16,16,1,보행자 구역,진행 방향 대체 금지,계획
+B,notice,notice/restricted_area.png,16,16,1,통행 제한 구역,진행 방향 대체 금지,계획
+B,status,status/next.png,16,16,1,다음 동작 연결,"일부는 BENCH 전용, 미수신 시 기본 미표시",계획
+B,status,status/follow.png,16,16,1,경로 유지 상태,"일부는 BENCH 전용, 미수신 시 기본 미표시",계획
+B,status,status/calculating.png,16,16,1,경로 계산 중,"일부는 BENCH 전용, 미수신 시 기본 미표시",계획
+B,status,status/rerouting.png,16,16,1,재탐색 중,"일부는 BENCH 전용, 미수신 시 기본 미표시",계획
+B,status,status/unavailable.png,16,16,1,미수신 (BENCH 전용),"일부는 BENCH 전용, 미수신 시 기본 미표시",계획
+B,status,status/arrival.png,16,16,1,도착 상태,"일부는 BENCH 전용, 미수신 시 기본 미표시",계획
+B,status,status/stop.png,16,16,1,경유 상태,"일부는 BENCH 전용, 미수신 시 기본 미표시",계획
+A,unit,unit/km.png,24,16,1,거리 단위 · KM,거리 수치와 기준선 정렬,계획
+A,unit,unit/mi.png,24,16,1,거리 단위 · MILE_UK,미국·영국 마일 공용,계획
+A,unit,unit/m.png,24,16,1,거리 단위 · METER,거리 수치와 기준선 정렬,계획
+A,unit,unit/yd.png,24,16,1,거리 단위 · YARD,거리 수치와 기준선 정렬,계획
+A,unit,unit/ft.png,24,16,1,거리 단위 · FEET,거리 수치와 기준선 정렬,계획
+A,glyph,glyph/distance.png,320,32,1,거리 16칸,"0–9, 점, 쉼표, ¼, ½, ¾, 공백. 셀 20×32",계획
+A,glyph,glyph/ordinal.png,192,18,1,회전교차로·경유지 번호 16칸,"0–9, 점, 쉼표, ¼, ½, ¾, 공백. 셀 12×18",계획
+B,glyph,glyph/small.png,160,14,1,후속 거리·출구 번호 16칸,"0–9, 점, 쉼표, ¼, ½, ¾, 공백. 셀 10×14",계획

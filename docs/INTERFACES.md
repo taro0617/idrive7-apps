@@ -585,9 +585,13 @@ MAP은 명시적으로 수신된 0m를 바의 최대 길이로 표시한다. 안
 - **UNVERIFIED** · G02의 목적지 없음, 순정 안내, CarPlay 및 Android Auto 각각에서 서비스 권한, 카메라 이벤트 제공, 제한속도 연관, 통과·구간 경계 및 formattedDistance의 단위와 반올림을 확인해야 한다. 이 차량의 실측으로 기록할 때는 비식별 표본과 수신 시각·유효성을 함께 대조한다. 별도 GPS DB 또는 좌표 수집은 없다.
 
 
-### TARO 0.1.75 MAP과 BMW 내비게이션
+### TARO 0.1.79 MAP 경로 안내와 계기판 표시
 
-- CATALOG_CONFIRMED · BMW Guidance.guidanceState (Main_Instance, rs, getter 2, notifier 32770, group 2). 초기 조회와 변경 통지를 사용한다. ACTIVE(2)일 때만 MAP을 축소한다. INACTIVE(0), 계산 중(1), 값 없음, 연결 해제에는 축소를 해제한다.
+- CATALOG_CONFIRMED · BMW Guidance.guidanceState (Main_Instance, rs, getter 2, notifier 32770, group 2). 초기 조회와 변경 통지를 사용한다. ACTIVE(2)는 활성이다. INACTIVE(0)는 BMW 경로의 종료만 뜻한다. 계산 중(1)과 미확정 값은 활성으로 간주하지 않는다.
 - 속도 카메라는 위 서비스의 conclusiveDart 알림과 GuidanceEventList의 차량 기준 전방 목록을 독립적으로 사용한다. 목적지 설정과 안내 활성 여부로 카메라 입력을 제한하지 않는다. HUD와 MAP이 동일한 데이터를 공유한다.
-- TARO는 CarPlayManager, AndroidAutoProjectedManager, NavigationStatus를 열지 않는다. 경로 이벤트로 HUD 연결을 끊거나 OEM 모드를 요청하지 않는다.
+- CATALOG_CONFIRMED · 0.1.25 원본과 차량 카탈로그를 대조했다. CarPlayManager와 AndroidAutoProjectedManager의 projectedGuidanceActive만 Boolean rs로 사용한다. 두 필드 모두 getter 2, notifier 32770, group 2이고 실제 서비스명·인스턴스는 앱 선언과 services.js에서 확인한다. 투영 세션이나 화면 소유권, 전화 연결 자체를 읽지 않는다.
+- 계기판의 상세·자동 전환·컴팩트 아이콘이 모두 활성일 때만 두 옵셔널 소스를 사용한다. 명시적인 true 한 건이나 BMW ACTIVE이면 축소한다. 세 서비스가 모두 비활성이면 Idle이다. 나머지는 Unknown이다. Unknown은 시동 시 상세 화면을 유지한다. 경로는 HUD 소유권이나 카메라 입력을 변경하지 않는다.
+- 카탈로그의 Dcsm2.slotStatusChange는 화면 콘텐츠 배치를 관측하는 후보이며 TARO 구독 대상에 새로 넣지 않았다. 로컬 cluster-render에서 status는 기존 테이블을 보고한다. 해당 서비스나 콘텐츠 ID를 실차 검증된 신호로 승격하지 않는다.
 - UNVERIFIED · 계기판의 콘텐츠 선택은 경로 시작 이벤트를 증명하지 않는다. 순정 및 외부 안내 각각에서 기기 중앙 안내와 Guidance 값의 일치, 경로 미설정 시 카메라 제공, HUD 안내 동시 노출을 정차 상태에서 TRACE와 비교한다.
+
+[HUD 턴바이턴·추천 차로 설계](HUD_NAVIGATION.md) · [이미지 제작표](HUD_NAVIGATION_ASSETS.csv) — 카탈로그 후보와 국내 앱별 실차 검증 범위를 구분한다.

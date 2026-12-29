@@ -66,6 +66,39 @@ class Hud extends Widget {
         }
     }
 
+    components() {
+        const parts = [];
+        if (this.ref) parts.push('Mode');
+        if (this.markLayers.size) parts.push(/^[PRN]$/.test(this.mark) ? 'PRN' : 'DL');
+        if (this.strip.light) parts.push('Shift');
+        if (this.strip.camera && this.strip.camera.visible) parts.push('Camera');
+        return (parts.join('+') || 'waiting') + ' refs=' + (this.strip.layers.size + (this.ref ? 1 : 0));
+    }
+
+    // Hidden sprites are reusable during normal driving. An explicit OFF
+    // also retires every parked ref of this feature, including blink phases.
+    releaseFeature(key) {
+        if (!this.client) return;
+        if (key === 'hudModeEnabled') {
+            super.drop();
+            this.lastIcon = null;
+            return;
+        }
+        const layers = this.strip.layers;
+        for (const [id, layer] of layers) {
+            if (key === 'hudGearEnabled' && /^[PRN]$/.test(id) ||
+                key === 'hudDriveLogicEnabled' && id.startsWith('hud_dl') ||
+                key === 'hudCameraEnabled' && id.startsWith('camera_') ||
+                key === 'hudShiftEnabled' && id.startsWith('shift_light_hud_')) {
+                this.client.drop(layer.ref);
+                this.markLayers.delete(id);
+                layers.delete(id);
+            }
+        }
+        if (key === 'hudCameraEnabled') this.strip.hideCamera();
+        if (key === 'hudShiftEnabled') this.strip.stopLight(this.client);
+    }
+
     hideMark(id) {
         const cached = this.strip.layers.get(id);
         if (cached && cached.visible && this.client && this.client.ready) {

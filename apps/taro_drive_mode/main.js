@@ -71,7 +71,7 @@ function background(ctx) {
     normalize(settings);
     const { active, cameraIndex } = registryOwner;
     let listener, stopped = false, paused = false, checkVisible = false;
-    let nativeRoute = 'Unknown';
+    let mapRoute = 'Unknown';
     const nativeSignals = ctx.signals.hasNative && ctx.signals.hasNative();
     const store = createStore(registryOwner.list, nativeSignals, Date.now);
     const { model, diag } = store;
@@ -208,7 +208,7 @@ function background(ctx) {
     function renderMode() {
         const current = liveSession() ? model.driveMode : null;
         const on = hudAllowed();
-        const view = hudView(on, current, settings.get('hudModePreview'));
+        const view = hudView(on && enabled('hudModeEnabled'), current, settings.get('hudModePreview'));
         const icon = !view ? null : view.preview ? hud.modeSprite(view.preview) : hud.visual(view.mode);
         const frame = hudLight();
         if (hud.value && !on) line('HUD', 'release: ' + (!enabled('hud') ? 'master OFF' :
@@ -255,10 +255,10 @@ function background(ctx) {
 
     function cluster() {
         const view = snapshot(model, model.driveMode);
-        const changedRoute = nativeRoute !== view.guidance;
-        nativeRoute = view.guidance;
+        const changedRoute = mapRoute !== view.guidance;
+        mapRoute = view.guidance;
         if (changedRoute) {
-            line('NAV', 'route ' + nativeRoute);
+            line('NAV', 'route ' + mapRoute);
             paint();
         }
         if (debug.ready) debug.event('gear.decoded', {
@@ -285,7 +285,7 @@ function background(ctx) {
             visible: panel.hasImage() }, null, 'clusterFrame');
         if (previous !== panel.value) line('MAP', (panel.value || 'off') + ' / ' +
             (!on ? 'master or session off' : !detail() ? 'icon only' :
-            nativeRoute === 'Active' ? 'guidance' : 'normal ' + nativeRoute));
+            mapRoute === 'Active' ? 'guidance' : 'normal ' + mapRoute));
         if (previous !== panel.value) init('MAP layout=' + panel.value + ' subscribed VI=' + active.has('VI') +
             ' MD=' + active.has('MD') + ' FES=' + active.has('FES'));
         diagnoseShift();
@@ -305,6 +305,7 @@ function background(ctx) {
             if (view.position === 'P' && calibrating) mark = letterPreview ? 'P' : '3';
             else mark = hudIndicator(view, settings);
         }
+        if (mark && !enabled(/^[PRN]$/.test(mark) ? 'hudGearEnabled' : 'hudDriveLogicEnabled')) mark = null;
         if (view.letterPending && !(calibrating && benchSample) && mark === view.position) {
             hud.preloadLetters();
             mark = null;
@@ -374,6 +375,12 @@ function background(ctx) {
         panel.dispose();
     }
 
+    // A calibration tile must never override a disabled output.
+    const previews = {
+        hudModePreview: 'hudModeEnabled', hudGearPreview: 'hudGearEnabled',
+        hudDriveLogicPreview: 'hudDriveLogicEnabled', hudCameraPreview: 'hudCameraEnabled',
+        hudShiftPreview: 'hudShiftEnabled',
+    };
     ctx.settings.onChange((key) => {
         if (stopped) return;
         if (key === 'developerMode') {
@@ -392,6 +399,19 @@ function background(ctx) {
             return settings.set(key, exhaust.requested, 'app');
         }
         if (!key || ['signalCapture', 'hud', 'cluster', 'clusterDetail', 'clusterIcon', 'clusterAuto'].includes(key)) return sync();
+        if (previews[key] && !enabled(previews[key])) {
+            const off = key === 'hudModePreview' ? 'off' : false;
+            if (settings.get(key) !== off) return settings.set(key, off, 'app');
+        }
+        if (key && key.startsWith('hud') && key.endsWith('Enabled') && !enabled(key)) {
+            isolated('HUD', ctx.log, () => hud.releaseFeature(key), () => hud.close());
+            const preview = Object.keys(previews).find((name) => previews[name] === key);
+            if (preview) {
+                const off = preview === 'hudModePreview' ? 'off' : false;
+                if (settings.get(preview) !== off) return settings.set(preview, off, 'app');
+            }
+        }
+        if (key === 'hudModeEnabled' || (key === 'hudModePreview' && !enabled('hudModeEnabled'))) return sync();
         if (key === 'hudModePreview' || key === 'hudComfortEnabled') return paint();
         if (key === 'hudModeOpacity') {
             if (hud.modeIcon && hud.modeOpacity()) return hud.updateModeOpacity();
@@ -514,20 +534,23 @@ function background(ctx) {
         };
         const reason = !enabled('hud') ? 'master OFF' : !liveSession() ? 'session inactive' :
             starting ? 'starting' :
-            hud.client ? hudMode() + ' / overlay requested' : 'no content';
-        const watching = ['NAV'].filter((key) => active.has(key));
+            hud.client ? hudMode() + ' / ' + hud.components() : 'no content';
+        const watching = ['NAV', 'CP', 'AA'].filter((key) => active.has(key));
         const test = navCut ? 'B  NAV CUT' : hudMode() === 'basic' ? 'A  NORMAL' : 'Normal';
         const result = [
             ['Guidance.guidanceState', navState.availability + ' / ' + (active.has('NAV') ? (f.sync || 'waiting') : 'unsubscribed')],
-            ['Last raw / received', String(f.lastValue === undefined ? '--' : f.lastValue).slice(0, 36) + ' / ' + time(f.receivedAt) + ' / ' + (f.live ? 'live' : 'invalid')],
-            ['MAP route / layout', nativeRoute + ' / ' + (panel.value || '-')],
+            ['BMW raw / received', String(f.lastValue === undefined ? '--' : f.lastValue).slice(0, 36) + ' / ' + time(f.receivedAt) + ' / ' + (f.live ? 'live' : 'invalid')],
+            ['CarPlay / Android Auto', ['CP', 'AA'].map((id) => {
+                const status = store.routes[id];
+                return status.normalized + ' ' + time(status.receivedAt);
+            }).join(' / ')],
+            ['MAP route / layout', mapRoute + ' / ' + (panel.value || '-')],
             ['HUD / ' + reason, layout(hud)],
             ['MAP / ' + (detail() ? 'detail requested' : 'detail off'), layout(panel)],
             [test + ' / ' + time(Date.now()), (watching.join('+') || 'no route feeds') +
                 (cameras.stopQuery ? ' + list' : '') + ' / ' + navLinks.status()],
         ];
         result.push(['Camera / Flap', (cameras.stopQuery ? 'list' : 'off') + ' / ' + exhaust.message]);
-        result.push(['HUD output', hudMode() + ' / ambient']);
         result.push(['TARO layers only', 'HUD ambient / MAP overlay / no OEM mode command']);
         for (const id of Object.keys(store.routes)) {
             const source = store.routes[id];

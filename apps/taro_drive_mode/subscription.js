@@ -42,7 +42,7 @@ function attach(signals, diag, definition, instance) {
     }
     // One deadline per missing field, including the gap between cycles.
     // A healthy event-only field has no age limit and no scheduled work.
-    // Only the route state on Guidance is snapshot + event. Its camera
+    // Each route source uses snapshot + event. The Guidance camera
     // sibling and the drivetrain keep their existing recovery policy.
     const isRoute = (i) => definition.routeState === fields[i] || (id === 'NAV' && fields[i] === 'guidanceState');
     function recover(i) {

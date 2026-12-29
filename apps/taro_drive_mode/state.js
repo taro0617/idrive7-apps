@@ -35,7 +35,7 @@ function createStore(specs, native, clock) {
         if (!fields[id] || index !== 0) return;
         signal.lastValue = raw && typeof raw === 'object' ?
             (raw.name === undefined ? raw.value : raw.name) : raw;
-        const value = valid === false ? 'Unknown' : parseRoute(raw);
+        const value = valid === false ? 'Unknown' : parseRoute(raw, id);
         signal.normalized = value;
         if (value === 'Unknown') signal.validity = 'invalid';
         model.navigation = navigation(fields);
