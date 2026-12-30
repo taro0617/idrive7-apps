@@ -264,7 +264,7 @@ function mapPage(html, target) {
             '" value="' + [80, 84, 600][i] + '"></label>').join('') +
         '<button type="button" id="taro-reset" disabled>Reset Layout Defaults</button></div><div id="sliders">')
         .replace('>Manual</button>', '>Manual (RPM slider)</button>')
-        .replace("if (s.type === 'bool') {", "if (s.group === 'Gear X Offset' || ['clusterCameraPreviewDistance', 'clusterCameraX', 'clusterCameraY', 'hudCameraX', 'hudCameraY', 'hudDriveLogicX', 'hudDriveLogicY', 'hudGearX', 'hudGearY', 'hudX', 'hudY'].includes(s.key)) { ctl = taroFixtures.cameraInput(s, m.values); } else if (s.type === 'bool') {")
+        .replace("if (s.type === 'bool') {", "if (s.group === 'Gear X Offset' || ['hudBoxX', 'hudBoxY', 'hudBoxWidth', 'hudBoxHeight', 'clusterCameraPreviewDistance', 'clusterCameraX', 'clusterCameraY', 'hudCameraX', 'hudCameraY', 'hudDriveLogicX', 'hudDriveLogicY', 'hudGearX', 'hudGearY', 'hudX', 'hudY'].includes(s.key)) { ctl = taroFixtures.cameraInput(s, m.values); } else if (s.type === 'bool') {")
         .replace('m.schema.forEach((s) => {', 'taroFixtures.settings(m.schema).forEach((s) => {')
         .replace('<span id="fps">', '<label class="chk"><input id="taro-grid" type="checkbox"> MAP Grid</label><span id="fps">')
         .replace('</button></div>\n      <div id="taro-fixtures">', '</button><button data-v="3">SPORT IND</button><button data-v="9">ECO IND</button></div>\n      <div id="taro-fixtures">')

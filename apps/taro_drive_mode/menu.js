@@ -61,7 +61,7 @@ module.exports = function menu(ctx, drive) {
                 if (group.id === 'cluster') return s.key.startsWith('clusterCamera') && !s.key.endsWith('Height');
                 return s.key.startsWith(group.id);
             }
-            if (s.group === 'Drive Logic' || s.group === 'Gear Display') return group.id === 'hud';
+            if (s.group === 'Drive Logic' || s.group === 'Gear Display' || s.group === 'HUD Box') return group.id === 'hud';
             if (s.key === 'hudX' || s.key === 'hudY') return group.id === 'hud';
             if (s.hidden || s.key === group.id) return false;
             if (['clusterShiftTest', 'clusterShiftAuto', 'clusterShiftManual', 'clusterShiftP', 'clusterShiftStart',
@@ -104,7 +104,7 @@ module.exports = function menu(ctx, drive) {
         });
         const move = sheet.move;
         sheet.move = function (delta) {
-            const fine = this.open && (adjustable(this.open) || this.open.group === 'Gear X Offset' ||
+            const fine = this.open && (adjustable(this.open) || this.open.group === 'HUD Box' || this.open.group === 'Gear X Offset' ||
                 /^(?:clusterCamera|hud(?:Camera|DriveLogic|Gear)?)[XY]$/.test(this.open.key));
             return move.call(this, fine ? Math.sign(delta) : delta);
         };

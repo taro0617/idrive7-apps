@@ -9,7 +9,7 @@ const validPixel = (n) => Number.isSafeInteger(n) && Math.abs(n) <= 100000;
 
 function adjustable(item) {
     return item.type === 'number' && /^(cluster|hud).*?[XY]$/.test(item.key) &&
-        item.key !== 'clusterX' && item.key !== 'clusterY';
+        item.key !== 'clusterX' && item.key !== 'clusterY' && item.group !== 'HUD Box';
 }
 
 function install(settings, schema, cameraAxis) {

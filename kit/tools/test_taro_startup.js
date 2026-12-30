@@ -50,6 +50,7 @@ class Renderer extends EventEmitter {
         assert(this.layers.has(key) && rgba.length);
         const item = this.layers.get(key);
         item.writes = (item.writes || 0) + 1;
+        if (item.target === 'hud' && item.iw === 520) item.outline = rgba;
         if (item.target === 'hud' && item.iw === 98) item.sprite = rgba;
         recordLetter(item);
         frames.push(item.target);
@@ -319,6 +320,7 @@ async function test() {
     assert(has(98, 78), 'real initial P notification not retained');
     assert(!has(48, 21));
     const overlay = (width) => Array.from(hud.layers.values()).filter((l) => l.visible !== false && l.iw === width);
+
     assert(!overlay(98).length && !overlay(34).length);
     hu.settings.set('hudGearPreview', true);
     assert(!hu.settings.get('hudGearPreview'), 'disabled gear must reject preview');
@@ -753,6 +755,7 @@ async function test() {
     hu.settings.set('hudShiftEnabled', true);
     hu.settings.set('hudCameraEnabled', true);
     console.log('PASS hard HUD release for camera, mode, DL, PRN and last consumer');
+    condition(undefined); // Restore unknown ignition before the control fixture.
     console.log('PASS HUD P/R/N, D/S/M 1..3, preview switching, signed movement, stage-only alpha and disconnect');
     speed(10000);
     assert(!has(454, 56) && !hudLight(), 'Auto D must remain dark');
@@ -844,6 +847,48 @@ async function test() {
     assert(background.flapHistory()[5][1].includes('IGNITION'));
     assert.deepStrictEqual(sent, [], 'missing ignition is visible before any transport work');
     condition(10);
+    // Use the existing VI fixture, independently of the other HUD tiles.
+    selection({ statusGearSelectionDrive: 'P' });
+    vi.handlers.statusGearboxDrive({ statusActualStageDrive: 'P' });
+    // Calibration must be the only extra HUD image, and is valid only in P.
+    const hudBox = () => Array.from(hud.layers.values()).find((l) => l.iw === l.w && l.ih === l.h && l.w > 300);
+    assert.strictEqual(hu.settings.get('hudBoxPreview'), false);
+    hu.settings.set('hudBoxPreview', true);
+    await settle();
+    hud = clients[clients.length - 1];
+    assert(!hud.closed);
+    if (!hud.ready) hud.hello();
+    const box = hudBox();
+    assert(box && box.visible !== false && box.exclusive === false);
+    assert.deepStrictEqual([box.x, box.y, box.w, box.h], [350, 180, 330, 157]);
+    assert(box.yield && !box.contend && !box.guide_hold);
+    assert.strictEqual(box.outline.length, 330 * 157 * 4);
+    assert.strictEqual(box.outline.readUInt32LE(0), 0xffffffff);
+    assert.strictEqual(box.outline.readUInt32LE(4 * (330 + 1)), 0, 'interior must be transparent');
+    assert.strictEqual(box.outline.readUInt32LE(box.outline.length - 4), 0xffffffff);
+    const countBefore = count('hud');
+    hu.settings.set('hudBoxX', 34);
+    hu.settings.set('hudBoxY', 80);
+    assert.strictEqual(hudBox(), box);
+    assert.deepStrictEqual([box.x, box.y], [154, 180]);
+    assert.strictEqual(count('hud'), countBefore);
+    hu.settings.set('hudBoxWidth', 560);
+    hu.settings.set('hudBoxHeight', 280);
+    assert.deepStrictEqual([hudBox().x, hudBox().y, hudBox().w, hudBox().h], [120, 100, 560, 280]);
+    assert.strictEqual(overlay(560).length, 1);
+    assert.strictEqual(count('hud'), countBefore + 2);
+    hu.settings.set('hudBoxPreview', false);
+    assert(!hudBox(), 'OFF must release the preview');
+    hu.settings.set('hudBoxPreview', true);
+    hud = clients[clients.length - 1];
+    assert(!hud.closed);
+    if (!hud.ready) hud.hello();
+    assert(hudBox());
+    vi.handlers.statusGearboxDrive({ statusActualStageDrive: 'R' });
+    assert(!hu.settings.get('hudBoxPreview') && !hudBox(), 'leaving P cancels the box');
+    hu.settings.set('hudBoxPreview', true);
+    assert(!hu.settings.get('hudBoxPreview') && !hudBox(), 'R cannot arm a preview');
+    console.log('PASS HUD box P activation, move without upload, bounds, resize and independent OFF');
     // A direct tap must not require any diagnostic page, P or a stored grant.
     vi.handlers.statusGearboxDrive({ statusActualStageDrive: 'D', statusActualGearDrive: 'G2' });
     background.toggleExhaust();

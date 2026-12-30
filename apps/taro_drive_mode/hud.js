@@ -19,6 +19,7 @@ function intersects(a, b) {
 class Hud extends Widget {
     constructor(log, settings, lights) {
         super('hud', log, settings);
+        this.boxActive = false;
         this.cache = new Map();
         this.lights = lights || new ShiftLights(settings);
         this.strip = new ImageLayers('hud', settings, this.lights);
@@ -71,6 +72,7 @@ class Hud extends Widget {
         if (this.ref) parts.push('Mode');
         if (this.markLayers.size) parts.push(/^[PRN]$/.test(this.mark) ? 'PRN' : 'DL');
         if (this.strip.light) parts.push('Shift');
+        if (this.strip.layers.has('hud_box')) parts.push('Box');
         if (this.strip.camera && this.strip.camera.visible) parts.push('Camera');
         return (parts.join('+') || 'waiting') + ' refs=' + (this.strip.layers.size + (this.ref ? 1 : 0));
     }
@@ -109,6 +111,58 @@ class Hud extends Widget {
         this.markLayers.delete(id);
     }
 
+    // A single transparent calibration overlay. Never request a new HUD mode.
+    setBox(active) {
+        if (this.boxActive === active) return;
+        this.boxActive = active;
+        if (!active) this.dropBox();
+        const previous = this.value;
+        this.render(this.modeIcon, this.frame, this.mark);
+        if (active && this.value === previous) this.present();
+    }
+
+    dropBox() {
+        const layer = this.strip.layers.get('hud_box');
+        if (!layer) return;
+        if (this.client) this.client.drop(layer.ref);
+        this.strip.layers.delete('hud_box');
+    }
+
+    drawBox(cr) {
+        if (!this.boxActive) return;
+        const area = layout.hud.window;
+        const read = (axis, low, high) => {
+            const key = 'hudBox' + axis;
+            const n = this.settings.get(key);
+            return Number.isInteger(n) && n >= low && n <= high ? n : this.settings.item(key).default;
+        };
+        const w = read('Width', 4, area.width), h = read('Height', 4, area.height);
+        const x = area.x + Math.min(area.width - w, read('X', 0, area.width - 4));
+        const y = area.y + Math.min(area.height - h, read('Y', 0, area.height - 4));
+        const old = this.strip.layers.get('hud_box');
+        if (old && old.w === w && old.h === h) {
+            if (old.x !== x || old.y !== y) {
+                cr.set(old.ref, { x, y });
+                old.x = x;
+                old.y = y;
+            }
+            return;
+        }
+        // Image texture size is immutable. Rebuild only on resize or reconnect.
+        this.dropBox();
+        const rgba = Buffer.alloc(w * h * 4);
+        rgba.fill(255, 0, w * 4);
+        rgba.fill(255, (h - 1) * w * 4);
+        for (let row = 1; row < h - 1; row++) {
+            const p = row * w * 4;
+            rgba.writeUInt32LE(0xffffffff, p);
+            rgba.writeUInt32LE(0xffffffff, p + (w - 1) * 4);
+        }
+        const ok = this.strip.show(cr, 'hud_box', { x, y, w, h, opacity: 1 },
+            { iw: w, ih: h, rgba }, w + 'x' + h);
+        if (!ok) this.dropBox();
+    }
+
     render(icon, stage, mark = this.mark) {
         // A fully transparent tile must not keep a HUD surface reserved.
         if (icon && this.modeOpacity() === 0) icon = null;
@@ -123,7 +177,7 @@ class Hud extends Widget {
             this.drawnMark = null;
         }
         this.mark = mark;
-        const next = icon || (stage !== null ? 'shift' : mark ? 'gear' : null);
+        const next = icon || (stage !== null ? 'shift' : mark ? 'gear' : this.boxActive ? 'box' : null);
         if (this.value !== next) return this.setVisual(next);
         if (changed || old !== icon || previous !== stage) this.present();
     }
@@ -167,7 +221,7 @@ class Hud extends Widget {
 
     pauseLight() { this.strip.hideCamera(); this.strip.stopLight(this.client); }
     owns(ref) { return super.owns(ref) || this.strip.owns(ref); }
-    hasImage() { return this.markLayers.size > 0 || !!this.ref || !!this.strip.light || !!(this.strip.camera && this.strip.camera.visible); }
+    hasImage() { return this.strip.layers.has('hud_box') || this.markLayers.size > 0 || !!this.ref || !!this.strip.light || !!(this.strip.camera && this.strip.camera.visible); }
 
     place() {
         super.place();
@@ -254,6 +308,7 @@ class Hud extends Widget {
         } else if (!this.modeIcon && this.ref) super.drop();
         this.drawLights(cr);
         this.drawIndicator(cr);
+        this.drawBox(cr);
     }
 
     drawLights(cr) {

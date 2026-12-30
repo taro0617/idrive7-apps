@@ -51,6 +51,7 @@ egs-snapshot*.json
 /report
 /analysis
 /car_logs
+/tmp/*
 
 # Local MGU research only, even if copied into a subdirectory
 local-ref/

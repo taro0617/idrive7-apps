@@ -35,7 +35,7 @@ function background(ctx) {
     const { ShiftLights } = require('./detail');
     function stopCalibration() {
         if (settings.get('hudModePreview') !== 'off') settings.set('hudModePreview', 'off', 'app');
-        for (const key of ['clusterCameraPreview', 'hudCameraPreview', 'hudDriveLogicPreview', 'hudGearPreview']) {
+        for (const key of ['hudBoxPreview', 'clusterCameraPreview', 'hudCameraPreview', 'hudDriveLogicPreview', 'hudGearPreview']) {
             if (settings.get(key)) settings.set(key, false, 'app');
         }
     }
@@ -290,6 +290,18 @@ function background(ctx) {
             ' MD=' + active.has('MD') + ' FES=' + active.has('FES'));
         diagnoseShift();
         const hudOn = hudAllowed();
+        if (enabled('hudBoxPreview') || hud.boxActive) {
+            // Only wait for the very first VI delivery. A conflicting selector
+            // or a lost live P must not arm the next parking event.
+            const fields = model.VI.fields;
+            const received = fields.slice(0, 2).some((field) => field.live && field.sample);
+            const parked = !!benchSample || (view.position === 'P' && (!nativeSignals || ignitionKnownOn));
+            const requested = enabled('hudBoxPreview');
+            const available = hudOn && !starting;
+            const cancel = requested && (!available || (!parked && (received || hud.boxActive)));
+            isolated('HUD', ctx.log, () => hud.setBox(requested && available && parked), () => hud.close());
+            if (cancel) settings.set('hudBoxPreview', false, 'app');
+        }
         let mark = null;
         const letterPreview = enabled('hudGearPreview');
         const calibrating = letterPreview || enabled('hudDriveLogicPreview');
@@ -398,6 +410,11 @@ function background(ctx) {
         if (key === 'exhaustFlap' && settings.get(key) !== exhaust.requested) {
             return settings.set(key, exhaust.requested, 'app');
         }
+        if (key && key.startsWith('hudBox')) {
+            if (key === 'hudBoxPreview') return sync();
+            if (hud.boxActive) return hud.present();
+            return;
+        }
         if (!key || ['signalCapture', 'hud', 'cluster', 'clusterDetail', 'clusterIcon', 'clusterAuto'].includes(key)) return sync();
         if (previews[key] && !enabled(previews[key])) {
             const off = key === 'hudModePreview' ? 'off' : false;
@@ -496,7 +513,10 @@ function background(ctx) {
             if (!ignitionKnownOn && exhaust.requested) exhaust.reset();
             const off = n <= 5 || n === 12;
             const hold = n === 8;
-            if (ignitionOff === off && starting === hold) return;
+            if (ignitionOff === off && starting === hold) {
+                if (enabled('hudBoxPreview')) cluster();
+                return;
+            }
             ignitionOff = off;
             starting = hold;
             restart('vehicle=' + n);

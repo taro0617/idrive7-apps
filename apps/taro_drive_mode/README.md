@@ -1,4 +1,10 @@
-# Drive Mode 0.1.80
+# Drive Mode 0.1.82
+
+## HUD 위치 확인
+
+정차 후 P에서 Settings → HUD Settings → HUD Display Mode를 ON으로 설정하고 HUD Box Preview (P)를 켠다. 흰색 1px 테두리 안쪽은 투명하다. X/Y는 HUD 가시 영역(560×280)의 좌상단 기준이다. 초기 X 230, Y 80, Width 330, Height 157이며 각 값은 1px 단위로 조절한다. 상자가 화면 밖으로 나가면 크기를 유지하도록 표시 좌표를 안쪽으로 제한한다.
+
+위치와 크기는 저장되며 Preview는 앱 시작과 절전 복귀 시 꺼진다. P 해제 시 상자가 사라진다. HUD BENCH에서는 모의 데이터로 조절할 수 있다. HUD 슬롯 사용 중 순정 방향 안내 카드가 가려질 수 있으므로 위치 확인 후 Preview를 끈다.
 
 ## 로그 확인
 
