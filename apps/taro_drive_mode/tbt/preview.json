@@ -81,8 +81,8 @@
     "units": "din",
     "weight": "400",
     "nextGray": false,
-    "currentHeight": 21,
-    "nextHeight": 19,
+    "currentHeight": 25,
+    "nextHeight": 18,
     "showExit": true,
     "showNextExit": true
   },
@@ -92,7 +92,7 @@
     "arrow": "#00ffb0"
   },
   "location": {
-    "size": "18",
+    "size": "20",
     "weight": "kr400",
     "maximum": 30,
     "text": "123456789012345678901234567890"

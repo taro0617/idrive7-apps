@@ -23,7 +23,7 @@ class UsbDebug {
         this.stopping = false;
         this.session = 0;
         this.ready = false;
-        this.enabled = this.visible = false;
+        this.enabled = this.visible = this.appMode = false;
     }
 
     bind(settings, spec) {
@@ -53,6 +53,10 @@ class UsbDebug {
 
     configure(on, level, folder) {
         if (this.stopping) return;
+        if (this.appMode) {
+            if (levels.includes(level)) this.level = level;
+            return;
+        }
         if (!folders.includes(folder) || !levels.includes(level)) {
             on = false;
             folder = folders[0];
@@ -103,14 +107,40 @@ class UsbDebug {
                 this.lost++;
                 return;
             }
+            if (this.appMode) return this.appLog.append(this, line);
             this.bytes += n;
             this.queue.push({ line, n });
         } catch (_) { this.lost++; }
     }
 
+    async selectApp(appMode) {
+        if (!this.appLog || this.enabled || this.stopping ||
+            this.appLog.pending || this.appLog.stream || this.appLog.transfer) return;
+        if (appMode && (this.busy || this.fd !== undefined)) {
+            // Drain the old USB descriptor first, including an in-flight mount check.
+            if (this.busy) { this.selectingApp = true; return; }
+            await this.release();
+            if (this.enabled || !this.visible || this.stopping) return;
+        }
+        if (this.appMode === appMode) return;
+        this.appMode = appMode;
+        this.written = this.lost = 0;
+        this.files = null;
+        this.reset();
+        this.size = 0;
+        clearTimeout(this.timer);
+        if (appMode) this.appLog.inspect();
+        else this.schedule(0);
+    }
+
     page(open) {
+        if (!open && this.appLog) this.appLog.hide();
         if (open && !this.enabled) this.access = 'Checking';
         this.visible = open;
+        if (this.appMode) {
+            if (open && !this.enabled) this.appLog.inspect();
+            return;
+        }
         if (!open) this.files = null;
         this.schedule(0);
     }
@@ -131,12 +161,16 @@ class UsbDebug {
     }
 
     toggle() {
+        if (this.appMode) {
+            if (this.enabled) return this.appLog.finish(this);
+            return this.appLog.record(this);
+        }
         this.configure(!this.enabled, this.level, this.folder);
     }
 
     schedule(ms) {
         clearTimeout(this.timer);
-        if (this.stopping || this.busy || (!this.enabled && !this.visible && this.fd === undefined)) return;
+        if (this.appMode || this.stopping || this.busy || (!this.enabled && !this.visible && this.fd === undefined)) return;
         this.timer = setTimeout(() => this.tick(), ms);
         if (this.timer.unref) this.timer.unref();
     }
@@ -148,7 +182,7 @@ class UsbDebug {
     }
 
     async tick() {
-        if (this.busy || this.stopping) return;
+        if (this.appMode || this.busy || this.stopping) return;
         clearTimeout(this.timer);
         this.busy = true;
         const version = this.generation;
@@ -257,6 +291,10 @@ class UsbDebug {
         } finally {
             if (!this.enabled) await this.release();
             this.busy = false;
+            if (this.selectingApp) {
+                this.selectingApp = false;
+                if (this.visible && !this.enabled && !this.stopping) this.selectApp(true);
+            }
             this.schedule(version !== this.generation ? 500 : this.ready ? 500 : 2000);
         }
     }
@@ -265,6 +303,11 @@ class UsbDebug {
         if (this.stopping) return;
         this.stopping = true;
         this.event('app.stop', {});
+        if (this.appLog) this.appLog.hide();
+        if (this.appMode) {
+            this.visible = false;
+            return this.appLog.finish(this);
+        }
         this.visible = false;
         this.files = null;
         this.enabled = false;

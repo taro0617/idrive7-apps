@@ -667,6 +667,18 @@ async function run() {
     }
     const shortLabel = field => field.label.replace(/^(HUD|Cluster|MAP) /, '');
     shot('hud');
+    const mRow = sheet.rows().findIndex(row => row.label === 'M View Only');
+    assert.strictEqual(mRow, sheet.rows().findIndex(row => row.label === '[H] Display Mode') + 1);
+    assert.strictEqual(sheet.rows()[mRow].kind, 'toggle');
+    const savedM = hu.settings.get('hudMOnly');
+    assert.strictEqual(savedM, false);
+    sheet.focus = mRow;
+    sheet.choose();
+    assert.strictEqual(hu.settings.get('hudMOnly'), true);
+    assert.strictEqual(sheet.rows()[mRow].on, true);
+    shot('hud-m-only');
+    sheet.choose();
+    assert.strictEqual(hu.settings.get('hudMOnly'), savedM);
     feature('[H] Drive Mode');
     assert.strictEqual(sheet.rows()[0].label, shortLabel(settings.item('hudModeEnabled')));
     shot('hud-mode-opacity');

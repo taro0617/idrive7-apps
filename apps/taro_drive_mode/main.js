@@ -23,6 +23,8 @@ function background(ctx) {
     }
     const { UsbDebug } = require('./usb_debug');
     const debug = new UsbDebug();
+    const { AppLog } = require('./app_log');
+    debug.appLog = new AppLog(ctx.dataDir, ctx.spec.id, ctx.signals);
     const trace = require('./trace').observe(debug, () => model);
     const { line, history } = trace;
     const events = require('./debug_events');
@@ -87,7 +89,9 @@ function background(ctx) {
     model.settings = settings;
     const liveSession = () => !stopped && !paused && !sleeping && !ignitionOff;
     const exhaustLive = () => liveSession() && !starting && (!nativeSignals || ignitionKnownOn);
-    const hudMode = () => hudOutput(settings);
+    const hudMode = () => hudOutput(settings, model.hudView);
+    const hudOffReason = () => settings.get('hud') === false ? 'master OFF' :
+        settings.get('hudMOnly') ? 'BMW view ' + (model.hudView || 'Unknown') : 'master OFF';
     const enabled = (name) => name === 'hud' ? hudMode() !== 'off' : settings.get(name) === true;
     // Supplied only by the local HUD BENCH adapter, never by the vehicle SDK.
     const benchSample = !nativeSignals && typeof ctx.signals.hudBenchSample === 'function' &&
@@ -282,7 +286,7 @@ function background(ctx) {
         const view = hudView(on && enabled('hudModeEnabled'), current, settings.get('hudModePreview'));
         const icon = !view ? null : view.preview ? hud.modeSprite(view.preview) : hud.visual(view.mode);
         const frame = hudLight();
-        if (hud.value && !on) line('HUD', 'release: ' + (!enabled('hud') ? 'master OFF' :
+        if (hud.value && !on) line('HUD', 'release: ' + (!enabled('hud') ? hudOffReason() :
             !liveSession() ? 'session inactive' : 'startup'));
         if (on) hud.render(icon, frame);
         else hud.render(null, null, null);
@@ -454,6 +458,19 @@ function background(ctx) {
 
     const guidance = new (require('./tbt_guidance').LiveGuidance)(output.request);
     const sink = require('./receiver').receiver(store, debug, init, cameras, cameraIndex, nativeSignals, output.request, line, guidance);
+    // Defer reconciliation until the registry has finished starting/stopping
+    // the current proxy. A notification may arrive inside subscribe().
+    let pendingView = null;
+    sink.viewChanged = () => {
+        if (stopped || pendingView) return;
+        pendingView = setImmediate(() => {
+            pendingView = null;
+            if (stopped) return;
+            if (settings.get('hudMOnly')) sync();
+            debug.event('hud.policy', { view: model.hudView, configured: settings.get('hud'),
+                effective: hudMode(), connected: !!hud.client, content: hud.value || null });
+        });
+    };
     sink.navLinks = navLinks;
     const { fes } = sink;
 
@@ -474,13 +491,21 @@ function background(ctx) {
     function sync() {
         const live = liveSession();
         if (!live || starting || hudMode() !== 'basic' || !enabled('developerMode')) navCut = false;
+        if (!live || starting) {
+            model.hudView = 'Unknown';
+            model.hudCode = null;
+        }
         const hudLive = live && enabled('hud');
         if (!hudLive && (hud.client || hud.value)) {
-            line('HUD', 'release: ' + (!live ? 'session inactive' : 'master OFF'));
+            line('HUD', 'release: ' + (!live ? 'session inactive' : hudOffReason()));
             isolated('HUD', ctx.log, () => hud.render(null, null, null), () => hud.close());
         }
         if (!checkVisible) diag.resume();
-        const demand = requirements(ctx, live, starting, live && detail(), benchSample, cameras, nativeSignals, navCut);
+        const demand = requirements(ctx, live, starting, live && detail(), benchSample, cameras, nativeSignals, navCut, model.hudView);
+        if (!demand.VIEW && live && !starting) {
+            model.hudView = 'Unknown';
+            model.hudCode = null;
+        }
         if (!demand.TBT) cameras.turns(null);
         guidance.enabled = demand.TBT;
         if (!guidance.enabled) {
@@ -499,6 +524,7 @@ function background(ctx) {
         settleLetter(null);
         if (stopped) return;
         stopped = true;
+        if (pendingView) clearImmediate(pendingView);
         guidance.enabled = guidance.active = false;
         guidance.clear();
         output.stop();
@@ -554,7 +580,7 @@ function background(ctx) {
             if (hud.boxActive) return hud.present();
             return;
         }
-        if (!key || ['signalCapture', 'hud', 'cluster', 'clusterDetail', 'clusterIcon', 'clusterAuto'].includes(key)) return sync();
+        if (!key || ['signalCapture', 'hudMOnly', 'hud', 'cluster', 'clusterDetail', 'clusterIcon', 'clusterAuto'].includes(key)) return sync();
         if (previews[key] && !enabled(previews[key])) {
             const off = key === 'hudModePreview' ? 'off' : false;
             if (settings.get(key) !== off) return settings.set(key, off, 'app');
@@ -614,6 +640,7 @@ function background(ctx) {
         line('HUD', 'session ' + reason);
         debug.event('session', { reason, live: liveSession(), sleeping, paused, ignitionOff, starting });
         if (!liveSession() || starting) {
+            debug.appLog.hide();
             if (!liveSession()) forgetObservation();
             clearTests('SESSION NOT READY');
             exhaust.reset();
@@ -667,6 +694,8 @@ function background(ctx) {
         }, { strict: true }));
     }
     debug.snapshot = () => {
+        debug.event('hud.view', { view: model.hudView || 'Unknown', code: model.hudCode, source: 'snapshot',
+            follow: enabled('hudMOnly'), effective: hudMode() });
         debug.event('app.session', { live: liveSession(), mode: model.driveMode && model.driveMode.name,
             active: Array.from(active.keys()), hud: enabled('hud'), cluster: enabled('cluster') });
         debug.event('settings.snapshot', debug.settingsSnapshot());
@@ -679,7 +708,7 @@ function background(ctx) {
         const current = snapshot(model, model.driveMode);
         debug.event('gear.snapshot', { position: current.position, selector: current.selector, step: current.step,
             mode: current.mode, shift: current.shift, gear: current.gear, guidance: current.guidance });
-        for (const id of ['FES', 'VI', 'NAV']) {
+        for (const id of ['FES', 'VI', 'NAV', 'VIEW', 'MD']) {
             if (!model[id] || !active.has(id)) continue;
             model[id].fields.forEach((f, i) => {
                 if (f.live && f.sample != null) events.received(debug, id, f.name || String(i),
@@ -696,7 +725,7 @@ function background(ctx) {
             const connection = !widget.client ? 'closed' : widget.blocked ? 'blocked' : widget.client.ready ? 'ready' : 'connecting';
             return [connection, widget.hasImage() ? 'layers' : 'empty', widget.value || '-'].join(' / ');
         };
-        const reason = !enabled('hud') ? 'master OFF' : !liveSession() ? 'session inactive' :
+        const reason = !enabled('hud') ? hudOffReason() : !liveSession() ? 'session inactive' :
             starting ? 'starting' :
             hud.client ? hudMode() + ' / ' + hud.components() : 'no content';
         const watching = ['NAV', 'CP', 'AA'].filter((key) => active.has(key));
@@ -723,6 +752,7 @@ function background(ctx) {
         result.push(['TBT lanes / RX', (guidance.routeKey || '-') + ' / ' + (guidance.provider || '?') +
             ' / ' + model[laneId].availability + ' / ' + (road.sync || '-') + ' / ' +
             time(road.receivedAt) + ' / ' + counts]);
+        result.push(['BMW HUD / TARO', (model.hudView || 'Unknown') + ' / ' + String(model.hudCode) + ' / ' + hudMode()]);
         result.push(['Camera / Flap', (cameras.stopQuery ? 'list' : 'off') + ' / ' + exhaust.message]);
         result.push(['TARO layers only', 'HUD ambient / MAP overlay / no OEM mode command']);
         for (const id of Object.keys(store.routes)) {

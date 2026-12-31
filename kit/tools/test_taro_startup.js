@@ -1104,6 +1104,56 @@ async function test() {
     assert(!hu.settings.get('hudBoxTbtPreview') && !hudBox(), 'HUD OFF clears TBT immediately');
     await settle();
     assert(hud.closed, 'HUD OFF returns the connection while preview was active');
+    {
+        // M-only follows the BMW selector, even when the CID is not visible.
+        const selection = require(path.join(js, 'hud_view'));
+        hu.settings.set('hudMOnly', true);
+        hu.settings.set('hud', true);
+        await flushView();
+        hu.settings.set('hudModePreview', 'sport');
+        const view = only('VIEW');
+        const select = (code) => view.handlers.statusHUDSelection({ [selection.member]: code });
+        assert.deepStrictEqual(view.reads, ['statusHUDSelection']);
+        async function flushView() {
+            await settle();
+            for (const client of clients) {
+                if (!client.closed && !client.ready) client.hello();
+            }
+            await settle();
+        }
+        const content = () => clients.filter(c => !c.closed && Array.from(c.layers.values()).some(x => x.target === 'hud'));
+        assert.strictEqual(content().length, 0, 'unknown selection cannot own HUD');
+        select({ name: 'BEDIENUNG_RADIOBUTTON_M_ANSICHT' });
+        await flushView();
+        const mClient = content()[0];
+        assert(mClient && !mClient.closed, 'M view opens HUD');
+        select(6);
+        select(3);
+        await flushView();
+        assert.deepStrictEqual(content(), [mClient]);
+        select(1);
+        await flushView();
+        assert(mClient.closed && !content().length, 'BMW standard view releases HUD');
+        select(3);
+        await flushView();
+        assert.strictEqual(content().length, 1);
+        view.available(false);
+        await flushView();
+        assert(!content().length, 'lost selection releases HUD');
+        view.available(true);
+        await flushView();
+        assert(!content().length, 'never replay a previous session');
+        select(3);
+        await flushView();
+        assert.strictEqual(content().length, 1);
+        hu.settings.set('hud', false);
+        await flushView();
+        assert(!content().length, 'master OFF wins over M');
+        hu.settings.set('hudModePreview', 'off');
+        hu.settings.set('hudMOnly', false);
+        await flushView();
+        console.log('PASS M-only HUD selection, disconnect, session validity and master OFF');
+    }
     hu.settings.set('hud', priorMode);
     await delay(450);
     assert(!hudBox(), 'HUD ON cannot replay a scheduled frame from before OFF');

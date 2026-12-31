@@ -1,7 +1,8 @@
 'use strict';
 
 // Keep saved ON and Basic selections compatible with ambient HUD output.
-function hudOutput(settings) {
+function hudOutput(settings, view) {
+    if (settings.get('hudMOnly') === true && view !== 'M') return 'off';
     const value = settings.get('hud');
     return value === 'basic' ? 'basic' : value === true ? 'on' : 'off';
 }
@@ -10,6 +11,7 @@ function hudOutput(settings) {
 function demandFor(flags) {
     const gear = flags.detail || flags.record;
     return {
+        VIEW: flags.view,
         FES: flags.outputs || flags.record,
         VI: gear || flags.logic || flags.position || flags.hudRpm,
         MD: gear || flags.logic || flags.hudRpm,
@@ -26,8 +28,8 @@ function demandFor(flags) {
 }
 
 // Shared feeds follow feature ownership, never CID focus.
-function requirements(ctx, live, starting, expanded, benchSample, cameras, nativeSignals, suppressNav) {
-    const policy = hudOutput(ctx.settings);
+function requirements(ctx, live, starting, expanded, benchSample, cameras, nativeSignals, suppressNav, view) {
+    const policy = hudOutput(ctx.settings, view);
     const enabled = (name) => name === 'hud' ? policy !== 'off' : ctx.settings.get(name) === true;
     const recording = live && enabled('signalCapture');
     const readCamera = (target) => enabled(target) && cameras.enabled(target);
@@ -52,6 +54,7 @@ function requirements(ctx, live, starting, expanded, benchSample, cameras, nativ
     cameras.note('rpm subscription', needRpm ? 'requested' : 'outputs or mode gates off / preview');
 
     return demandFor({
+        view: live && !starting && (enabled('hudMOnly') || recording),
         detail: expanded, record: recording,
         outputs: live && ((enabled('hud') && enabled('hudModeEnabled')) || enabled('cluster')),
         route: !suppressNav && live && expanded && enabled('clusterAuto') && enabled('clusterIcon'),

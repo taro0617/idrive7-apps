@@ -121,7 +121,7 @@ cmp apps/taro_drive_mode/tbt/preview.json ../resource/tbt/draft_02/tmp/taro_hud_
 | 도로 3종 | 아래 표의 PNG를 교체한 뒤 3절을 실행한다. **[H] TBT → [H] Display Options → Preview Road Icon**에서 선택한다. Bench JSON으로 기본 복원한다. 현재턴 블록만 교체하며 터널은 별도 도로 이벤트 시안이다. |
 | 거리 | 거리 샘플을 Bench JSON으로 되돌리면 원래 거리다. 같은 표시값은 재전송하지 않는다. 변경 시 100m 이하는 200ms, 300m 이하는 300ms, 그 밖에는 400ms 간격을 적용한다. 첫 프레임은 즉시 표시한다. |
 | 차로 | `lanes.js`의 laneBounds와 `lanes/Pnn_*.png`가 입력이다. 새 방향 조합은 변환기의 branches와 [tbt_lanes.js](../apps/taro_drive_mode/tbt_lanes.js)를 함께 확인한다. 2단이 실제 보일 때만 1단 윗선이 생긴다. Mock Lane Count 20, Max Lanes 13에서는 생략칸까지 합쳐 13칸이다. |
-| 글꼴 | 거리 D-DIN PRO Light·Regular·Medium, 위치 Noto Sans KR Regular·Medium·Bold. Korean Sample Text로 한글을 확인한다. 글자 크기는 선택한 굵기의 마스크를 재사용한다. 폰트 자체를 바꿀 때만 [글리프 준비 도구](../kit/tools/prepare_taro_text.py)와 라이선스를 확인한다. |
+| 글꼴 | 거리 D-DIN PRO Light·Regular·Medium(현재 25px, 다음 18px, 단위 15/11px). 원본 글리프를 정수 좌표로 복사하며 폭이나 높이가 부족할 때만 작은 원본을 선택한다. 저장된 크기는 유지한다. 위치 Noto Sans KR Regular·Medium·Bold. 위치 문구는 20px 원본, 글자 사이 1px, 기본 높이 22px을 사용한다. 기존 설정은 Text Size 20을 선택하면 1:1로 출력한다. Korean Sample Text로 한글을 확인한다. 글자 크기는 선택한 굵기의 마스크를 재사용한다. 폰트 자체를 바꿀 때만 [글리프 준비 도구](../kit/tools/prepare_taro_text.py)와 라이선스를 확인한다. |
 
 | Draft 02 안의 상대 경로 | 앱 키 | 126×126px 안의 보이는 영역과 좌상단 | 선택값 |
 |---|---|---|---|

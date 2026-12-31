@@ -53,6 +53,19 @@ const render = changes => {
 // Each lane priority uses its own alpha before applying row opacity.
 for (const n of [1, 2]) {
     const key = 'hudTbtLane' + n;
+    const defaults = planLayers(scene.doc, scene.state.sample, settings).find(p => p.id === (n === 1 ? 'roadOne' : 'roadTwo'));
+    const style = defaults.payload.options;
+    assert.strictEqual(style.Fill, '#98a2a5');
+    assert.strictEqual(style.FillAlpha, n === 1 ? 70 : 80);
+    assert.strictEqual(style.Ink, '#00ffb0');
+    // Inspect the gradient before the arrow, with the actual packed masks.
+    const tile = scene.draw(defaults);
+    const colors = new Set();
+    for (let i = 0; i < tile.rgba.length; i += 4) {
+        if (tile.rgba[i + 3]) colors.add(tile.rgba.readUIntBE(i, 3));
+    }
+    assert(colors.has(0x98a2a5), 'visible gray on row ' + n);
+    assert(colors.has(0x00ffb0), 'visible mint on row ' + n);
     const opts = { Count: '0', Limit: 12, Fill: '#ffffff', FillAlpha: 0,
         Ink: '#38bdf8', InkAlpha: 70, PriorityAlpha: 40 };
     const masks = new (require(dir + 'tbt_lanes').LaneRows)({ 'straight:straight': Buffer.alloc(4096, 255).toString('base64') });
@@ -105,8 +118,56 @@ for (const weight of ['kr400', 'kr500', 'kr700']) {
     const keys = Array.from(scene.text.pages.keys());
     assert(keys.length <= 6 && keys.some(k => k.startsWith(weight)));
     assert(keys.every(k => !k.startsWith('kr') || k.startsWith(weight)));
+    const loc = { weight, size: 20, maximum: 30 };
+    const glyph = scene.text.glyph(weight, '가');
+    assert.strictEqual(glyph.size, 20);
+    const step = glyph.advance + 1;
+    const box = { width: step + Math.max(glyph.left + glyph.w, glyph.advance), height: 22 };
+    const line = scene.text.street('가가', box, loc);
+    const top = Math.round((box.height - glyph.h) / 2);
+    for (let y = 0; y < glyph.h; y++) {
+        for (let x = 0; x < glyph.w; x++) {
+            const i = (y + top) * box.width + glyph.left + x;
+            const alpha = glyph.mask[y * glyph.w + x];
+            assert.strictEqual(line.rgba[4 * i + 3], alpha);
+            assert.strictEqual(line.rgba[4 * (i + step) + 3], alpha);
+        }
+    }
+    assert.deepStrictEqual(scene.text.street('가가가가', box, loc), scene.text.street('가…', box, loc));
 }
 for (const weight of ['300', '400', '500']) {
+    for (const [block, size, unit] of [['Now', 25, 15], ['NextDist', 18, 11]]) {
+        assert.strictEqual(values['hudTbt' + block + 'Size'], size);
+        const box = { width: values['hudTbt' + block + 'W'], height: values['hudTbt' + block + 'H'] };
+        const face = 'din' + weight;
+        for (const metres of [800, 88800]) {
+            const tile = scene.text.distance(metres, box, size, Number(weight), false, 'din');
+            const digits = metres === 800 ? '800' : '88.8';
+            const glyphs = Array.from(digits + (metres === 800 ? 'm' : 'km'), (ch, i) =>
+                scene.text.glyph(face, ch, i < digits.length ? size : unit));
+            const top = Math.min(...glyphs.map(g => g.top));
+            const bottom = Math.max(...glyphs.map(g => g.top + g.h));
+            const y = Math.round((box.height - top - bottom) / 2);
+            const gap = Math.round(size * .2);
+            const advance = glyphs.slice(0, digits.length).reduce((a, g) => a + g.advance, 0);
+            const reserve = Math.max(advance, 3 * glyphs[0].advance);
+            const suffix = glyphs.slice(digits.length).reduce((a, g) => a + g.advance, 0);
+            let x = Math.floor((box.width - reserve - gap - suffix) / 2) + reserve - advance;
+            const expected = Buffer.alloc(box.width * box.height);
+            glyphs.forEach((g, i) => {
+                if (i === digits.length) x += gap;
+                for (let j = 0; j < g.h; j++) for (let k = 0; k < g.w; k++) {
+                    const index = (y + g.top + j) * box.width + x + g.left + k;
+                    expected[index] = Math.max(expected[index], g.mask[j * g.w + k]);
+                }
+                x += g.advance;
+            });
+            for (let i = 0; i < expected.length; i++) {
+                assert.strictEqual(tile.rgba[4 * i + 3], expected[i], block + ' native ' + weight);
+            }
+        }
+        assert(scene.text.distance(999999, box, size, Number(weight), false, 'din'));
+    }
     render({ hudBoxDin: weight, hudTbtNextMode: 'both' });
     assert(scene.cache.items.has('distanceNow') && scene.cache.items.has('distanceNext'));
     assert(!draws.includes('street'));

@@ -1,6 +1,37 @@
-# TARO USB Debug
+# TARO Debug
 
-## 사용
+## App Logs · Redline QR
+
+MGU Store 한국형 소스에서 HUD Redline 앞차 도우미(redline-lead)를 별도로 설치한다. Debug OFF 후 App Logs → Redline QR → Start sharing을 누른다. 같은 사설 Wi-Fi에서 QR을 열고 신고 파일 받기를 눌러 ZIP 안의 report.txt(JSONL)를 저장한다. Redline의 공유 기능은 인증 없는 HTTP로 같은 네트워크에 공개된다. 다운로드 후 Stop sharing을 누른다. 최대 120초이며 Redline의 다른 공유와 동시에 사용할 수 없다.
+
+TARO는 자체 App Logs만 오래된 순서로 앱 데이터 폴더의 임시 report.txt에 스트리밍한다. 8MiB 초과 시 Next part로 각각 별도 ZIP을 받는다. 종료 시 임시 파일을 삭제한다. 기존 report.txt가 존재하면 덮어쓰지 않는다. REDLINE ENOENT는 서비스 소켓 미발견, EACCES는 접근 거절, BUSY는 다른 공유 사용 중이다. 자동으로 다른 전송 방식을 시작하지 않는다.
+
+연동 근거는 [한국형 Redline](https://github.com/jaimeen77-cmyk/apps/tree/3ddd52095a3784cb7b28062158423196ef703676/native/redline-lead) 0.15.49의 redline-lead.js, share.js, setup.js와 apps/cluster_redline/lead-helper.js의 IPC 계약이다. TARO는 별도 클라이언트로 구현했다. 실차 소켓 접근과 휴대폰 다운로드는 검증 필요.
+
+## App Logs · 휴대폰으로 받기
+
+Settings → Developer Mode ON → Debug UI / Logs → DEBUG에서 USB Debug를 끄고 **App Logs**를 선택한다.
+앱 실행 시 기본값은 USB 모드, Debug OFF다. 앱 저장은 직접 선택해야 한다. USB 오류로 앱 저장이 자동으로 시작되는 경로는 없다.
+
+1. Level을 선택하고 Debug ON을 누른다. RECORDING과 Written 증가를 확인한다. 앱의 Kit 데이터 영역이 확인되지 않으면 NO APP DATA DIR가 표시된다. 켜놓은 상태에서 화면을 나가도 기록한다.
+2. 매번 같은 저장 영역에 이어 쓴다. 파일 하나는 최대 1,000,000바이트이고 10개까지 보관한다. 다음 줄을 넣을 수 없을 때만 새 파일을 열고 11번째부터 가장 오래된 파일을 삭제한다. Lost는 쓰기 지연이나 오류로 유실된 건수다.
+3. 정차 후 Debug OFF → OFF 확인 → Share QR. 휴대폰과 MGU가 서로 직접 접속할 수 있는 신뢰하는 사설 Wi-Fi에서만 사용한다. 여러 주소가 보이면 Next IP로 해당 주소를 선택하고 Show QR을 누른다. NO WIFI IP는 앱에서 사용할 수 있는 사설 Wi-Fi IPv4 주소를 찾지 못한 경우다. 차량 핫스팟의 단말 격리나 MGU 방화벽이 다운로드를 차단할 수 있다.
+4. QR을 스캔한 뒤 휴대폰 브라우저에서 **Download logs**를 누른다. 같은 QR을 120초 안에 다시 열어도 다운로드 버튼을 누르기 전까지는 유효하다. 다운로드 한 번, Stop sharing, 화면 이탈, 절전, 만료 시 공유를 종료한다. 전송 중 실패하면 다시 Share QR을 선택한다. 임시 주소는 비밀 링크이며 HTTP이므로 화면과 링크를 외부에 공개하지 않는다.
+5. taro_debug.jsonl.gz를 압축 해제한다. 차량에서는 파일을 오래된 순서대로 하나씩 16KiB 단위로 읽어 gzip 스트림으로 보낸다. 합본과 압축본을 디스크에 만들지 않는다. USB 로그, Kit 로그, 설정 파일은 공유하지 않는다.
+6. 내용을 확인한 뒤 Delete → Delete logs로 앱 진단 파일만 삭제한다. HTTP에서는 파일 삭제나 제어를 제공하지 않는다. 앱 제거 시 데이터 보존 여부는 Store 및 차량 버전에 따라 실차 확인이 필요하다. 제거 전 직접 삭제하면 파일을 남기지 않을 수 있다.
+
+### 휴대폰 연결 진단
+
+- Share QR 화면에 표시된 IP:포트와 아래 두 줄을 확인한다. QR은 가리고 상태만 촬영한다. 사설 Wi-Fi에 연결된 상태에서 휴대폰 브라우저로 열어야 한다.
+- LISTENING + Waiting for phone: 서버가 주소에 바인드됐지만 아직 TCP 연결이 없다. TCP reached: 연결은 도착했다. PAGE SERVED: 유효한 링크에 응답했다. SENDING: gzip 전송 중. SENT: HTTP 전송 완료. 최종 파일 저장 여부는 휴대폰에서 확인한다.
+- NO TCP CONNECTION: 120초간 연결이 없었다. NO VALID LINK: TCP 접속만 있었고 다운로드 페이지 요청이 없었다. NO DOWNLOAD: 페이지 요청 후 파일 요청이 없었다. 시간 초과만으로 차단 원인을 확정하지 않는다.
+- MGU port list: 공유 시작 시 1회 조회한 목록에서 현재 TCP 수신 포트에 해당하는 항목만 대조한다. `listed`는 같은 번호의 항목이 있다는 뜻이며 차량 Wi-Fi 통과 여부와는 별개다. `no matching entry`는 일치 항목 없음, `unknown`·`unavailable`·`unsupported`·`offline`은 확인 불가다. 조회 실패해도 다운로드를 계속 제공한다.
+- 이 빌드는 앱이 선택한 Wi-Fi 주소에서만 수신한다. 서비스 공유 권한 또는 관리자가 승인한 네트워크 경로가 필요하다. 차량의 방화벽, Store, 다른 앱의 서비스는 변경하지 않는다.
+
+
+검증 명령은 빌드 후 `node kit/tools/test_taro_app_log.js`이다. 임시 디렉터리와 루프백 주소로 저장·회전·다운로드·삭제를 검사한다.
+
+## USB 사용
 
 DEBUG와 Files 상단에 USB 상태가 표시된다. 녹색 **USB / Writable**은 쓰기 가능한 USB로 인식했다는 뜻이다. Debug OFF에서도 마운트와 폴더 권한을 읽기 전용으로 점검하며 폴더가 아직 없으면 가장 가까운 기존 상위 폴더를 확인한다. 이때 시험용 파일과 폴더를 만들지 않는다. 실제 파일을 연 뒤 Logging과 Written 증가로 기록 성공을 확인한다.
 
@@ -61,7 +92,7 @@ CHECK → DEBUG에서 USB 행에 앱에 보이는 포트 경로, 검사 단계, 
 
 Live Data의 usbStick()처럼 /proc/mounts에서 /media/usb 또는 /media/usb 뒤에 숫자가 붙는 경로와 rw 옵션을 찾는다. USB 이름은 검사하지 않는다. /proc/self/mountinfo가 제공되면 양쪽 쓰기 옵션과 마운트 ID도 대조한다. 장치 이름이 /dev/sd 계열이어야 한다는 조건은 없다. sysfs를 읽을 수 없는 경우에도 지정된 USB 마운트만 대상으로 하며 내부 장치가 확인되면 제외한다. mnt_id를 확인할 수 없으면 열린 디렉터리·파일의 장치 번호를 대조한다. /proc/mounts만 보일 때는 USB 경로가 루트나 /media와 다른 장치인지 추가 확인한다. 확인 후 분리된 경로에 폴더를 만들지 않도록 디렉터리 FD 기준으로 접근한다. USB 자체가 보이지 않을 경우 No USB, 마운트 정보를 읽을 수 없는 경우 MOUNT_TABLE을 확인한다.
 
-경로가 보이지 않거나 읽기 전용인 경우, Linux API를 사용할 수 없거나 권한이 거부된 경우 기록을 멈춘다. 기존 설정 인프라에는 레벨·폴더만 저장하고 앱 내부 경로에 JSONL을 만들지 않는다. 종료 이벤트는 정상 종료 시 비동기로 전송을 시도한다. 강제 종료나 USB 분리 순간의 기록은 유실될 수 있다.
+경로가 보이지 않거나 읽기 전용인 경우, Linux API를 사용할 수 없거나 권한이 거부된 경우 기록을 멈춘다. 기존 설정 인프라에는 레벨·폴더만 저장하고 USB 모드에서 앱 경로에 JSONL을 만들지 않는다. 종료 이벤트는 정상 종료 시 비동기로 전송을 시도한다. 강제 종료나 USB 분리 순간의 기록은 유실될 수 있다.
 
 ## 수집 경계와 실차 확인
 
@@ -80,3 +111,14 @@ CarPlay 연결 상태와 네이버 내비 원천 이벤트, 카메라 고유 ID,
 기본 마운트 표에서 후보가 없으면 LocalSend 방식의 /media 디렉터리 검사로 넘어간다. /media/usb와 숫자 포트, 볼륨 이름이 있는 디렉터리를 검사하되 장치 번호가 /와 /media와 다르고 /sys/dev/block에 USB 부모가 확인되어야 한다. 이미 내부 마운트에 쓰는 같은 장치 번호, 링크, 분리 중 바뀐 장치는 거부한다. Debug OFF에서는 새 파일 및 폴더를 만들지 않는다.
 
 DEBUG의 ports는 항목 수와 포트 수, device는 장치 경계, USB check는 USB 연결 증거, media access는 접근 오류다. 접근 권한이나 장치 경로가 차단되면 해당 단계에 EACCES 또는 ENOENT가 표시된다. 로그 폴더는 USB 루트에서 TARO/debug이며 볼륨 라벨을 TARO로 지정할 필요는 없다. 실차에서 마운트 가시성 및 파일 증가는 미확인이다.
+
+<a id="hud-view"></a>
+## HUD 선택 및 주행 모드 전환 기록
+
+정차 상태에서 Settings → Gearbox Signal Capture ON, Debug → App Logs → RAW → Debug ON.
+일반 → M → 일반으로 순정 HUD를 전환하고 다시 M에서 주행 모드와 Drivelogic을 각각 바꾼다.
+Debug OFF 후 Share QR로 받고 Signal Capture도 OFF한다. 저장 실패 시 TRACE의 BMW HUD / TARO를 확인한다.
+
+- signal (VIEW): statusHUDSelection의 선택 필드, 수신 경로와 이벤트 번호. hud.view는 초기값/전환, hud.policy는 적용 모드와 TARO 연결 상태다. 일반에서 연결이 해제되고 M에서 설정한 콘텐츠가 있어야 다시 열린다. 순정 TBT는 화면으로 별도 확인한다.
+- drive.mode: FES 변경 전후와 코드. drive.logic: MDrive의 표시 단계 원시값 변경 전후, 변속 프로그램과 마지막 FES 상태. 최초 수신의 from은 null일 수 있다. 미표시·무효 코드는 단계로 추정하지 않는다. 설정 저장값, 물리 버튼 누름, 변속기 적용 성공은 이 이벤트만으로 판정하지 않는다.
+- 동일 세션의 monotonicMs로 순서를 비교한다. ERROR 레벨은 정상 전환을 기록하지 않는다. 서비스 미지원·무응답은 service 및 subscription에서 확인한다.

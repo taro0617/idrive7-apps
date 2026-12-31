@@ -61,8 +61,26 @@ async function benchNavigation() {
         fields.drive = { style: {} };
         fields['taro-grid'] = {};
         fields['taro-fixtures'].closest = () => ({ parentElement: { prepend() {} } });
-        const { frame } = require('vm').runInNewContext('(' + fixture.driveControls.toString() + ')()',
-            { document: { getElementById: (name) => fields[name] } });
+        const savedLayout = {};
+        for (const item of spec.settings) savedLayout[item.key] = item.default;
+        const resets = {};
+        const { frame, settings: populate } = require('vm').runInNewContext('(' + fixture.driveControls.toString() + ')(project, target)', {
+            document: { getElementById: (name) => fields[name] }, project, target, settingVals: savedLayout,
+            fetch: async (url, opts) => {
+                assert.strictEqual(url, '/setting');
+                const change = JSON.parse(opts.body);
+                resets[change.key] = change.value;
+                return { ok: true };
+            }
+        });
+        const laneDefaults = {
+            hudTbtLane1Fill: '#98a2a5', hudTbtLane2Fill: '#98a2a5',
+            hudTbtLane1Ink: '#00ffb0', hudTbtLane2Ink: '#00ffb0',
+        };
+        for (const key of Object.keys(laneDefaults)) savedLayout[key] = '#ffffff';
+        populate(spec.settings);
+        await fields['taro-reset'].onclick();
+        assert.deepStrictEqual(resets, map ? {} : laneDefaults);
         const route = fields[map ? 'taro-route' : 'taro-hud-tbt'];
         const id = 'NAV';
         const service = modules.find((s) => s.id === id);
@@ -364,7 +382,7 @@ async function test() {
         assert.strictEqual(bench.subscriptions.length, 0, 'CHECK is passive');
         hu.settings.set('signalCapture', true);
         await pause(120);
-        const extras = require(path.join(js, 'services')).sources.slice(1).filter((s) => s.id === 'VI');
+        const extras = require(path.join(js, 'services')).sources.slice(1).filter((s) => s.id === 'VI' || s.id === 'VIEW');
         const expected = extras.reduce((all, s) => all.concat(s.fields), [secure, gear, ctrl]);
         assert.deepStrictEqual(bench.subscriptions.slice().sort(), expected.sort());
         await shot('waiting');
@@ -391,8 +409,17 @@ async function test() {
         await shot('usb-files');
         assert.strictEqual(recorder.files.rows.length, 2);
         await hit('FilesDebug');
+        const selector = require(path.join(js, 'hud_view')).member;
+        bench.inject({ VIEW: { statusHUDSelection: { [selector]: 1 } } });
+        hu.feed(iface, field, { [member]: 1 });
+        bench.inject({ VIEW: { statusHUDSelection: { [selector]: 3 } } });
+        hu.feed(iface, field, { [member]: 3 });
+        bench.inject({ MD: { [gear]: mdrive('M_MINUS_PROGRAMM', '_1') } });
         bench.inject({ MD: { [gear]: mdrive('M_MINUS_PROGRAMM', '_2') } });
         await recorder.tick();
+        assert(samples.some(r => r.topic === 'drive.mode' && r.data.code === 3 && r.data.from && r.data.from !== r.data.to));
+        assert(samples.some(r => r.topic === 'drive.logic' && r.data.from === '_1' && r.data.to === '_2'));
+        assert(samples.some(r => r.topic === 'hud.view' && r.data.before === 'Standard' && r.data.view === 'M'));
         assert(samples.some((r) => r.topic === 'signal' && r.data.id === 'MD' && r.data.dl === '_2'));
         assert(samples.some((r) => r.topic === 'service.snapshot'));
         assert(!samples.some((r) => r.topic === 'snapshot.error'));

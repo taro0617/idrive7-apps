@@ -182,7 +182,7 @@ function vehicleLink(ctx, sessionLive, debug) {
                 const demand = await read(DRIVE_COMMAND);
                 if (!allowed() || !live()) return 'CANCELLED';
                 if (!demand || demand.length !== 2 || demand.readUInt16BE(0) > 10000) return 'UNSUPPORTED';
-                if (demand.readUInt16BE(0) === 1000) return 'OTHER OWNER?';
+                // A valid 10% OEM demand does not identify the diagnostic owner.
             }
             profile = family;
             matched = true;

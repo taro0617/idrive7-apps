@@ -272,6 +272,8 @@ Exhaust, Auspuff, Abgas, Muffler, Silencer 및 Flap 관련 서비스·필드·�
 
 CDS의 actualValueRPMEngineCrankshaft는 UInt16이다. 물리 배율은 기존 Redline 디코더와 raw를 대조한다. MDrive.controlShiftligts는 원문 철자 그대로 검색한다. 세그먼트 0~8과 점멸을 구별하고 RPM으로 상태를 대신 만들지 않는다. HUD의 statusHUDSelection은 높이·회전·밝기·Sport 표시 등 설정이다. 주행 경고 가림 및 합성 레이어 사용권은 별도 확인한다. Guidance.guidanceState는 INACTIVE=0, CALCULATING_ROUTE=1, ACTIVE=2다. 스마트폰 projectedGuidanceActive도 독립 수신한다. 하나라도 미확인이면 차량 안내를 우선한다.
 
+**CATALOG_CONFIRMED / VEHICLE_UNVERIFIED** — `de.bmw.infotainment.KombiIF.statusHUDSelection.statusSelectionRadiobuttonHUD` (instance 1, getter 26, notifier 32794, group 1). 3 = `BEDIENUNG_RADIOBUTTON_M_ANSICHT`, 0/1/2는 각각 축소·전체·개별 보기. 6은 기존 세션의 선택 유지, 7은 미확인. TARO는 rs만 사용한다. G02에서 실제 MGU 선택과 대조할 때 일반 → M → 일반 전환과 재시작 직후 getter를 모두 확인한다. [로깅](../apps/taro_drive_mode/USB_DEBUG.md#hud-view).
+
 #### CarPlay 전 범위
 
 실제 확인 순서는 de.bmw.infotainment.a4a.carplay.CarPlayManager의 CarPlayManagerInst1(128)에서 projectedGuidanceActive의 구독과 초기 조회, 이후 projectedGuidanceMetadataAvailable, projectedSpeechActive, projectedTelephonyActive의 독립 비교다. projectedGuidanceActive는 Baidu와 Android Auto에도 있으므로 서비스 이름을 생략하지 않는다. 메타데이터 제공 가능 플래그만으로 실제 안내 내용을 얻었다고 판정하지 않는다.
@@ -615,3 +617,10 @@ MAP은 명시적으로 수신된 0m를 바의 최대 길이로 표시한다. 안
 - CATALOG_CONFIRMED · 위 GuidanceEventList.queryContent 계약의 CCP 뷰에서 INCLUDE_ACTIVE_MANEUVERS, INCLUDE_ALONG_MAIN_ROAD, INCLUDE_DESTINATIONS를 사용한다. 과속 카메라 수요가 있을 때만 INCLUDE_SPEED_CAMERA를 같은 뷰에 포함한다. 카메라 단독의 필터와 속도 구독 조건은 그대로다.
 - REFERENCE_CONFIRMED · Redline navlog.js, nav.js, hud-nav.js. 현재 경로의 첫 회전을 eventsInView에서 읽고 원시 union과 maneuver 래퍼를 판별한다. 따라가기 표시는 원·점이다. TurnDirection 4,7은 급좌·급우, 8,9는 우유턴·좌유턴이다. 급유턴 강도별 새 enum은 카탈로그에서 발견되지 않았다.
 - FIXTURE_CONFIRMED · 서비스 재연결, 활성 중 신호 정지, 목록 우선→Dart 복귀, 취소·만료, 단일 프록시, 방향·분기 숫자 대조. UNVERIFIED · G02 실수신, 활성 상태와 BMW 이벤트 목록의 공급자, 동시 필터의 HU 반환 및 실거리.
+
+
+## TARO QR 공유 연결 확인
+
+- **CATALOG_CONFIRMED** — `de.bmw.infotainment.DataCommunication.openPortList`의 getter와 배열 형식은 G02 로컬 카탈로그에서 확인했다. 앱은 선택적 읽기만 선언한다. 공유 시작 시 1회 검사하고 같은 TCP 수신 포트의 일치 여부만 표시한다. 타 앱 주소·포트 목록은 기록하거나 휴대폰으로 보내지 않는다.
+- **UNVERIFIED** — 대상 HU에서의 서비스 제공·접근 권한, SDK의 union 표현, 차량 Wi-Fi 정책과의 관계. 일치 여부만으로 실제 접근 허용·거부를 판정하지 않는다. 포트 변경·방화벽 제어 요청은 구현하지 않는다.
+- [앱 동작과 정차 확인 순서](../apps/taro_drive_mode/USB_DEBUG.md#휴대폰-연결-진단). [한국형 Redline 공개 공유 구조](https://github.com/jaimeen77-cmyk/apps/blob/9145804e4a97351371476cf649f80fdce4128f98/native/redline-lead/share.js)에서 QR 공유와 다운로드를 분리하는 흐름만 참고했다. TARO 서버·페이지는 독립 구현이다.

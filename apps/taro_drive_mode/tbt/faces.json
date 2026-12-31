@@ -1,41 +1,41 @@
 {
   "din300": {
-    "size": 60,
+    "size": 25,
     "source": "D-DIN-PRO-300-Light.otf",
     "sha256": "633ae62afd573eeba7207e39338c840a97db912c9e18120611cf65e57d5b968e",
     "count": 13,
-    "pages": 1
+    "pages": 25
   },
   "din400": {
-    "size": 60,
+    "size": 25,
     "source": "D-DIN-PRO-400-Regular.otf",
     "sha256": "c6529703b054deaa0da21b9bd63c50d387b9ec7eb30ca548e6f148dc71de6b1d",
     "count": 13,
-    "pages": 1
+    "pages": 25
   },
   "din500": {
-    "size": 60,
+    "size": 25,
     "source": "D-DIN-PRO-500-Medium.otf",
     "sha256": "4dc3f00ad0ede783e00c173bce7cc58b12f16d5f9f86c6b8873fca0746d69ab9",
     "count": 13,
-    "pages": 1
+    "pages": 25
   },
   "kr400": {
-    "size": 36,
+    "size": 20,
     "source": "NotoSansKR[wght].ttf",
     "sha256": "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252",
     "count": 11366,
     "pages": 48
   },
   "kr500": {
-    "size": 36,
+    "size": 20,
     "source": "NotoSansKR[wght].ttf",
     "sha256": "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252",
     "count": 11366,
     "pages": 48
   },
   "kr700": {
-    "size": 36,
+    "size": 20,
     "source": "NotoSansKR[wght].ttf",
     "sha256": "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252",
     "count": 11366,

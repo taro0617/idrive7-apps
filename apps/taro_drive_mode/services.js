@@ -13,8 +13,11 @@ const services = [
             v[program] !== undefined || v[logic] !== undefined) },
 ];
 const lanes = 'currentLaneGuiding', provider = 'guidingProvider';
+const hudSelection = require('./hud_view');
 const sources = [
     { id: 'FES', iface, fields: [field], usable: (v) => decode(v && v[member]).quality === 'valid' },
+    { id: 'VIEW', iface: 'de.bmw.infotainment.KombiIF', fields: ['statusHUDSelection'],
+        validSample: (v) => hudSelection.view(hudSelection.selection(v)) !== 'Unknown' },
     { id: 'VI', validSample: validGear, iface: 'de.bmw.infrastructure.VehicleInformation', fields: ['statusGearboxDrive', 'DataPowerTrain2'] },
     { id: 'NAV', iface: 'de.bmw.infotainment.navigation.guiding.Guidance',
         instance: 'Main_Instance', fields: ['guidanceState'], routeState: 'guidanceState', usable: (v) => parseRoute(v) !== 'Unknown' },

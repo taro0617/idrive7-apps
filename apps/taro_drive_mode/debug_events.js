@@ -48,6 +48,10 @@ function received(d, id, field, v, source, valid, eventId, iface) {
         if (field === names.dart) sample = cameraRow(v);
         else if (id === 'CP' || id === 'AA') sample = typeof v === 'boolean' ? v : null;
         else if (id === 'NAV') sample = fields(v, /^(name|value)$/, 2);
+        else if (id === 'VIEW') {
+            const hud = require('./hud_view');
+            sample = { code: hud.selection(v), selector: fields(v && v[hud.member], /^(name|value)$/, 2) };
+        }
         else if (id === 'FES') sample = fields(v, /^(?:actual|status|mode|value|name|engine|chassis|control|display|steering|suspension)\w*$/i, 4);
         else if (id === 'SPEED') sample = v && scalar(v[names.speedAttr]);
         else if (id === 'RPM') sample = v && scalar(v.actualValueRPMEngineCrankshaft);

@@ -1,6 +1,7 @@
 'use strict';
 
 const { folders, levels } = require('./usb_debug');
+const { LIMIT, COUNT } = require('./app_log');
 
 function draw(cv, settings, log, refresh, backToMain, showCheck, present) {
     cv.clear('#0a1019');
@@ -18,6 +19,101 @@ function draw(cv, settings, log, refresh, backToMain, showCheck, present) {
             if (action !== backToMain) refresh();
             return result;
         }, key, 10);
+    }
+    if (log.appMode) {
+        const local = log.appLog;
+        const link = local.transfer;
+        const busy = local.pending || local.stream || link;
+        label('TARO   /   APP LOG', 56, 49, blue);
+        if (link) {
+            if (link.code) {
+                const q = link.code, step = Math.floor(391 / (q.size + 8));
+                cv.fillRect(56, 75, (q.size + 8) * step, (q.size + 8) * step, '#ffffff');
+                for (let y = 0; y < q.size; y++) {
+                    for (let x = 0; x < q.size;) {
+                        if (!q.get(x, y)) { x++; continue; }
+                        let end = x + 1;
+                        while (end < q.size && q.get(end, y)) end++;
+                        cv.fillRect(56 + (x + 4) * step, 75 + (y + 4) * step, (end - x) * step, step, '#000000');
+                        x = end;
+                    }
+                }
+            }
+            label(link.code ? (link.redline ? 'Scan QR, then tap the ZIP download button' : 'Scan QR, then tap Download logs on your phone') : link.stage, 555, 121, blue);
+            label(link.redline ? 'Private Wi-Fi only   /   HTTP   /   Shared until stopped' : 'Private Wi-Fi only   /   HTTP   /   One download', 555, 182);
+            label(link.ip + (link.port ? ':' + link.port : '') + '    /    ' +
+                Math.max(0, Math.ceil((link.expires - Date.now()) / 1000)) + ' s', 555, 240);
+            label(link.stage + (link.redline ? '' : link.reached ? '   /   TCP reached' : '   /   Waiting for phone'), 555, 298, blue);
+            if (link.redline) {
+                label('Stop sharing after saving the ZIP.', 555, 354);
+                if (link.urls && link.urls.length > 1) button('RedlineIp', 'Next IP', 990, 275, link.next);
+            } else label(link.portStatus || 'Port check unavailable', 555, 354);
+            button('AppStopQr', 'Stop sharing', 550, 410, () => local.hide());
+            return present(cv);
+        }
+        label(local.status, 650, 49, blue);
+        label(log.level, 1320, 49);
+        label(local.files.length + ' / ' + COUNT + ' files   (1 MB each)', 56, 126);
+        label((local.size / LIMIT).toFixed(2) + ' / ' + COUNT + ' MB', 600, 126);
+        const w = Math.floor(1470 * Math.min(1, local.size / (LIMIT * COUNT)));
+        cv.fillRect(56, 166, 1470, 8, '#27384c');
+        if (w) cv.fillRect(56, 166, w, 8, blue);
+        label('Written / Lost', 56, 228);
+        label(log.written + ' / ' + log.lost, 600, 228);
+        if (local.reportPart != null && !busy && !log.enabled && local.size) {
+            const groups = require('./log_redline').parts(local.files);
+            label('Redline ZIP: anyone on the network can download for up to 120 s.', 56, 306);
+            label('Use trusted Wi-Fi only. HTTP, no password. Part ' + (local.reportPart + 1) + ' / ' + groups.length, 56, 369, blue);
+            button('ReportCancel', 'Cancel', 50, 250, () => { local.reportPart = null; });
+            if (groups.length > 1) button('ReportNext', 'Next part', 325, 270, () => {
+                local.reportPart = (local.reportPart + 1) % groups.length;
+            });
+            button('ReportStart', 'Start sharing', 615, 315, () => local.shareRedline(local.reportPart));
+            return present(cv);
+        }
+        if (local.ips) {
+            label('Choose the vehicle Wi-Fi address on your phone network', 56, 310);
+            label(local.ips[local.pick], 595, 372, blue);
+            button('IpCancel', 'Cancel', 50, 250, () => { local.ips = null; });
+            button('IpNext', 'Next IP', 325, 270, () => { local.pick = (local.pick + 1) % local.ips.length; });
+            button('IpShare', 'Show QR', 615, 315, () => {
+                const ip = local.ips[local.pick];
+                local.ips = null;
+                local.share(ip);
+            });
+            return present(cv);
+        }
+        if (local.confirm) {
+            label('Delete all TARO app logs? This cannot be undone.', 56, 330);
+            button('AppKeep', 'Cancel', 50, 260, () => { local.confirm = false; });
+            button('AppErase', 'Delete logs', 330, 300, () => { local.confirm = false; local.erase(); });
+            return present(cv);
+        }
+        label(log.enabled ? 'Auto-rotate: oldest log replaced at 10 files. Stop to share or delete.' :
+            'Share on trusted Wi-Fi only. HTTP is unencrypted.', 56, 316);
+        button('AppBack', 'Back', 50, 200, backToMain);
+        button('AppCheck', 'CHECK', 270, 180, showCheck);
+        if (local.dir && !local.pending && (!local.stream || log.enabled)) {
+            button('AppPower', log.enabled ? 'Debug ON' : 'Debug OFF', 470, 260, () => log.toggle(), log.enabled);
+        }
+        if (!busy) {
+            button('AppUsb', 'USB', 1320, 230, () => log.selectApp(false), false, 10);
+            button('AppLevel', 'Level / ' + log.level, 750, 280, () =>
+                settings.set('debugLevel', levels[(levels.indexOf(log.level) + 1) % levels.length], 'user'));
+            if (local.size && !log.enabled) {
+                button('AppRedline', 'Redline QR', 1050, 262, () => { local.reportPart = 0; }, false, 277);
+                button('AppShare', 'Share QR', 1050, 262, () => {
+                    try {
+                        const ips = require('./log_transfer').addresses();
+                        if (!ips.length) { local.status = 'NO WIFI IP'; return; }
+                        if (ips.length === 1) local.share(ips[0]);
+                        else { local.ips = ips; local.pick = 0; }
+                    } catch (e) { local.status = e.code || 'NETWORK ERROR'; }
+                });
+                button('AppDelete', 'Delete', 1330, 220, () => { local.confirm = true; });
+            }
+        }
+        return present(cv);
     }
     const path = (log.root || '[USB]') + '/' + log.folder + '/';
     label('TARO   /   USB DEBUG', 56, 49, blue);
@@ -47,6 +143,7 @@ function draw(cv, settings, log, refresh, backToMain, showCheck, present) {
         if (files.page + 1 < files.pages) button('FilesNext', 'Next >', 1220, 330, () => log.browse(files.page + 1));
         return present(cv);
     }
+    if (!log.enabled && log.appLog) button('DebugApp', 'App Logs', 1000, 291, () => log.selectApp(true), false, 10);
     button('DebugFiles', 'Files', 1320, 230, () => log.browse(0), false, 10);
     const items = [
         ['USB path / stage / code', log.probe ? [log.probe.root, log.probe.stage, log.probe.code].join('  /  ') : log.root || '-'],

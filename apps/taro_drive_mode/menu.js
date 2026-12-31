@@ -135,8 +135,9 @@ module.exports = function menu(ctx, drive) {
             label: group.id === 'hud' ? '[H] Display Mode' : '[C] Drive Mode Enable'
         });
         settings.schema = [master];
+        if (group.id === 'hud') settings.schema.push(Object.assign({}, ctx.settings.item('hudMOnly'), { hidden: false, group: null }));
         for (const section of sections) {
-            if (!section.title || section.title === '[H] TBT') continue;
+            if (section.title === '[H] Display' || !section.title || section.title === '[H] TBT') continue;
             for (const field of section.fields) {
                 settings.schema.push(Object.assign({}, field, { hidden: false, group: section.title,
                     label: field.label.replace(/^(HUD|Cluster|MAP) /, '') }));

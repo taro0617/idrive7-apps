@@ -176,10 +176,14 @@ async function test() {
     awake = false;
     await assert.rejects(link.compatible(), /LINK UNAVAILABLE/);
     awake = true;
-    assert(await link.compatible());
-    assert.deepStrictEqual(reads, [0xF150, 0x64FD, 0x62FD], 'check feedback and ownership before control');
+    // Reproduce the vehicle trace: both drive and demand already at 10%.
     feedback = 1000;
+    assert(await link.compatible());
+    assert.deepStrictEqual(reads, [0xF150, 0x64FD, 0x62FD], 'validate feedback and demand before control');
+    assert.strictEqual(writes, 0);
     assert(await link.open());
+    assert.strictEqual(writes, 1);
+    console.log('PASS initial 10% drive and demand permit one OPEN with verified response');
     feedback = 9000;
     assert.strictEqual(await link.open(), false);
     wrongEcho = true;

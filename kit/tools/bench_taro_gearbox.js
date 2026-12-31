@@ -159,7 +159,9 @@ function driveControls(sections, target) {
         const visible = schema.filter((item) => !hiddenPositions.has(item.key) &&
             !/^clusterCamera.*Height$/.test(item.key));
         const panels = sections(visible, target === 'map' ? 'cluster' : 'hud');
-        layoutSettings = panels.reduce((acc, p) => acc.concat(p.fields), []).filter((item) => item.type === 'number' || item.key === 'clusterBackgroundEnabled' || item.group === 'Shift Light' || item.group === 'Speed Camera');
+        layoutSettings = panels.reduce((acc, p) => acc.concat(p.fields), []).filter((item) =>
+            /^hudTbtLane[12](Fill|Ink)$/.test(item.key) ||
+            item.type === 'number' || item.key === 'clusterBackgroundEnabled' || item.group === 'Shift Light' || item.group === 'Speed Camera');
         reset.disabled = !layoutSettings.length;
         const rows = [];
         for (const section of panels) {

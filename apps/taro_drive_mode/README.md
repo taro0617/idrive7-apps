@@ -1,4 +1,12 @@
-# Drive Mode 0.1.89
+# Drive Mode 0.1.115
+
+## BMW HUD 자동 전환
+
+Settings → [H] Settings → M View Only (기본 OFF). HUD Display Mode를 ON 또는 Normal으로 설정한 뒤 사용한다.
+ON이면 확인된 M 보기에서만 선택한 TARO HUD 기능을 표시한다. 일반 보기, 신호 미확인, 연결 단절 시 자체 HUD 연결을 해제한다.
+기능 OFF는 기존 수동 모드로 복귀한다. Display Mode OFF는 항상 우선한다. MAP과 순정 HUD 설정은 독립적이다.
+CHECK의 TRACE에서 BMW HUD / TARO를 확인한다. [실차 확인 절차](USB_DEBUG.md#hud-view).
+
 
 [TBT 벤치 실행 · JSON 반영 · 다음 세션 인수인계](../../docs/TBT_BENCH.md)
 
@@ -75,6 +83,8 @@ Developer Mode를 켜면 Debug UI로 CHECK에 진입한다. Gearbox Signal Captu
 CHECK → TRACE → FLAP LOG는 기존 동작 시점과 오류, 제어 응답, 피드백을 보여 준다. 페이지를 열어도 진단 요청이 발생하지 않는다. OEM ACK는 ECU의 제어권 반환 응답이다. 실제 이동량은 미확인이다. [검증 절차](VALIDATION.md)
 
 ## USB Debug
+
+USB 없이 기록하려면 DEBUG → App Logs에서 Debug ON을 선택한다. 1MB씩 최대 10개를 유지한다. Debug OFF 후 Redline QR → Start sharing으로 별도 설치한 redline-lead의 ZIP 공유를 사용한다. 기존 Share QR → 휴대폰 Download logs로 gzip 파일을 받고 Delete로 지운다. [저장 경로와 다운로드 절차](USB_DEBUG.md)를 참고한다.
 
 MAIN → Settings → Developer Mode ON → Debug UI / Logs → DEBUG에서 검증된 USB 경로와 쓰기 상태를 확인한다. Debug는 실행할 때마다 OFF로 시작한다. Level과 Folder를 선택하고 ON으로 전환한 뒤 Logging 및 Written 증가를 확인한다. [수집 범위, JSONL 분석과 분리 절차](USB_DEBUG.md).
 
@@ -390,3 +400,7 @@ curl -X POST http://127.0.0.1:18078/drive -H 'Content-Type: application/json' -d
 - CLUSTER의 Node 8 클라이언트를 원본 그대로 포함한다. 출처·고정 SHA·권리자 표기는 [NOTICE](NOTICE), 클라이언트 라이선스는 [LICENSE](LICENSE)에 있다. 서비스와 차량 자료는 소스에 포함하지 않는다.
 
 [로컬 검증 기록](VALIDATION.md)
+
+### HUD TBT 글자 크기
+
+Current Distance와 Next Distance의 Text Height는 각각 10~30px, Location의 Text Size는 8~36px에서 1px씩 조절한다. 기본값은 순서대로 25px, 18px, 20px이다. 거리 숫자와 단위는 함께 조절하고, 위치 문구는 우측 정렬과 긴 이름 말줄임을 유지한다. 표시 영역이 작으면 글자가 들어가도록 축소하므로 더 크게 보려면 W/H도 늘린다.
