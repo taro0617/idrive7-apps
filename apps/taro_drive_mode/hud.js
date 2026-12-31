@@ -20,6 +20,11 @@ class Hud extends Widget {
     constructor(log, settings, lights) {
         super('hud', log, settings);
         this.boxActive = false;
+        this.mockKey = null;
+        this.mockRevision = 0;
+        this.mockClock = null;
+        this.mockScene = null;
+        this.mockFrame = null;
         this.cache = new Map();
         this.lights = lights || new ShiftLights(settings);
         this.strip = new ImageLayers('hud', settings, this.lights);
@@ -72,7 +77,7 @@ class Hud extends Widget {
         if (this.ref) parts.push('Mode');
         if (this.markLayers.size) parts.push(/^[PRN]$/.test(this.mark) ? 'PRN' : 'DL');
         if (this.strip.light) parts.push('Shift');
-        if (this.strip.layers.has('hud_box')) parts.push('Box');
+        if (this.strip.layers.has('hud_box')) parts.push(this.mockKey ? 'TBT Mock' : 'Box');
         if (this.strip.camera && this.strip.camera.visible) parts.push('Camera');
         return (parts.join('+') || 'waiting') + ' refs=' + (this.strip.layers.size + (this.ref ? 1 : 0));
     }
@@ -112,8 +117,37 @@ class Hud extends Widget {
     }
 
     // A single transparent calibration overlay. Never request a new HUD mode.
-    setBox(active) {
-        if (this.boxActive === active) return;
+    invalidateMock(key) {
+        if (!this.mockKey || !this.mockScene || !this.mockClock) return;
+        if (key === 'hudBoxStreet') {
+            this.mockScene.text.selectFace(this.settings.get(key));
+            this.mockScene.cache.release('street');
+        }
+        const scene = this.mockScene;
+        this.mockClock.request(scene.metres(this.settings), () => {
+            if (!this.mockKey || this.mockScene !== scene) return;
+            this.mockDirty = true;
+            this.present();
+        });
+    }
+
+    clearMock() {
+        if (this.mockClock) this.mockClock.stop();
+        this.mockClock = null;
+        this.mockDirty = false;
+        this.mockFrame = null;
+        if (this.mockScene) this.mockScene.clear();
+        this.mockScene = null;
+    }
+
+    setBox(active, mock) {
+        const key = active && mock ? 'tbt' : null;
+        if (this.boxActive === active && this.mockKey === key) return;
+        if (this.mockKey !== key) {
+            this.dropBox();
+            this.clearMock();
+            this.mockKey = key;
+        }
         this.boxActive = active;
         if (!active) this.dropBox();
         const previous = this.value;
@@ -131,6 +165,33 @@ class Hud extends Widget {
     drawBox(cr) {
         if (!this.boxActive) return;
         const area = layout.hud.window;
+        if (this.mockKey) {
+            // Never keep a calibration image over a warning or shift indication.
+            if (this.frame !== null || (this.strip.camera && this.strip.camera.visible)) return this.dropBox();
+            if (!this.mockFrame || this.mockDirty) {
+                if (!this.mockScene) {
+                    const { TbtPreview } = require('./tbt_preview');
+                    const { TbtClock } = require('./tbt_clock');
+                    this.mockScene = new TbtPreview();
+                    this.mockClock = new TbtClock();
+                }
+                const pixels = this.mockScene.compose(this.settings);
+                this.mockDirty = false;
+                if (!pixels) {
+                    this.mockFrame = null;
+                    return this.dropBox();
+                }
+                if (this.mockFrame && this.mockFrame.pixels === pixels) return;
+                this.mockFrame = require('./tbt_output').frameAt(this.mockScene.doc.canvas.box, pixels, area,
+                    ++this.mockRevision);
+            }
+            const frame = this.mockFrame;
+            const prior = this.strip.layers.get('hud_box');
+            if (prior && prior.token === frame.token && prior.visible) return;
+            if (!require('./tbt_output').upload(this.strip, cr, frame)) this.dropBox();
+            else this.mockClock.commit();
+            return;
+        }
         const read = (axis, low, high) => {
             const key = 'hudBox' + axis;
             const n = this.settings.get(key);
@@ -340,6 +401,7 @@ class Hud extends Widget {
     }
 
     drop() {
+        this.clearMock();
         this.drawnMark = this.drawnCamera = this.drawnLight = this.drawnIcon = null;
         this.markLayers.clear();
         this.lastIcon = null;
@@ -348,6 +410,7 @@ class Hud extends Widget {
     }
 
     dispose() {
+        this.clearMock();
         super.dispose();
         this.strip.sprites = null;
         this.tiles = null;

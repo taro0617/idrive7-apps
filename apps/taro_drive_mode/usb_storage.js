@@ -16,6 +16,11 @@ const read = (path) => call('readFile', path, 'utf8');
 // Live Data's usbStick() uses the HU's /media/usb[N] mount convention.
 // Keep the /proc/mounts probe separate from the descriptor checks below.
 const stickPath = /^\/media\/usb\d*$/;
+// Alternate numbered HU ports require positive kernel USB ancestry.
+// Do not accept free-form mount names or write to an unmounted port.
+const alternate = /^\/(?:media|mnt|fs)\/usb(?:[_-]?\d+)?(?:\/\d+)?$/i;
+const internal = /^(?:\/dev\/(?:mmcblk|nvme|loop|ram|zram)|tmpfs$|rootfs$|overlay$)/;
+const sourcePath = (path) => stickPath.test(path) || alternate.test(path);
 const rw = (options) => (options || '').split(',').includes('rw');
 async function optional(path, report) {
     try { return await read(path); }
@@ -50,41 +55,53 @@ async function detect(report) {
     if (!flags.O_NOFOLLOW || !flags.O_DIRECTORY || !flags.O_EXCL || !flags.O_CREAT ||
         typeof fs.fdatasync !== 'function') throw failure('USB_API_UNAVAILABLE');
     let tableError;
-    const table = await optional('/proc/mounts', (e) => { tableError = e.code; });
-    const info = await optional('/proc/self/mountinfo');
-    if (!table && !info) throw failure(tableError || 'MOUNT_TABLE');
-    let unknownPort;
-    const entries = new Map();
-    for (const row of table.split('\n')) {
-        const cols = row.split(' ');
-        // Show an alternate port for diagnostics only. Never whitelist it
-        // for writing, or show a volume label / arbitrary mount name.
-        if (/^\/(?:mnt|media|fs|tmp)\/usb[0-9_/-]*$/i.test(cols[1]) && !stickPath.test(cols[1])) {
-            unknownPort = cols[1].slice(0, 40);
-        }
-        if (stickPath.test(cols[1])) entries.set(cols[1], { source: cols[0], writable: rw(cols[3]) });
+    let table = await optional('/proc/mounts', e => { tableError = e.code; });
+    let infoError;
+    const info = await optional('/proc/self/mountinfo', e => { infoError = e.code; });
+    // Some HU profiles expose only the per-process tables. Do not read
+    // the alias on the normal path with a visible port.
+    if (!/\s\/(?:media|mnt|fs)\/usb/i.test(table) && !/\s\/(?:media|mnt|fs)\/usb/i.test(info)) {
+        const local = await optional('/proc/self/mounts', e => { tableError = tableError || e.code; });
+        if (local) table = local;
     }
-    const metadata = new Map();
+    if (!table && !info) throw failure(tableError || infoError || 'MOUNT_TABLE');
+    const entries = new Map(), metadata = new Map();
+    let otherPort = false;
+    function candidate(path) {
+        if (sourcePath(path)) return true;
+        if (/^\/(?:mnt|media|fs|tmp)\/usb/i.test(path)) otherPort = true;
+        return false;
+    }
+    for (const row of table.split('\n')) {
+        const cols = row.split(/\s+/);
+        if (candidate(cols[1]) && cols[3]) entries.set(cols[1], { source: cols[0], writable: rw(cols[3]) });
+    }
+    const tableHasPort = entries.size > 0 || otherPort;
     for (const row of info.split('\n')) {
-        const cols = row.split(' '), root = cols[4], sep = cols.indexOf('-');
-        if (!stickPath.test(root) || sep < 6 || !cols[sep + 2]) continue;
+        const cols = row.split(/\s+/), root = cols[4], sep = cols.indexOf('-');
+        if (!candidate(root) || sep < 6 || !cols[sep + 3] || !/^\d+$/.test(cols[0]) || !/^\d+:\d+$/.test(cols[2])) continue;
         const m = { kernelId: cols[0], dev: cols[2], top: cols[3], source: cols[sep + 2],
             writable: rw(cols[5]) && rw(cols[sep + 3]) };
         metadata.set(root, m);
-        if (!table) entries.set(root, m);
+    }
+    // Do not resurrect a removed port from an older view when the
+    // normal table already identifies a stick, even a read-only one.
+    if (!tableHasPort) {
+        for (const [root, meta] of metadata) entries.set(root, meta);
     }
     if (!entries.size) {
-        const candidate = Array.from(metadata.keys())[0];
-        if (candidate) probe(candidate, 'mount tables', 'mismatch');
-        else if (unknownPort) probe(unknownPort, 'path filter', 'unsupported');
-        else probe('-', 'scan', 'no USB mount');
+        if (otherPort) probe('-', 'path filter', 'USB name hidden');
+        else probe('-', 'scan', 'mounts ' + (table ? 'OK' : tableError || 'empty') +
+            ' / info ' + (info ? 'OK' : infoError || 'empty'));
     }
     let blocked = null, issue = null;
     for (const [root, entry] of entries) {
         probe(root, 'mount filter', 'rejected');
         const meta = metadata.get(root);
-        if (meta && meta.top !== '/') continue;
-        if (/^(?:\/dev\/(?:mmcblk|nvme|loop|ram|zram)|tmpfs$|rootfs$|overlay$)/.test(entry.source)) continue;
+        if (meta && meta.top !== '/') { probe(root, 'mount filter', 'subtree'); continue; }
+        if (internal.test(entry.source) || (meta && internal.test(meta.source))) continue;
+        const strict = !stickPath.test(root);
+        if (strict && !meta) { probe(root, 'path filter', 'need mountinfo'); continue; }
         try {
             const mount = { root, writable: entry.writable && (!meta || meta.writable) };
             if (meta) {
@@ -94,12 +111,23 @@ async function detect(report) {
                 let device;
                 try { device = await call('realpath', '/sys/dev/block/' + meta.dev); }
                 catch (_) { /* optional corroboration */ }
+                if (strict && (!device || !/\/usb\d+\//.test(device))) {
+                    probe(root, 'device', 'USB unconfirmed');
+                    continue;
+                }
                 if (device && /\/(?:mmc_host|mmc\d+|nvme\d*|ata\d+|ufs)(?:\/|$)/.test(device) &&
                     !/\/usb\d+\//.test(device)) continue;
             }
             probe(root, 'path', 'checking');
             const stats = await call('lstat', root);
             if (!stats.isDirectory() || !Number.isSafeInteger(stats.dev)) throw failure('MOUNT_CHANGED');
+            if (strict || !tableHasPort) {
+                // Match the transport evidence to the actual st_dev, including
+                // on older kernels without fdinfo.mnt_id. Linux new_encode_dev.
+                const parts = meta.dev.split(':').map(Number);
+                const number = parts[0] * 256 + (parts[1] % 256) + Math.floor(parts[1] / 256) * 1048576;
+                if (stats.dev !== number) throw failure('MOUNT_CHANGED');
+            }
             mount.device = stats.dev;
             if (!meta) {
                 // Fail closed when only /proc/mounts is visible and the

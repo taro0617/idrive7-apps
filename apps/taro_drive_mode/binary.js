@@ -19,4 +19,35 @@ function openPack(name) {
     };
 }
 
+// Large mask collections must never be retained as one file buffer.
+// The Kit already deflates each two-character JSON partition independently.
+// Read its range without populating the Kit's shared JSON part cache.
+function paged(name) {
+    const filename = path.join(__dirname, name + '.pack');
+    function part(start, length) {
+        const fd = fs.openSync(filename, 'r');
+        try {
+            const bytes = Buffer.alloc(length);
+            let done = 0;
+            while (done < length) {
+                const n = fs.readSync(fd, bytes, done, length - done, start + done);
+                if (!n) throw Error('Truncated ' + name);
+                done += n;
+            }
+            return bytes;
+        } finally { fs.closeSync(fd); }
+    }
+    const header = part(0, 12);
+    if (header.toString('latin1', 0, 8) !== pack.MAGIC) throw Error('Bad header: ' + name);
+    const length = header.readUInt32LE(8);
+    if (length > 131072) throw Error('Invalid Kit pack index');
+    const index = JSON.parse(zlib.inflateRawSync(part(12, length)).toString('utf8'));
+    return (file, id) => {
+        const data = index.files[index.split[file] ? file + '#' + id : file];
+        if (!data) return null;
+        return JSON.parse(zlib.inflateRawSync(part(12 + length + data[0], data[1])).toString('utf8'))[id];
+    };
+}
+
 module.exports = openPack;
+module.exports.paged = paged;

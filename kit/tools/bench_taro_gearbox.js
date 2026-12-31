@@ -17,7 +17,8 @@ function cameraSample({ type, distance, limit, speed }) {
         [n.limit]: { value: { reason: { speedLimitInfo: { speedLimit: limit, speedUnit: n.kmh } } } },
         [n.inside]: type === 'end',
     };
-    const cell = type === 'off' ? {} : { [type === 'point' ? n.point : n.section]: obj };
+    if (type === 'combined') obj.speedCameraInfo = { cameraIcon: { valid: true, id: 'BENCH_COMBINED' } };
+    const cell = type === 'off' ? {} : { [type === 'point' || type === 'combined' ? n.point : n.section]: obj };
     return {
         NAV: { [n.dart]: { [n.cell]: cell } },
         SPEED: { [n.speedKey]: { [n.speedAttr]: Math.round(speed * 64) } },
@@ -244,7 +245,7 @@ function mapPage(html, target) {
         throw new Error('BENCH Vehicle signals hook changed');
     }
     const controls = [
-        ['camera', 'Speed Camera', [['off', 'OFF'], ['point', 'Point'], ['start', 'Section Start'], ['end', 'Section End']]],
+        ['camera', 'Speed Camera', [['off', 'OFF'], ['point', 'Point'], ['combined', 'Speed + Signal'], ['start', 'Section Start'], ['end', 'Section End']]],
         ['priority', 'Shift Light', [['', 'Vehicle RPM'], ['on', 'ON'], ['off', 'OFF']]],
         ['exhaust', 'Exhaust Flap (preview)', [['UNKNOWN', 'UNKNOWN'], ['OPEN', 'OPEN'], ['OEM', 'OEM']]],
         ['position', 'Gear Position', [['', 'No sample'], ['D', 'D'], ['P', 'P'], ['R', 'R'], ['N', 'N']]],
@@ -376,6 +377,8 @@ if (entry && path.basename(entry) === 'run-app.js' && path.basename(process.argv
         };
         const originalPreview = {};
         for (const target of ['cluster', 'hud']) originalPreview[target] = hu.settings.get(target + 'ShiftPreview');
+        // Only the local adapter knows this synthetic icon. No vehicle ID is assumed.
+        require(path.join(stage, 'source/javascript/camera')).combinedIds.add('BENCH_COMBINED');
         let lastCamera, priority = '';
         const repeat = () => {
             if (lastCamera) bench.inject(cameraSample(lastCamera));

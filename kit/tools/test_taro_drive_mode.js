@@ -791,6 +791,29 @@ async function run() {
     }
     for (const target of ['hud', 'cluster']) {
         await hu.display.pageTargets.find((t) => t.key === target + 'Settings').run();
+        if (target === 'hud') {
+            sheet.focus = sheet.rows().findIndex(r => r.label === 'TBT Layout (P)');
+            assert(sheet.focus >= 0);
+            sheet.choose();
+            const layout = sheet.child;
+            assert(layout);
+            const chooseRow = label => {
+                layout.focus = layout.rows().findIndex(r => r.label === label);
+                assert(layout.focus >= 0, label);
+                layout.choose();
+            };
+            chooseRow('TBT - Lane Row 1');
+            chooseRow('X (offset if centered)');
+            layout.move(-9);
+            layout.choose();
+            assert.strictEqual(hu.settings.get('hudTbtLane1X'), -1);
+            layout.back();
+            chooseRow('Reset TBT Layout');
+            assert.strictEqual(hu.settings.get('hudTbtLane1X'), 0);
+            await sheet.back();
+            assert(!sheet.child);
+            console.log('PASS Kit HUD settings: TBT submenu, signed offset, reset, Back');
+        }
         sheet.focus = sheet.rows().findIndex((r) => r.label === 'Speed Camera');
         assert(sheet.focus >= 0);
         sheet.choose();

@@ -17,8 +17,10 @@ async function kernel() {
     let id = '321', device = '/sys/devices/usb1/1-5/host2/block/sda/sda1';
     let table = '321 10 8:1 / /media/usb0 rw - vfat /dev/sda1 rw';
     const made = [];
+    let localTable = '';
     let mounts = '', visibleDev = 2049, fdDev = 2049, idAvailable = true;
     fake.readFile = (name, enc, done) => {
+        if (name === '/proc/self/mounts') return done(null, localTable);
         if (name === '/proc/mounts') return done(null, mounts);
         if (name === '/proc/self/mountinfo') return done(null, table);
         done(null, idAvailable ? 'mnt_id:\t' + id : 'pos:\t0');
@@ -97,6 +99,31 @@ async function kernel() {
     await assert.rejects(backend.detect(), /MOUNT_TABLE/);
     mounts = '/dev/root / ext4 rw 0 0';
     assert.strictEqual(await backend.detect(), null);
+    // A readable but incomplete global table must not mask the process view.
+    device = "/sys/devices/usb1/1-1/host0/block/sdb/sdb1";
+    table = '321 10 8:1 / /media/usb1 rw - texfat /dev/sdb1 rw';
+    const infoOnly = await backend.detect();
+    assert(infoOnly && infoOnly.root === '/media/usb1' && infoOnly.id === '321');
+    table = '';
+    localTable = '/dev/sda1 /media/usb1 texfat rw 0 0';
+    assert.strictEqual((await backend.detect()).root, '/media/usb1');
+    localTable = '';
+    mounts = '';
+    table = '321 10 8:1 / /mnt/usb0 rw - vfat /dev/sda1 rw';
+    device = '/sys/devices/platform/controller/usb2/2-1/host2/block/sda/sda1';
+    const other = await backend.detect();
+    assert(other && other.root === '/mnt/usb0' && other.writable);
+    await backend.verifyAccess(other, folders[0]);
+    device = '/sys/devices/platform/soc/host2/block/sda/sda1';
+    assert.strictEqual(await backend.detect(), null);
+    device = '/sys/devices/platform/controller/usb2/2-1/host2/block/sda/sda1';
+    visibleDev = 1;
+    await assert.rejects(backend.detect(), /MOUNT_CHANGED/);
+    visibleDev = 2049;
+    table = table.replace('8:1 / ', '8:1 /subdir ');
+    assert.strictEqual(await backend.detect(), null);
+    table = '';
+    console.log('PASS partial proc tables, process mounts, USB transport verification, internal disk and bind denial');
     // Real Live Data path contract: no sysfs, no mountinfo, no fdinfo.
     mounts = '/dev/sdb1 /media/usb0 texfat rw,nosuid 0 0';
     fake.realpath = (name, done) => done(Object.assign(new Error(), { code: 'EACCES' }));
@@ -204,6 +231,10 @@ async function test() {
     const cell = { [names.point]: { [names.formatted]: { distance: '555', unit: names.meter },
         [names.limit]: { value: { reason: { speedLimitInfo: { speedUnit: names.kmh, speedLimit: 80 } } } },
         coordinates: 'private', destination: 'private', eventId: 'private' } };
+    cell[names.point].speedCameraInfo = {
+        cameraIcon: { valid: true, id: 'BENCH_CAM_08', url: 'private' },
+        endCameraIcon: { valid: true, id: 'private' }
+    };
     const row = { [names.cell]: cell, route: 'private', account: 'private' };
     const reply = { [names.view]: [{ [names.events]: [row] }] };
     const parsed = event(cell);
@@ -215,6 +246,7 @@ async function test() {
     const raw = rows(2);
     assert.strictEqual(raw.filter((s) => s.data.id === 'VI').length, 2);
     assert(raw.some((s) => s.data.eventId === 12345));
+    assert(raw.some(s => s.data.rows && s.data.rows[0][names.point].iconId === 'BENCH_CAM_08'));
     assert(raw.some((s) => s.data.rows && s.data.rows.length && s.data.result.limit === 80));
     assert(!files[2].text.includes('private'));
     assert(raw.every((s) => Number.isFinite(s.monotonicMs) && /\.\d{3}Z$/.test(s.timestamp)));

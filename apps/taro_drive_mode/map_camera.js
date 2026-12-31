@@ -51,7 +51,27 @@ function load() {
             limit: readImage('number', fg, 148, 22), digits: readImage('meter_number_small', fg, 100, 17),
         };
     }
+    const marker = read('cluster_blinker.rgba');
+    if (marker.length !== 28 * 12 * 4) throw Error('Invalid MAP blinker');
+    // Blend once into each face. Transparent pixels let the bar below show through.
+    function combinedFace(base) {
+        const face = Buffer.from(base);
+        for (let y = 0; y < 12; y++) {
+            for (let x = 0; x < 28; x++) {
+                const src = (y * 28 + x) * 4, dst = ((y + (H - 12) / 2) * W + 246 + x) * 4;
+                const alpha = marker[src + 3];
+                if (!alpha) continue;
+                const behind = face[dst + 3] * (1 - alpha / 255);
+                for (let c = 0; c < 3; c++) {
+                    face[dst+c] = Math.round((marker[src+c] * alpha + face[dst+c] * behind) / (alpha + behind));
+                }
+                face[dst+3] = Math.round(alpha + behind);
+            }
+        }
+        return face;
+    }
     cache = [variant(false), variant(true)];
+    for (const image of cache) image.combined = combinedFace(image.base);
     return cache;
 }
 
@@ -155,13 +175,15 @@ class Phase {
     prepare(widget, data) {
         const cfg = widget.layout;
         const width = length(data.distance);
+        const combined = data.kind === 'combined';
         const moved = cfg !== this.layout;
+        const faceChanged = moved || this.combined !== combined;
         const bar = width !== this.width, sign = moved || data.limit !== this.limit;
-        const digits = moved || data.distance !== this.distance;
+        const digits = faceChanged || data.distance !== this.distance;
         if (bar) this.progress(width);
         if (sign) this.number(data.limit, cfg.limitGap);
-        if (moved) {
-            this.image.base.copy(this.face.rgba);
+        if (faceChanged) {
+            (combined ? this.image.combined : this.image.base).copy(this.face.rgba);
             this.face.copy(this.image.icon, 28, 0, 28, 20, 70, 21);
             this.face.copy(this.image.unit, 15, 0, 15, 12, cfg.mx, cfg.my);
             this.line.x = cfg.x;
@@ -181,8 +203,9 @@ class Phase {
             }
         }
         if (!this.fill.send(widget, 57, 13, bar, this.tail) ||
-            !this.face.send(widget, 0, 0, digits, moved ? null : this.line) ||
+            !this.face.send(widget, 0, 0, digits, faceChanged ? null : this.line) ||
             !this.sign.send(widget, cfg.lx, 20 + cfg.ly, sign)) return false;
+        this.combined = combined;
         this.layout = cfg;
         this.limit = data.limit;
         this.distance = data.distance;

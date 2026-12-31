@@ -4,7 +4,7 @@
 // exception, a diagnostic packet, a route, or a renderer pixel buffer.
 const { member, decode } = require('./mode');
 const { program, logic } = require('./gearbox');
-const { names, readSpeed } = require('./camera');
+const { names, readSpeed, cameraIcon } = require('./camera');
 const { readRpm } = require('./vehicle');
 
 function scalar(v) {
@@ -32,7 +32,10 @@ function cameraRow(row) {
     if (!union || (!union[names.point] && !union[names.section])) return null;
     const selected = {};
     for (const type of [names.point, names.section]) {
-        if (union[type]) selected[type] = fields(union[type], cameraFields, 7);
+        if (!union[type]) continue;
+        selected[type] = fields(union[type], cameraFields, 7);
+        const icon = cameraIcon(union[type]);
+        if (icon && selected[type]) selected[type].iconId = icon;
     }
     return selected;
 }

@@ -89,11 +89,39 @@ module.exports = function menu(ctx, drive) {
         const group = currentGroup;
         labels(ctx.ui, group.fields).then(() => { updating = false; }, () => { updating = false; });
     });
+    // Expand only the parked TBT sheet. No new RHMI resources or stock UI edits.
+    function tbtSheet() {
+        const view = Object.create(ctx.settings);
+        const ranges = new Map();
+        view.schema = ctx.spec.settings.filter(s => s.key.startsWith('hudTbt')).map(s => {
+            const item = Object.assign({}, s, { hidden: false });
+            if (s.tbtRange) {
+                const [lo, hi] = s.tbtRange;
+                const token = lo + ':' + hi;
+                if (!ranges.has(token)) ranges.set(token, Array.from({ length: hi - lo + 1 }, (_, i) => lo + i));
+                item.steps = ranges.get(token);
+            }
+            return item;
+        });
+        const sheet = listSheet(view, 'TBT Layout (P)', {
+            extra: () => [{ label: 'Reset TBT Layout', open: () => {
+                for (const s of view.schema) {
+                    if (view.get(s.key) !== s.default) ctx.settings.set(s.key, s.default, 'user');
+                }
+            } }]
+        });
+        const move = sheet.move;
+        sheet.move = function (delta) {
+            return move.call(this, this.open && this.open.type === 'number' ? Math.sign(delta) : delta);
+        };
+        return sheet;
+    }
     function groupSheet(group) {
         const settings = Object.create(ctx.settings);
         settings.schema = [ctx.settings.item(group.id)].concat(group.fields.map((s) => s.sheetSteps ?
             Object.assign({}, s, { hidden: false }) : s));
         const sheet = listSheet(settings, group.title, {
+            first: () => group.id === 'hud' ? [{ label: 'TBT Layout (P)', open: tbtSheet }] : [],
             extra: () => {
                 const actions = [{ label: 'Reset to Default', open: group.resetDefaults }];
                 if (group.id === 'cluster') {

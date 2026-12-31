@@ -56,6 +56,17 @@ function metres(value) {
     return Number.isFinite(result) && result > 0 ? Math.ceil(result) : null;
 }
 
+// Guidance speedCameraInfo.cameraIcon is a ResourceID. The catalogue
+// does not enumerate this HU's IDs. Only verified point-camera IDs belong here.
+const combinedIds = new Set();
+function cameraIcon(event) {
+    const icon = event && event.speedCameraInfo && event.speedCameraInfo.cameraIcon;
+    if (!icon || icon.valid !== true || typeof icon.id !== 'string') return null;
+    // Never record URLs, paths, arbitrary text, coordinates or VINs.
+    if (!/^[A-Za-z0-9_.-]{1,64}$/.test(icon.id) || /^[A-HJ-NPR-Z0-9]{17}$/i.test(icon.id)) return null;
+    return icon.id;
+}
+
 function event(union, issue) {
     if (!union || typeof union !== 'object') return null;
     const point = union[names.point], section = union[names.section];
@@ -84,7 +95,10 @@ function event(union, issue) {
         const length = metres(section[names.length]);
         if (length && distance > length) return null;
     }
-    return { kind, limit, distance };
+    const icon = cameraIcon(point);
+    const decoded = { kind: icon && combinedIds.has(icon) ? 'combined' : kind, limit, distance };
+    if (icon) decoded.iconId = icon;
+    return decoded;
 }
 
 function nearest(result, issue) {
@@ -189,6 +203,7 @@ class Cameras {
         this.previousKind = null;
         clearTimeout(this.expiry);
         this.expiry = null;
+        this.lastCameraIcon = null;
         this.dart = this.list = this.mapLive = this.live = this.speed = null;
         this.nextWake = this.speedAt = 0;
         this.until = 0;
@@ -212,6 +227,7 @@ class Cameras {
         } else {
             let status = reason || 'no camera';
             const sample = source === 'dart' ? event(data && data[names.cell], (why) => { status = why; }) : data;
+            if (sample && sample.iconId) this.lastCameraIcon = sample.iconId;
             if (this.debug && this.debug.ready) this.debug.event('camera.parse',
                 { source, sample, status: sample ? 'valid' : status },
                 !sample && /error|late|failed|limit$|unreliable|offline|invalid/.test(status) ? 'error' : null, 'parse/' + source);
@@ -332,4 +348,4 @@ class Cameras {
 // The packed HUD sheets are straight RGBA8. Coordinates refer to the
 const { Widget } = require('./hud_camera');
 
-module.exports = { Cameras, Widget, nearest, event, metres, readSpeed, speedInput, names, query };
+module.exports = { combinedIds, cameraIcon, Cameras, Widget, nearest, event, metres, readSpeed, speedInput, names, query };

@@ -5,7 +5,7 @@ const assert = require('assert');
 const path = require('path');
 const root = path.resolve(__dirname, '../../dist/taro_drive_mode/source/javascript');
 const { cameraSample } = require('./bench_taro_gearbox');
-const { Cameras, Widget, names, event, nearest, query, metres } = require(path.join(root, 'camera'));
+const { combinedIds, Cameras, Widget, names, event, nearest, query, metres } = require(path.join(root, 'camera'));
 const { ShiftLights, ImageLayers } = require(path.join(root, 'detail'));
 const unit = require('../../apps/taro_drive_mode/app.json');
 const values = Object.fromEntries(unit.settings.map((v) => [v.key, v.default]));
@@ -17,6 +17,18 @@ const decode = (sample) => event(dart(sample)[names.cell]);
 const reply = (items) => ({ [names.view]: [{ [names.events]: items.map(dart) }] });
 
 function decoding() {
+    const combinedSample = fixture('combined', 233, 84);
+    assert.strictEqual(decode(combinedSample).kind, 'point', 'No assumed production icon IDs');
+    combinedIds.add('BENCH_COMBINED');
+    assert.strictEqual(decode(combinedSample).kind, 'combined');
+    assert.strictEqual(nearest(reply([combinedSample])).kind, 'combined');
+    const icon = dart(combinedSample)[names.cell][names.point].speedCameraInfo.cameraIcon;
+    icon.valid = false;
+    assert.strictEqual(decode(combinedSample).kind, 'point');
+    icon.valid = true;
+    icon.id = 'https://example.invalid/private';
+    assert(!decode(combinedSample).iconId);
+    assert.strictEqual(decode(combinedSample).kind, 'point');
     // Lock both the source contract and the filter, independently of fixtures.
     assert(!/carplay|androidauto|projected|navigationstatus/i.test(JSON.stringify(names)));
     assert(names.guidance.endsWith('.navigation.guiding.Guidance'));
@@ -141,6 +153,20 @@ function clusterPixels() {
             };
             assert.deepStrictEqual(geometry('on'), geometry('off'));
         }
+        const plain = Buffer.from(ref('face_off').pixels);
+        view.draw(cr, anchor, { kind: 'combined', limit: 80, distance: 600, flash: true });
+        const blinker = read('cluster_blinker.rgba');
+        for (const phase of ['on','off']) {
+            const pixels = ref('face_' + phase).pixels;
+            for (let p = 0; p < 28 * 12; p++) {
+                if (blinker[p * 4 + 3] !== 255) continue;
+                const at = ((25 + Math.floor(p / 28)) * 300 + 246 + p % 28) * 4;
+                assert.strictEqual(pixels.readUInt32LE(at), blinker.readUInt32LE(p * 4));
+            }
+        }
+        render(80, 600, true);
+        assert.deepStrictEqual(ref('face_off').pixels, plain);
+        console.log('PASS MAP combined x246 y25 in both phases, normal restored');
         const total = writes, stable = edits;
         for (let i = 0; i < 100; i++) view.ring(i % 2 !== 0);
         assert.strictEqual(map.layers.size, 6);
@@ -322,6 +348,22 @@ async function run() {
         }
         assert.deepStrictEqual(warning.snapshot.slice(40 * 51 * 4), steady.snapshot.slice(40 * 51 * 4));
         assert(!warning.snapshot.equals(steady.snapshot));
+        // Keep the numbers identical: an icon-only transition must invalidate both phases.
+        const normal = Buffer.from(steady.snapshot);
+        send(fixture('combined', 600, 84));
+        assert.strictEqual(model.live.kind, 'combined');
+        surfaces[1].widget.ring(false);
+        surfaces[1].widget.ring(true);
+        for (const [layer, colour] of [[steady, 'black'], [warning, 'red']]) {
+            const bg = readHud('camera_speed_background_hud_blinker_' + colour + '.rgba');
+            assert.deepStrictEqual(layer.snapshot.slice(0, 4 * 51 * 4), bg.slice(0, 4 * 51 * 4));
+        }
+        assert(!normal.equals(steady.snapshot));
+        send(fixture('point', 600, 84));
+        surfaces[1].widget.ring(false);
+        surfaces[1].widget.ring(true);
+        assert.deepStrictEqual(steady.snapshot, normal);
+        console.log('PASS HUD point -> combined -> point, unchanged limit/distance, black/red');
         const currentTimer = model.timer;
         for (const d of [101, 99, 9, 1]) {
             send(fixture('point', d, 84));

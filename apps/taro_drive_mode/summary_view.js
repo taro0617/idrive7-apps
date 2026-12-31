@@ -11,6 +11,7 @@ function summary(model, specs, lights, panel, hudLight, cameras) {
         rows.push(['Limit / speed km/h / m', [cameras.live && cameras.live.limit, cameras.speed,
             cameras.live && cameras.live.distance].map((v) => v == null ? '--' : Math.round(v)).join(' / ')]);
         rows.push(['Guidance / BMW', view.guidance + '   ' + (view.native === undefined ? '?' : String(view.native))]);
+        rows.push(['Last camera icon ID', cameras.lastCameraIcon || '--']);
         rows.push(['Gear   /   Program + DL', view.gear + '   /   ' + (view.shift || '--')]);
         const actual = model.VI.fields[0], backup = model.VI.fields[1];
         const vi = (f, key) => f.live && f.sample ? raw(f.sample[key]) : 'No sample';

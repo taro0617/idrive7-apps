@@ -19,7 +19,8 @@ TOOLS = Path(__file__).resolve().parent
 SOURCE = Path(build.APPS) / APP
 LOCK = TOOLS / 'taro_drive_mode.release.json'
 MODULES = ('main', 'camera', 'map_camera', 'binary', 'gear', 'drive_mode', 'check', 'detail', 'gearbox', 'exhaust', 'vehicle', 'subscription', 'cluster_render_client', 'hud', 'layout', 'menu', 'mode', 'panel', 'widget',
-           'services', 'receiver', 'features', 'state', 'navigation', 'outputs', 'camera_query', 'presentation', 'usb_storage', 'flap_controller', 'hud_camera', 'trace', 'calibration', 'preview_fes', 'summary_view')
+           'services', 'receiver', 'features', 'state', 'navigation', 'outputs', 'camera_query', 'presentation', 'usb_storage', 'flap_controller', 'hud_camera', 'trace', 'calibration', 'preview_fes', 'summary_view', 'tbt_preview', 'tbt_text', 'tbt_lanes',
+           'tbt_clock', 'tbt_policy', 'tbt_source', 'tbt_state', 'tbt_cache', 'tbt_composite', 'tbt_output')
 
 
 def stage(root):
@@ -28,6 +29,7 @@ def stage(root):
     assets.mkdir(parents=True)
     for name in ['app.json', 'LICENSE', 'NOTICE', 'icon.png'] + [m + '.js' for m in MODULES]:
         shutil.copyfile(SOURCE / name, app / name)
+    shutil.copytree(SOURCE / 'tbt', app / 'tbt')
     spec = json.loads((app / 'app.json').read_bytes())
     if spec['id'] != APP or spec.get('assets') or spec.get('startWidget'):
         raise ValueError('Review release inputs for this manifest')

@@ -1,4 +1,4 @@
-# TARO USB Debug · 0.1.71
+# TARO USB Debug
 
 ## 사용
 
@@ -8,7 +8,7 @@ Checking은 확인 중, No USB는 노출된 포트 없음, Not verified는 마�
 
 CHECK의 모든 탭과 USB DEBUG에서 화면의 **Back**은 MAIN으로 돌아간다. DEBUG의 **CHECK**는 열었던 진단 탭으로 돌아간다. 화면을 떠나도 실행 중인 USB 기록을 유지한다. CHECK에 다시 진입하면 Summary 첫 페이지부터 표시한다.
 
-1. 정차 중 MAIN → CHECK → DEBUG를 연다. 기본은 OFF다. 앱을 새로 시작하면 OFF로 돌아간다. APP이 살아 있는 동안 페이지를 닫아도 ON은 유지된다.
+1. 정차 중 Settings → Developer Mode ON → Debug UI / Logs → DEBUG를 연다. 기본은 OFF다. 앱을 새로 시작하면 OFF로 돌아간다. APP이 살아 있는 동안 페이지를 닫아도 ON은 유지된다.
 2. Folder로 USB 안의 TARO/debug, TARO/debug/gear, TARO/debug/camera, TARO/debug/system 중 하나를 선택한다. Level과 폴더는 기존 Kit 설정에 저장된다. 임의 절대 경로·상위 폴더·링크는 사용할 수 없다.
 3. Debug ON 후 USB 경로, Logging, 새 파일명과 Written 증가를 확인한다. ON은 기록을 요청한 상태다. Logging은 USB 파일 생성에 성공한 상태다. Queued는 아직 쓰기 대기 중인 건수다. Lost에는 버퍼 초과, 실패한 배치, 분리·OFF·설정 변경으로 버린 대기 행이 포함된다. 연결 확인 전 이벤트는 수집하지 않는다.
 4. 정차한 뒤 Queued가 0이 되고 Written이 갱신되면 OFF로 전환하고 USB를 분리한다. OFF 시 대기열은 비우고 진행 중인 한 건의 비동기 쓰기는 완료될 수 있다. 갑작스러운 분리·종료 시 끝의 불완전한 JSON 행은 분석에서 제외한다. Lost는 누락 가능성을 표시하는 세션 누계로 실제 매체에 복구 가능한 행 수와 차이가 날 수 있다.
@@ -46,13 +46,17 @@ CHECK → DEBUG에서 USB 행에 앱에 보이는 포트 경로, 검사 단계, 
 | 단계 | 확인할 내용 |
 | --- | --- |
 | mount table | 마운트 목록 접근 권한 및 런타임 API. EACCES, EPERM, MOUNT_TABLE 등을 구분 |
-| scan, path filter, mount tables | 앱에 노출된 USB 마운트 없음, 쓰기 허용 목록 밖의 후보 포트, 두 표 불일치 |
+| scan | mounts OK / info OK이면 두 표는 읽었지만 앱에서 인식할 수 있는 포트가 없다. EACCES, EPERM은 표 접근이 제한된 경우다. |
+| path filter | need mountinfo는 대체 포트의 커널 정보가 없다. USB name hidden은 지원하지 않는 경로를 발견한 경우다. 볼륨 이름을 화면에 노출하지 않는다. |
+| device | USB unconfirmed는 대체 포트의 USB 연결을 커널에서 확인할 수 없는 상태다. |
 | mount filter, path | 장치 유형, 마운트 루트 검사, 경로 접근 오류 |
 | mount | rw 또는 ro |
 | access | 권한 검사 결과. 실제 파일 생성은 Debug ON일 때 확인 |
 | create, write/sync | 파일 생성 또는 쓰기·동기화 결과. EROFS, EACCES, ENOSPC, MOUNT_CHANGED를 확인 |
 
 ## USB 전용 저장 경계
+
+앱에서 /proc/mounts에 USB 포트가 보이지 않으면 /proc/self/mountinfo의 포트도 확인한다. 두 목록에 후보가 없으면 /proc/self/mounts를 추가로 확인한다. 표준 마운트는 /media/usb 또는 /media/usb0 등의 경로다. /mnt/usb0, /fs/usb0 등 대체 포트는 mountinfo의 마운트 루트, sysfs의 USB 연결 경로, 디렉터리 장치 번호를 모두 확인해야 허용한다. 마운트 해제나 장치 번호 변경 시 저장을 중단한다. /tmp는 쓰기 후보에서 제외한다.
 
 Live Data의 usbStick()처럼 /proc/mounts에서 /media/usb 또는 /media/usb 뒤에 숫자가 붙는 경로와 rw 옵션을 찾는다. USB 이름은 검사하지 않는다. /proc/self/mountinfo가 제공되면 양쪽 쓰기 옵션과 마운트 ID도 대조한다. 장치 이름이 /dev/sd 계열이어야 한다는 조건은 없다. sysfs를 읽을 수 없는 경우에도 지정된 USB 마운트만 대상으로 하며 내부 장치가 확인되면 제외한다. mnt_id를 확인할 수 없으면 열린 디렉터리·파일의 장치 번호를 대조한다. /proc/mounts만 보일 때는 USB 경로가 루트나 /media와 다른 장치인지 추가 확인한다. 확인 후 분리된 경로에 폴더를 만들지 않도록 디렉터리 FD 기준으로 접근한다. USB 자체가 보이지 않을 경우 No USB, 마운트 정보를 읽을 수 없는 경우 MOUNT_TABLE을 확인한다.
 

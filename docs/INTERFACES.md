@@ -564,6 +564,12 @@ Independent CID emu OR Cluster/HUD bench fixture
 
 ## Speed Camera
 
+### 신호·과속 복합 단속
+
+- **CATALOG_CONFIRMED** · Guidance의 단일 지점 이벤트와 전방 목록에서 같은 speedCamera → speedCameraInfo → cameraIcon 구조를 읽는다. ResourceID는 valid, id, url, cache, variant를 갖는다. 구간 단속 speedSectionCamera 및 신호등 지점 TrafficLightPoint_Korea(64)는 독립된 개념이다. 지도 링크 Warning의 SPEED_CAMERA(85) 및 TRAFFIC_ENFORCEMENT_CAMERA(86)는 이 이벤트의 ResourceID 값으로 쓰지 않는다.
+- **FIXTURE_CONFIRMED** · kit/tools/bench_taro_gearbox.js에서만 BENCH_COMBINED를 등록한다. 수신 경로 두 곳을 같은 디코더로 검증한다. 동일 속도·거리에서도 종류가 바뀌면 MAP과 HUD가 이미지를 교체한다.
+- **UNVERIFIED** · 대상 차량의 복합 단속 ID. 일반과 복합 단속에서 서로 다른 유효한 ID가 반복 확인되어야 camera.js의 combinedIds에 등록한다. 미확인, 무효 또는 구간 단속의 아이콘은 복합으로 간주하지 않는다. Summary의 Last camera icon ID는 최근 확인된 유효한 단속 이벤트의 식별자다. RAW의 camera.list 및 기존 안내 알림 기록은 단순 ID만 보존한다. 좌표·주소와 리소스 URL은 제외한다.
+
 MAP은 명시적으로 수신된 0m를 바의 최대 길이로 표시한다. 안내 해제, 빈 이벤트, 수신 만료는 0m로 추정하지 않는다. HUD는 기존 양수 거리 조건을 유지한다. 두 출력은 동일한 읽기 경로와 속도 표본을 사용한다.
 
 **CATALOG_CONFIRMED** · G02 원본 카탈로그 기준. 단속 안내에는 필드 구독과 읽기 전용 조회만 사용한다.

@@ -76,6 +76,10 @@ def compile_sprites(app, store=False):
                     if sprite[:2] != size:
                         raise ValueError('Expected %s: %s' % (size, key))
                     save(key, *sprite)
+            marker = read(root.parent / 'speed_limit' / 'cluster_blinker.png')
+            if marker[:2] != (28, 12):
+                raise ValueError('Expected 28x12 cluster_blinker.png')
+            save('cluster_blinker', *marker)
             split(root / 'gear_PRND.png', 'PRND')
             split(root / 'gear_ditgits.png', '0123456789-')
             for i in range(1, 9):
@@ -126,6 +130,7 @@ def compile_sprites(app, store=False):
 
             for colour in ('black', 'red'):
                 hud_image('speed_background_hud_' + colour, (51, 53))
+                hud_image('speed_background_hud_blinker_' + colour, (51, 53))
             for colour in ('black', 'white'):
                 hud_image('speed_number_hud_' + colour, (504, 126))
             hud_image('speed_meter_number_hud_black', (78, 11))
@@ -157,6 +162,8 @@ def compile_sprites(app, store=False):
             expected.update('hud_mode_' + mode for mode in hud_modes)
             expected.update(('hud_dl1', 'hud_dl2', 'hud_dl3'))
             expected.update(stem + '_' + colour for stem, (_, colours) in speed.items() for colour in colours)
+            expected.add('cluster_blinker')
+            expected.update(('camera_speed_background_hud_blinker_black', 'camera_speed_background_hud_blinker_red'))
             expected.update('camera_' + name for name in (
                 'speed_background_hud_black', 'speed_background_hud_red',
                 'speed_number_hud_black', 'speed_number_hud_white',

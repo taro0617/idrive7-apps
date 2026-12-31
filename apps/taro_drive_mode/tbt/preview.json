@@ -1,0 +1,198 @@
+{
+  "schema": "taro.hud.tbt",
+  "version": 3,
+  "canvas": {
+    "width": 560,
+    "height": 280,
+    "unit": "px",
+    "origin": "box-top-left",
+    "box": {
+      "x": 230,
+      "y": 80,
+      "width": 330,
+      "height": 170
+    }
+  },
+  "blocks": {
+    "turnNow": {
+      "x": 160,
+      "y": 36,
+      "width": 68,
+      "height": 68,
+      "opacity": 75,
+      "visible": true
+    },
+    "distanceNow": {
+      "x": 251,
+      "y": 62,
+      "width": 69,
+      "height": 28,
+      "opacity": 80,
+      "visible": true
+    },
+    "turnNext": {
+      "x": 238,
+      "y": 97,
+      "width": 28,
+      "height": 30,
+      "opacity": 80,
+      "visible": true
+    },
+    "distanceNext": {
+      "x": 253,
+      "y": 96,
+      "width": 67,
+      "height": 34,
+      "opacity": 80,
+      "visible": true
+    },
+    "roadOne": {
+      "x": 0,
+      "y": 149,
+      "width": 330,
+      "height": 23,
+      "opacity": 85,
+      "visible": true,
+      "centerX": true
+    },
+    "roadTwo": {
+      "x": 0,
+      "y": 132,
+      "width": 330,
+      "height": 19,
+      "opacity": 80,
+      "visible": true,
+      "centerX": true
+    },
+    "street": {
+      "x": 330,
+      "y": 0,
+      "width": 319,
+      "height": 22,
+      "opacity": 80,
+      "visible": true,
+      "anchor": "top-right"
+    }
+  },
+  "styles": {
+    "nextArrow": "g0",
+    "currentDigits": "din",
+    "nextDigits": "din",
+    "units": "din",
+    "weight": "400",
+    "nextGray": true,
+    "currentHeight": 30,
+    "nextHeight": 20,
+    "showExit": true,
+    "showNextExit": true
+  },
+  "laneStyle": {
+    "background": "#ffffff",
+    "opacity": 80,
+    "arrow": "#38bdf8"
+  },
+  "location": {
+    "size": "16",
+    "weight": "kr400",
+    "maximum": 30,
+    "text": "123456789012345678901234567890"
+  },
+  "bench": {
+    "gear": "P",
+    "guide": false,
+    "framed": true,
+    "clip": true,
+    "outlines": false,
+    "photo": true,
+    "grid": false,
+    "originalSize": false
+  },
+  "sample": {
+    "current": "left",
+    "next": "right",
+    "currentMetres": 350,
+    "nextMetres": 85,
+    "exit": 2,
+    "nextExit": 1,
+    "currentAngle": 315,
+    "nextAngle": 90,
+    "laneRows": [
+      {
+        "lanes": [
+          {
+            "kind": "normal",
+            "follow": [],
+            "others": [
+              "left"
+            ]
+          },
+          {
+            "kind": "priority",
+            "follow": [
+              "straight"
+            ],
+            "others": []
+          },
+          {
+            "kind": "best",
+            "follow": [
+              "straight"
+            ],
+            "others": [
+              "right"
+            ]
+          },
+          {
+            "kind": "normal",
+            "follow": [],
+            "others": [
+              "right"
+            ]
+          }
+        ],
+        "lines": [
+          "solid",
+          "dashed",
+          "dashed",
+          "dashed",
+          "solid"
+        ]
+      },
+      {
+        "lanes": [
+          {
+            "kind": "best",
+            "follow": [
+              "uturn_left"
+            ],
+            "others": [
+              "left"
+            ]
+          },
+          {
+            "kind": "priority",
+            "follow": [
+              "left"
+            ],
+            "others": [
+              "straight"
+            ]
+          },
+          {
+            "kind": "normal",
+            "follow": [],
+            "others": [
+              "right"
+            ]
+          }
+        ],
+        "lines": [
+          "solid",
+          "dashed",
+          "dashed",
+          "solid"
+        ]
+      }
+    ]
+  }
+}

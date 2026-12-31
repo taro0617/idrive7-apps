@@ -15,6 +15,7 @@ function hudAssets() {
     sprites = {
         cells: JSON.parse(read('hud_cells.json').toString()),
         backgrounds: [image('background_hud_black'), image('background_hud_red')],
+        combined: [image('background_hud_blinker_black'), image('background_hud_blinker_red')],
         limits: [image('number_hud_black'), image('number_hud_white')],
         digits: image('meter_number_hud_black'), unit: image('meter_m_hud_black'),
     };
@@ -81,14 +82,16 @@ class Widget {
             frame = this.frames[index] = { iw: SIGN_W, ih: SIGN_H, rgba: Buffer.alloc(SIGN_W * SIGN_H * 4) };
         }
         const img = sprites, data = this.data;
-        if (frame.limit !== data.limit || frame.distance !== data.distance) {
+        const combined = data.kind === 'combined';
+        if (frame.limit !== data.limit || frame.distance !== data.distance || frame.combined !== combined) {
             const cell = img.cells[data.limit / 5 - 1];
-            img.backgrounds[index].copy(frame.rgba);
+            (combined ? img.combined : img.backgrounds)[index].copy(frame.rgba);
             over(frame.rgba, img.limits[index], 504, cell[0], cell[1], 42, 42, 4, 5);
             distanceLine(frame.rgba, img, data.distance);
+            frame.combined = combined;
             frame.limit = data.limit;
             frame.distance = data.distance;
-            frame.token = data.limit * 1000 + data.distance;
+            frame.token = (combined ? 'combined:' : 'speed:') + data.limit + ':' + data.distance;
         }
         if (!this.surface.show(this.cr, phases[index], this.box, frame, frame.token)) {
             this.model.note('hud layer', 'camera upload failed');

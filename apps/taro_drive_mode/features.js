@@ -54,7 +54,7 @@ function requirements(ctx, live, starting, expanded, benchSample, cameras, nativ
         outputs: live && ((enabled('hud') && enabled('hudModeEnabled')) || enabled('cluster')),
         route: !suppressNav && live && expanded && enabled('clusterAuto') && enabled('clusterIcon'),
         camera: needCamera, rpm: needRpm, logic: hudLogic,
-        position: hudPosition || (hudLive && !benchSample && enabled('hudBoxPreview')), hudRpm,
+        position: hudPosition || (hudLive && !benchSample && (enabled('hudBoxPreview') || enabled('hudBoxTbtPreview'))), hudRpm,
     });
 }
 

@@ -14,6 +14,13 @@ const { snapshot, confirmedPosition } = require('./vehicle');
 
 function background(ctx) {
     const settings = ctx.settings;
+    // Validate saved layout numbers before sizing a typed array. No rewriting in-range settings.
+    for (const field of ctx.spec.settings) {
+        if (!field.key.startsWith('hudTbt')) continue;
+        const v = settings.get(field.key);
+        if (field.tbtRange && (!Number.isInteger(v) || v < field.tbtRange[0] || v > field.tbtRange[1]) ||
+            field.options && !field.options.some(opt => opt[0] === v)) settings.set(field.key, field.default, 'app');
+    }
     const { UsbDebug } = require('./usb_debug');
     const debug = new UsbDebug();
     const trace = require('./trace').observe(debug, () => model);
@@ -35,7 +42,7 @@ function background(ctx) {
     const { ShiftLights } = require('./detail');
     function stopCalibration() {
         if (settings.get('hudModePreview') !== 'off') settings.set('hudModePreview', 'off', 'app');
-        for (const key of ['hudBoxPreview', 'clusterCameraPreview', 'hudCameraPreview', 'hudDriveLogicPreview', 'hudGearPreview']) {
+        for (const key of ['hudBoxPreview', 'hudBoxTbtPreview', 'clusterCameraPreview', 'hudCameraPreview', 'hudDriveLogicPreview', 'hudGearPreview']) {
             if (settings.get(key)) settings.set(key, false, 'app');
         }
     }
@@ -258,6 +265,8 @@ function background(ctx) {
         const changedRoute = mapRoute !== view.guidance;
         mapRoute = view.guidance;
         if (changedRoute) {
+            // Never revive a pending calibration tile after guidance takes ownership.
+            if (hud.mockKey) settings.set('hudBoxTbtPreview', false, 'app');
             line('NAV', 'route ' + mapRoute);
             paint();
         }
@@ -290,17 +299,21 @@ function background(ctx) {
             ' MD=' + active.has('MD') + ' FES=' + active.has('FES'));
         diagnoseShift();
         const hudOn = hudAllowed();
-        if (enabled('hudBoxPreview') || hud.boxActive) {
+        if (enabled('hudBoxPreview') || enabled('hudBoxTbtPreview') || hud.boxActive) {
             // Only wait for the very first VI delivery. A conflicting selector
             // or a lost live P must not arm the next parking event.
             const fields = model.VI.fields;
             const received = fields.slice(0, 2).some((field) => field.live && field.sample);
             const parked = !!benchSample || (view.position === 'P' && (!nativeSignals || ignitionKnownOn));
-            const requested = enabled('hudBoxPreview');
-            const available = hudOn && !starting;
+            const mock = enabled('hudBoxTbtPreview');
+            const requested = mock || enabled('hudBoxPreview');
+            const available = hudOn && !starting && (!mock || mapRoute !== 'Active');
             const cancel = requested && (!available || (!parked && (received || hud.boxActive)));
-            isolated('HUD', ctx.log, () => hud.setBox(requested && available && parked), () => hud.close());
-            if (cancel) settings.set('hudBoxPreview', false, 'app');
+            isolated('HUD', ctx.log, () => hud.setBox(requested && available && parked, mock), () => hud.close());
+            if (cancel) {
+                if (mock) settings.set('hudBoxTbtPreview', false, 'app');
+                if (enabled('hudBoxPreview')) settings.set('hudBoxPreview', false, 'app');
+            }
         }
         let mark = null;
         const letterPreview = enabled('hudGearPreview');
@@ -410,8 +423,16 @@ function background(ctx) {
         if (key === 'exhaustFlap' && settings.get(key) !== exhaust.requested) {
             return settings.set(key, exhaust.requested, 'app');
         }
+        if (key && (key.startsWith('hudTbt') || ['hudBoxDin', 'hudBoxStreet', 'hudBoxHangul'].includes(key))) {
+            if (hud.mockKey) isolated('HUD', ctx.log, () => hud.invalidateMock(key), () => hud.close());
+            return;
+        }
         if (key && key.startsWith('hudBox')) {
-            if (key === 'hudBoxPreview') return sync();
+            if (key === 'hudBoxPreview' || key === 'hudBoxTbtPreview') {
+                const other = key === 'hudBoxPreview' ? 'hudBoxTbtPreview' : 'hudBoxPreview';
+                if (enabled(key) && enabled(other)) return settings.set(other, false, 'app');
+                return sync();
+            }
             if (hud.boxActive) return hud.present();
             return;
         }
@@ -514,7 +535,7 @@ function background(ctx) {
             const off = n <= 5 || n === 12;
             const hold = n === 8;
             if (ignitionOff === off && starting === hold) {
-                if (enabled('hudBoxPreview')) cluster();
+                if (enabled('hudBoxPreview') || enabled('hudBoxTbtPreview')) cluster();
                 return;
             }
             ignitionOff = off;
