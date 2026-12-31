@@ -121,12 +121,15 @@ class HudText {
         if (!digits.every(Boolean) || !unit.every(Boolean)) return null;
         const image = tile(box);
         const gap = Math.max(3, Math.round(height * .2));
-        // Fixed digit and unit columns matching Draft 02's grid and em sizes.
-        const natural = Math.round(height * 2.85) + gap + Math.round(height * 1.18);
-        const scale = Math.min(1, box.width / natural, box.height / Math.round(height * 1.25));
+        // Reserve three digits even at 9 m. Use actual font metrics so the
+        // unit stays anchored without scaling short distances into a wide km grid.
+        const digit = this.glyph(face, '8');
+        const digitWidth = Math.max(width(digits, 1), digit ? 3 * digit.advance / digit.size : 0);
+        const natural = digitWidth * height * 1.25 + gap + width(unit, height * .62);
+        const scale = Math.min(1, box.width / natural, box.height / height);
         const font = height * 1.25 * scale, small = height * .62 * scale;
-        const right = (box.width - natural * scale) / 2 + height * 2.85 * scale;
-        const bottom = (box.height + height * 1.25 * scale) / 2;
+        const right = (box.width - natural * scale) / 2 + digitWidth * font;
+        const bottom = (box.height + height * scale) / 2 + font * .13;
         const color = dim ? gray : white;
         if (family === 'system') {
             const { Canvas } = require('./kit/canvas');
@@ -151,10 +154,8 @@ class HudText {
         const chars = Array.from(full).slice(0, location.maximum);
         const run = chars.map(c => this.glyph(location.weight, c));
         if (!run.length || !run.every(Boolean)) return null;
-        const requested = Number(location.size);
-        let size = Math.min(requested, Math.max(1, Math.floor(box.height * .9)));
-        const min = Math.min(size, Math.ceil(requested * 16 / 34));
-        while (size > min && width(run, size) > box.width) size--;
+        // Keep the selected size for long names. Shorten the string instead.
+        const size = Math.min(Number(location.size), box.height);
         if (width(run, size) > box.width) {
             const dots = this.glyph(location.weight, '…');
             if (!dots || width([dots], size) > box.width) return null;
@@ -162,7 +163,9 @@ class HudText {
             run.push(dots);
         }
         const image = tile(box);
-        const baseline = Math.round((box.height - size) / 2 + size * 37 / 34);
+        const top = Math.min(...run.map(g => Math.round(g.top * size / g.size)));
+        const bottom = Math.max(...run.map(g => Math.round(g.top * size / g.size) + Math.round(g.h * size / g.size)));
+        const baseline = Math.round((box.height - top - bottom) / 2);
         stamp(image, run, size, box.width - Math.ceil(width(run, size)), baseline, white);
         return image;
     }

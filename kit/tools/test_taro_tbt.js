@@ -477,3 +477,28 @@ console.log('PASS TBT timing, stale callbacks, lane windows, cache, fonts, layou
     assert(!patch);
     console.log('PASS partial frames match full redraw, move, hide, restore, reconnect');
 }
+
+{
+    const layout = new TbtPreview();
+    const opts = Object.assign({}, values, { hudTbtPreset: '80', hudBoxHangul: true });
+    const sizes = { get: key => opts[key] };
+    function inkHeight(id) {
+        layout.compose(sizes);
+        const tile = layout.cache.items.get(id).tile;
+        let lines = 0;
+        for (let y = 0; y < tile.ih; y++) {
+            if (tile.rgba.slice(y * tile.iw * 4, (y + 1) * tile.iw * 4).some(Boolean)) lines++;
+        }
+        return lines;
+    }
+    for (const [id, key] of [['distanceNow', 'Now'], ['distanceNext', 'NextDist'], ['street', 'Street']]) {
+        let previous = 0;
+        for (const size of [12, 16, 20]) {
+            opts['hudTbt' + key + 'Size'] = size;
+            const height = inkHeight(id);
+            assert(height > previous, id + ' size ' + size);
+            previous = height;
+        }
+    }
+    console.log('PASS adjustable current and next distances and long Korean location');
+}
