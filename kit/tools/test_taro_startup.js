@@ -943,12 +943,12 @@ async function test() {
     // The next turn and its distance overlap in the layout, so isolate the icon.
     const arrowAlpha = () => {
         let peak = 0;
-        for (let y = 30; y < 60; y++) {
+        for (let y = 39; y < 69; y++) {
             for (let x = 252; x < 282; x++) peak = Math.max(peak, hudBox().outline[(y * 330 + x) * 4 + 3]);
         }
         return peak;
     };
-    for (const percent of [100, 40, 0, 80]) {
+    for (const percent of [100, 40, 0, 65]) {
         hu.settings.set('hudTbtArrowOpacity', percent);
         assert.strictEqual(arrowAlpha(), Math.round(255 * percent / 100), 'next turn opacity ' + percent);
     }
