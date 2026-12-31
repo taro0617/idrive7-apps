@@ -123,6 +123,12 @@ class Hud extends Widget {
             this.mockScene.text.selectFace(this.settings.get(key));
             this.mockScene.cache.release('street');
         }
+        // Let the user see the next arrow change while calibrating in P.
+        // Live navigation still follows the distance-based update budget.
+        if (this.mockKey === 'tbt' && key === 'hudTbtArrowOpacity') {
+            this.mockDirty = true;
+            return this.present();
+        }
         const scene = this.mockScene;
         this.mockClock.request(scene.metres(this.settings), () => {
             if (!this.mockKey || this.mockScene !== scene) return;
@@ -179,33 +185,6 @@ class Hud extends Widget {
     drawBox(cr) {
         if (!this.boxActive) return;
         const area = layout.hud.window;
-        if (this.mockKey) {
-            // Never keep a calibration image over a warning or shift indication.
-            if (this.frame !== null || (this.strip.camera && this.strip.camera.visible)) return this.dropBox();
-            if (!this.mockFrame || this.mockDirty) {
-                if (!this.mockScene) {
-                    const { TbtPreview } = require('./tbt_preview');
-                    const { TbtClock } = require('./tbt_clock');
-                    this.mockScene = new TbtPreview(this.liveSample);
-                    this.mockClock = new TbtClock();
-                }
-                const pixels = this.mockScene.compose(this.settings);
-                this.mockDirty = false;
-                if (!pixels) {
-                    this.mockFrame = null;
-                    return this.dropBox();
-                }
-                if (this.mockFrame && this.mockFrame.pixels === pixels) return;
-                this.mockFrame = require('./tbt_output').frameAt(this.mockScene.doc.canvas.box, pixels, area,
-                    ++this.mockRevision);
-            }
-            const frame = this.mockFrame;
-            const prior = this.strip.layers.get('hud_box');
-            if (prior && prior.token === frame.token && prior.visible) return;
-            if (!require('./tbt_output').upload(this.strip, cr, frame)) this.dropBox();
-            else this.mockClock.commit();
-            return;
-        }
         const read = (axis, low, high) => {
             const key = 'hudBox' + axis;
             const n = this.settings.get(key);
@@ -214,6 +193,46 @@ class Hud extends Widget {
         const w = read('Width', 4, area.width), h = read('Height', 4, area.height);
         const x = area.x + Math.min(area.width - w, read('X', 0, area.width - 4));
         const y = area.y + Math.min(area.height - h, read('Y', 0, area.height - 4));
+        if (this.mockKey) {
+            // Never keep a calibration image over a warning or shift indication.
+            if (this.frame !== null || (this.strip.camera && this.strip.camera.visible)) return this.dropBox();
+            if (this.mockFrame && (this.mockFrame.place.w !== w || this.mockFrame.place.h !== h)) {
+                this.dropBox();
+                this.mockFrame = null;
+            }
+            if (!this.mockFrame || this.mockDirty) {
+                if (!this.mockScene) {
+                    const { TbtPreview } = require('./tbt_preview');
+                    const { TbtClock } = require('./tbt_clock');
+                    this.mockScene = new TbtPreview(this.liveSample);
+                    this.mockClock = new TbtClock();
+                }
+                const pixels = this.mockScene.compose(this.settings, { width: w, height: h });
+                this.mockDirty = false;
+                if (!pixels) {
+                    this.mockFrame = null;
+                    return this.dropBox();
+                }
+                if (this.mockFrame && this.mockFrame.pixels === pixels) return;
+                this.mockFrame = require('./tbt_output').frameAt({ x: x - area.x, y: y - area.y }, pixels, area,
+                    ++this.mockRevision);
+            }
+            const frame = this.mockFrame;
+            const prior = this.strip.layers.get('hud_box');
+            if (frame.place.x !== x || frame.place.y !== y) {
+                frame.place.x = x;
+                frame.place.y = y;
+                if (prior) {
+                    cr.set(prior.ref, { x, y });
+                    prior.x = x;
+                    prior.y = y;
+                }
+            }
+            if (prior && prior.token === frame.token && prior.visible) return;
+            if (!require('./tbt_output').upload(this.strip, cr, frame)) this.dropBox();
+            else this.mockClock.commit();
+            return;
+        }
         const old = this.strip.layers.get('hud_box');
         if (old && old.w === w && old.h === h) {
             if (old.x !== x || old.y !== y) {

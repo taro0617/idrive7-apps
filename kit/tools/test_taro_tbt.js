@@ -502,3 +502,25 @@ console.log('PASS TBT timing, stale callbacks, lane windows, cache, fonts, layou
     }
     console.log('PASS adjustable current and next distances and long Korean location');
 }
+
+{
+    const preview = new TbtPreview();
+    const prefs = Object.assign({}, values, { hudTbtNext: true, hudTbtNextMode: 'both',
+        hudTbtNextDistVisible: true, hudTbtNextDistX: 0, hudTbtNextDistY: 0,
+        hudTbtLane1Visible: false, hudTbtLane2Visible: false, hudTbtStreetVisible: false });
+    for (const opacity of [100, 80, 0]) {
+        prefs.hudTbtNextDistOpacity = opacity;
+        const frame = preview.compose({ get: key => prefs[key] });
+        let peak = 0;
+        for (let y = 0; y < 34; y++) {
+            for (let x = 0; x < 67; x++) {
+                const i = (y * frame.iw + x) * 4;
+                if (!frame.rgba[i + 3]) continue;
+                assert.strictEqual(frame.rgba.readUIntBE(i, 3), 0xffffff);
+                peak = Math.max(peak, frame.rgba[i + 3]);
+            }
+        }
+        assert.strictEqual(peak, Math.round(255 * opacity / 100));
+    }
+    console.log('PASS Next Distance white digits and units at 100%, 80%, 0%');
+}

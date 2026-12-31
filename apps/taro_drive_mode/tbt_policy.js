@@ -7,13 +7,13 @@ function read(settings, name, original) {
     return v === undefined ? original : v;
 }
 
-function block(doc, settings, id, prefix) {
+function block(doc, settings, id, prefix, boxWidth) {
     const r = doc.blocks[id];
     const option = (suffix, fallback) => read(settings, prefix + suffix, fallback);
     const width = option('W', r.width), height = option('H', r.height);
     let x = option('X', r.x);
     if (r.anchor === 'top-right') x -= width;
-    if (r.centerX && option('Center', r.centerX)) x += (doc.canvas.box.width - width) / 2;
+    if (r.centerX && option('Center', r.centerX)) x += (boxWidth - width) / 2;
     return {
         x: Math.round(x), y: option('Y', r.y), width, height,
         visible: option('Visible', r.visible), opacity: option('Opacity', r.opacity)
@@ -26,7 +26,7 @@ function distanceOf(settings, sample) {
     return !value || value === 'json' ? sample.currentMetres : Number(value);
 }
 
-function planLayers(doc, sample, settings) {
+function planLayers(doc, sample, settings, boxWidth = doc.canvas.box.width) {
     const { styles, location } = doc;
     const plan = [];
     const get = (name, fallback) => read(settings, name, fallback);
@@ -67,7 +67,7 @@ function planLayers(doc, sample, settings) {
     const ids = ['roadOne', 'roadTwo'];
     const rows = ids.map((id, i) => {
         const prefix = 'Lane' + (i + 1);
-        const rect = block(doc, settings, id, prefix);
+        const rect = block(doc, settings, id, prefix, boxWidth);
         const row = sample.laneRows[i];
         if (!rect.visible || !rect.opacity || !row || !row.lanes.length) return null;
         const options = { Count: sample.live ? '0' : get('Count', '0'), Limit: get('Limit', 15) };

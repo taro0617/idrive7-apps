@@ -8,39 +8,39 @@
     "origin": "box-top-left",
     "box": {
       "x": 230,
-      "y": 80,
+      "y": 123,
       "width": 330,
       "height": 170
     }
   },
   "blocks": {
     "turnNow": {
-      "x": 160,
-      "y": 36,
+      "x": 180,
+      "y": 45,
       "width": 68,
       "height": 68,
       "opacity": 75,
       "visible": true
     },
     "distanceNow": {
-      "x": 251,
-      "y": 62,
+      "x": 260,
+      "y": 70,
       "width": 69,
       "height": 28,
       "opacity": 80,
       "visible": true
     },
     "turnNext": {
-      "x": 238,
-      "y": 97,
-      "width": 28,
+      "x": 252,
+      "y": 30,
+      "width": 30,
       "height": 30,
       "opacity": 80,
       "visible": true
     },
     "distanceNext": {
-      "x": 253,
-      "y": 96,
+      "x": 269,
+      "y": 27,
       "width": 67,
       "height": 34,
       "opacity": 80,
@@ -48,7 +48,7 @@
     },
     "roadOne": {
       "x": 0,
-      "y": 149,
+      "y": 147,
       "width": 330,
       "height": 23,
       "opacity": 85,
@@ -57,9 +57,9 @@
     },
     "roadTwo": {
       "x": 0,
-      "y": 132,
+      "y": 130,
       "width": 330,
-      "height": 19,
+      "height": 20,
       "opacity": 80,
       "visible": true,
       "centerX": true
@@ -67,7 +67,7 @@
     "street": {
       "x": 330,
       "y": 0,
-      "width": 319,
+      "width": 320,
       "height": 22,
       "opacity": 80,
       "visible": true,
@@ -80,9 +80,9 @@
     "nextDigits": "din",
     "units": "din",
     "weight": "400",
-    "nextGray": true,
-    "currentHeight": 30,
-    "nextHeight": 20,
+    "nextGray": false,
+    "currentHeight": 25,
+    "nextHeight": 18,
     "showExit": true,
     "showNextExit": true
   },
@@ -93,7 +93,7 @@
   },
   "location": {
     "size": "16",
-    "weight": "kr400",
+    "weight": "kr500",
     "maximum": 30,
     "text": "123456789012345678901234567890"
   },

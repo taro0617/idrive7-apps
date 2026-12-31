@@ -151,16 +151,19 @@ class TbtPreview {
         throw Error('Unknown TBT component ' + id);
     }
 
-    compose(settings) {
+    compose(settings, box) {
         const sample = this.state.sample;
         if (!sample) return null;
-        const plan = planLayers(this.doc, sample, settings);
+        box = box || this.doc.canvas.box;
+        const plan = planLayers(this.doc, sample, settings, box.width);
+        if (this.last && (this.last.iw !== box.width || this.last.ih !== box.height)) {
+            this.last = null;
+            this.signature = null;
+        }
         const signature = JSON.stringify(plan.map(p => [p.id, p.token, p.rect.x, p.rect.y, p.rect.opacity]));
         if (this.signature === signature) return this.last;
         const active = new Set(plan.map(part => part.id));
         for (const id of this.cache.items.keys()) if (!active.has(id)) this.cache.release(id);
-        const box = this.doc.canvas.box;
-        if (box.width !== 330 || box.height !== 170 || box.x !== 230 || box.y !== 80) throw Error('TBT viewport');
         this.last = !plan.length ? null : flatten(box, plan, part =>
             this.cache.tile(part.id, part.token, () => this.draw(part)), this.last);
         this.signature = signature;

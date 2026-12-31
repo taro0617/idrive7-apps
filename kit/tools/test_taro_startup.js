@@ -871,11 +871,13 @@ async function test() {
     hud = clients[clients.length - 1];
     assert(!hud.closed);
     if (!hud.ready) hud.hello();
+    assert.deepStrictEqual(['X', 'Y', 'Width', 'Height'].map(k => hu.settings.get('hudBox' + k)),
+        [230, 123, 330, 170]);
     const box = hudBox();
     assert(box && box.visible !== false && box.exclusive === false);
-    assert.deepStrictEqual([box.x, box.y, box.w, box.h], [350, 180, 330, 157]);
+    assert.deepStrictEqual([box.x, box.y, box.w, box.h], [350, 210, 330, 170]);
     assert(box.yield && !box.contend && !box.guide_hold);
-    assert.strictEqual(box.outline.length, 330 * 157 * 4);
+    assert.strictEqual(box.outline.length, 330 * 170 * 4);
     assert.strictEqual(box.outline.readUInt32LE(0), 0xffffffff);
     assert.strictEqual(box.outline.readUInt32LE(4 * (330 + 1)), 0, 'interior must be transparent');
     assert.strictEqual(box.outline.readUInt32LE(box.outline.length - 4), 0xffffffff);
@@ -899,9 +901,16 @@ async function test() {
     if (!hud.ready) hud.hello();
     const mock = hudBox();
     assert(mock && mock.yield && !mock.exclusive && !mock.guide_hold && !mock.contend);
-    assert.deepStrictEqual([mock.x, mock.y, mock.w, mock.h], [350, 180, 330, 170]);
-    assert.strictEqual(mock.outline.length, 224400);
+    assert.deepStrictEqual([mock.x, mock.y, mock.w, mock.h], [120, 100, 560, 280]);
+    assert.strictEqual(mock.outline.length, 560 * 280 * 4);
     assert.strictEqual(mock.outline[3], 0);
+    hu.settings.set('hudBoxWidth', 330);
+    hu.settings.set('hudBoxHeight', 157);
+    hu.settings.set('hudBoxX', 23);
+    hu.settings.set('hudBoxY', 123);
+    const positioned = hudBox();
+    assert.deepStrictEqual([positioned.x, positioned.y, positioned.w, positioned.h], [143, 223, 330, 157]);
+    assert.strictEqual(positioned.outline.length, 330 * 157 * 4);
     const initialFrame = count('hud');
     vi.handlers.statusGearboxDrive({ statusActualStageDrive: 'P' });
     assert.strictEqual(count('hud'), initialFrame, 'same parked state never uploads twice');
@@ -909,9 +918,21 @@ async function test() {
     hu.settings.set('hudBoxStreet', 'kr700');
     hu.settings.set('hudBoxHangul', true);
     await delay(480);
-    assert.strictEqual(hudBox(), mock, 'font changes reuse the same image layer');
-    assert.strictEqual(mock.writes, 2, 'burst of changes uploads one frame');
-    assert(mock.outline.some((b, i) => i < 22 * 330 * 4 && i % 4 === 3 && b > 0));
+    assert.strictEqual(hudBox(), positioned, 'font changes reuse the same image layer');
+    assert.strictEqual(positioned.writes, 2, 'burst of changes uploads one frame');
+    assert(positioned.outline.some((b, i) => i < 22 * 330 * 4 && i % 4 === 3 && b > 0));
+    // The next turn and its distance overlap in the layout, so isolate the icon.
+    const arrowAlpha = () => {
+        let peak = 0;
+        for (let y = 30; y < 60; y++) {
+            for (let x = 252; x < 282; x++) peak = Math.max(peak, hudBox().outline[(y * 330 + x) * 4 + 3]);
+        }
+        return peak;
+    };
+    for (const percent of [100, 40, 0, 80]) {
+        hu.settings.set('hudTbtArrowOpacity', percent);
+        assert.strictEqual(arrowAlpha(), Math.round(255 * percent / 100), 'next turn opacity ' + percent);
+    }
     hu.settings.set('hudTbtCount', '20');
     guidance('ACTIVE');
     assert(!hu.settings.get('hudBoxTbtPreview') && !hudBox(), 'guidance preempts scheduled mock');
@@ -940,6 +961,7 @@ async function test() {
     hud = clients[clients.length - 1];
     if (!hud.ready) hud.hello();
     let liveTurn = hudBox();
+    assert.deepStrictEqual([liveTurn.x, liveTurn.y, liveTurn.w, liveTurn.h], [143, 223, 330, 157]);
     assert(liveTurn && liveTurn.yield && !liveTurn.exclusive, 'live native turn after BMW notification');
     if (process.env.DRIVE_MODE_FRAMES) {
         fs.writeFileSync(path.join(process.env.DRIVE_MODE_FRAMES, 'tbt-live-left.rgba'), liveTurn.outline);
