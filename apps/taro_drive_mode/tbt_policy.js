@@ -71,7 +71,7 @@ function planLayers(doc, sample, settings, boxWidth = doc.canvas.box.width) {
         const row = sample.laneRows[i];
         if (!rect.visible || !rect.opacity || !row || !row.lanes.length) return null;
         const options = { Count: sample.live ? '0' : get('Count', '0'), Limit: get('Limit', 15) };
-        for (const k of ['Fill', 'FillAlpha', 'Ink', 'InkAlpha']) options[k] = get(prefix + k);
+        for (const k of ['Fill', 'FillAlpha', 'Ink', 'InkAlpha', 'PriorityAlpha']) options[k] = get(prefix + k);
         return { rect, row, options };
     });
     rows.forEach((item, i) => {

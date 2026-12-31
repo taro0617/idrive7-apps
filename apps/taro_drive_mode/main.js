@@ -10,7 +10,7 @@ const { registry, definitions } = require('./services');
 const { attach } = require('./subscription');
 const { createStore } = require('./state');
 const { requirements, hudOutput } = require('./features');
-const { snapshot, confirmedPosition } = require('./vehicle');
+const { snapshot } = require('./vehicle');
 
 function background(ctx) {
     const settings = ctx.settings;
@@ -104,7 +104,10 @@ function background(ctx) {
     try { flapLink = linkFor(ctx, exhaustLive, debug); }
     catch (_) { trace.firstFailure = 'ADAPTER INIT ERROR'; flapLink = null; }
     const linkIssue = !flapLink && (history.flap.length ? history.flap[0].message : trace.firstFailure || 'NO NATIVE LINK');
+    // One read per confirmed ignition cycle. Observation never arms the switch.
+    let initialReadDone = false, ignitionEpoch = 0;
     const exhaust = new Exhaust(flapLink, () => {
+        exhaust.lastDrive = null;
         model.exhaust.requested = exhaust.requested;
         model.exhaust.ownership = exhaust.confirmed;
         model.exhaust.status = exhaust.message;
@@ -117,53 +120,114 @@ function background(ctx) {
         if (exhaust.changeUI) exhaust.changeUI();
         cluster();
     });
+    exhaust.lastDrive = null;
+    function forgetObservation() {
+        ignitionEpoch++;
+        initialReadDone = false;
+        exhaust.lastDrive = null;
+    }
+    function displayObservation(value) {
+        exhaust.lastDrive = typeof value === 'boolean' ? value : null;
+        if (exhaust.changeUI) exhaust.changeUI();
+        cluster();
+    }
+    async function initialFlapRead() {
+        if (!nativeSignals || !flapLink || !flapLink.probe || !exhaustLive() ||
+            initialReadDone || reading || exhaust.pending || exhaust.requested || exhaust.owner) return;
+        initialReadDone = true;
+        const epoch = ignitionEpoch;
+        const ready = () => epoch === ignitionEpoch && exhaustLive() &&
+            !exhaust.requested && !exhaust.pending && !exhaust.owner;
+        reading = true;
+        exhaust.sampling = true;
+        if (exhaust.changeUI) exhaust.changeUI();
+        try {
+            const result = await flapLink.probe(ready, false, value => {
+                if (ready()) displayObservation(value);
+            });
+            if (ready()) debug.event('exhaust.check', { result });
+        } catch (_) {
+            if (ready()) displayObservation(null);
+        } finally {
+            reading = false;
+            exhaust.sampling = false;
+            if (!stopped && exhaust.changeUI) exhaust.changeUI();
+            if (epoch !== ignitionEpoch) initialFlapRead();
+        }
+    }
     // Preview is separate from the confirmed control status and expires
     // even if the diagnostic screen stops refreshing.
     let preview = 0, expiry = null, readStatus = 'NOT READ', readSession = 0, reading = false;
-    let testing = false;
+    let testing = false, readTaps = 0;
     function testVisible(open) {
         testing = open;
-        if (!open) clearTests();
-        cluster();
+        if (!open) {
+            readTaps = 0;
+            clearTests();
+        }
+        sync();
     }
-    function parkedForTest() {
-        const fields = model.VI.fields;
-        const actual = fields[0].live && fields[0].sample;
-        const backup = fields[1].live && fields[1].sample;
-        return testing && checkVisible && liveSession() && !starting &&
-            (!nativeSignals || ignitionKnownOn) && actual && confirmedPosition(actual, backup) === 'P';
+    function testBlock() {
+        if (!testing || !checkVisible) return 'TEST SCREEN INACTIVE';
+        if (!liveSession() || starting) return 'SESSION NOT READY';
+        if (nativeSignals && !ignitionKnownOn) return 'IGNITION NOT CONFIRMED';
+        return '';
     }
     function endPreview() {
         clearTimeout(expiry);
         preview = 0;
     }
-    function clearTests() {
+    function clearTests(reason) {
         endPreview();
+        if (reason) exhaust.lastDrive = null;
         readSession++;
-        readStatus = 'NOT READ';
+        // Keep only the reason, never an old DME value or a pending request.
+        if (!reason || !readTaps) readStatus = 'NOT READ';
+        else if (!/^(BLOCKED|CANCELLED|CLEARED)/.test(readStatus)) {
+            readStatus = (readStatus === 'READING' ? 'CANCELLED / ' : 'CLEARED / ') + reason;
+        }
     }
     function previewIcon(alpha) {
         endPreview();
-        if ((alpha === 1 || alpha === 0.5) && enabled('cluster') && parkedForTest() && !exhaust.pending && !exhaust.requested) {
+        if ((alpha === 1 || alpha === 0.5) && enabled('cluster') && !testBlock() && !exhaust.pending && !exhaust.requested) {
             preview = alpha;
             expiry = setTimeout(() => { endPreview(); cluster(); }, 10000);
         }
         cluster();
     }
+    function readBlock() {
+        return testBlock() || (exhaust.pending ? 'CONTROL BUSY' : exhaust.requested ? 'EXHAUST ON' : '');
+    }
     async function readFlap() {
-        if (reading || !parkedForTest() || exhaust.requested || exhaust.pending) return;
+        readTaps++;
+        if (reading) return;
+        const blocked = readBlock();
+        if (blocked) {
+            readStatus = 'BLOCKED / ' + blocked;
+            return;
+        }
         endPreview();
-        cluster();
+        displayObservation(null);
         const session = ++readSession;
-        const ready = () => session === readSession && !!parkedForTest();
+        const ready = () => session === readSession && !readBlock();
+        // A single manual sample never starts polling or establishes ownership.
+        const sample = open => {
+            if (!ready()) return;
+            displayObservation(open);
+        };
+        const finish = value => {
+            if (session !== readSession) return;
+            const reason = readBlock();
+            readStatus = reason ? 'CANCELLED / ' + reason : value;
+        };
         reading = true;
         readStatus = 'READING';
         try {
-            const result = flapLink && flapLink.probe ? await flapLink.probe(ready) : 'NO NATIVE LINK';
-            if (ready()) readStatus = result;
+            const result = flapLink && flapLink.probe ? await flapLink.probe(ready, false, sample) : 'NO NATIVE LINK';
+            finish(result);
             debug.event('exhaust.check', { result });
         } catch (_) {
-            if (ready()) readStatus = 'NO RESPONSE';
+            finish('NO RESPONSE');
         } finally {
             reading = false;
         }
@@ -311,10 +375,15 @@ function background(ctx) {
                 ' gear=' + view.gear + ' program=' + view.mode + ' DL=' + (view.step || '-') +
                 ' engine=' + view.engine + ' steering=' + view.steering + ' suspension=' + view.suspension);
         }
-        if ((preview || reading || readStatus !== 'NOT READ') && !parkedForTest()) clearTests();
-        if (preview && (!enabled('cluster') || exhaust.requested || exhaust.pending)) endPreview();
+        if (testing && readTaps && !/^(BLOCKED|CANCELLED|CLEARED)/.test(readStatus)) {
+            const reason = testBlock();
+            if (reason) clearTests(reason);
+        }
+        if (preview && (testBlock() || !enabled('cluster') || exhaust.requested || exhaust.pending)) endPreview();
         view.flapPreview = preview;
-        view.flap = exhaust.confirmed;
+        // OPEN ACK alone has no calibrated position. Keep control status separate.
+        const verified = exhaust.confirmed === 'OPEN' && exhaust.message === 'OPEN';
+        view.flap = (verified || exhaust.lastDrive === true) ? 'OPEN' : 'UNKNOWN';
         model.vehicle = view;
         const on = outputReady(panel) && enabled('cluster');
         const previous = panel.value;
@@ -545,12 +614,14 @@ function background(ctx) {
         line('HUD', 'session ' + reason);
         debug.event('session', { reason, live: liveSession(), sleeping, paused, ignitionOff, starting });
         if (!liveSession() || starting) {
-            clearTests();
+            if (!liveSession()) forgetObservation();
+            clearTests('SESSION NOT READY');
             exhaust.reset();
             if (!stopped) stopCalibration();
         }
         init(reason + ' cluster=' + enabled('cluster') + ' detail=' + detail() + ' hud=' + enabled('hud'));
         sync();
+        initialFlapRead();
     }
     if (ctx.onPanic) ctx.onPanic((on) => {
         if (stopped || paused === on) return;
@@ -573,17 +644,20 @@ function background(ctx) {
             if (stopped) return;
             if (n === undefined) {
                 ignitionKnownOn = false;
-                clearTests();
+                forgetObservation();
+                clearTests('IGNITION SIGNAL LOST');
                 exhaust.reset();
                 cluster();
                 return;
             }
             ignitionKnownOn = n === 7 || n === 10;
-            if (!ignitionKnownOn && (preview || reading || readStatus !== 'NOT READ')) { clearTests(); cluster(); }
+            if (n <= 5 || n === 12) forgetObservation();
+            if (!ignitionKnownOn && (preview || exhaust.lastDrive !== null || reading || readStatus !== 'NOT READ')) { clearTests('IGNITION NOT CONFIRMED'); cluster(); }
             if (!ignitionKnownOn && exhaust.requested) exhaust.reset();
             const off = n <= 5 || n === 12;
             const hold = n === 8;
             if (ignitionOff === off && starting === hold) {
+                if (ignitionKnownOn) initialFlapRead();
                 if (enabled('hudBoxPreview') || enabled('hudBoxTbtPreview')) cluster();
                 return;
             }
@@ -679,6 +753,7 @@ function background(ctx) {
         },
         cameraAxis,
         checking(visible) {
+            if (!visible && testing) testVisible(false);
             model.debug.visible = checkVisible = visible;
             if (!visible) { testing = false; clearTests(); }
             debug.event('check.visible', { visible });
@@ -687,9 +762,12 @@ function background(ctx) {
         },
         exhaust,
         flapTest() {
+            const reason = readBlock();
             return {
                 status: exhaust.message, requested: exhaust.requested,
-                ready: !!parkedForTest(), preview, readStatus, cluster: enabled('cluster'),
+                ready: !reason, reason, preview,
+                readStatus, readTaps,
+                cluster: enabled('cluster'),
                 mode: !panel.value ? 'No MAP' : panel.value === 'detail' ? 'Detail' : 'Compact',
             };
         },

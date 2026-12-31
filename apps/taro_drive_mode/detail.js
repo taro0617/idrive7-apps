@@ -364,10 +364,8 @@ class Detail extends ImageLayers {
             const next = compact ? new Map() : plan(view, this.sprites, this.settings);
             addModes(next, this.sprites, this.settings, engine, compact);
             const testing = view.flapPreview === 1 || view.flapPreview === 0.5;
-            // OFF is a display fallback only. Keep UNKNOWN in diagnostics.
-            const off = view.flap === 'OEM' || view.flap === 'UNKNOWN';
-            const alpha = testing ? view.flapPreview : view.flap === 'OPEN' ? 1 : off ? 0.5 : 0;
-            if (alpha && this.sprites.exhaust) {
+            const alpha = testing ? view.flapPreview : view.flap === 'OPEN' ? 1 : 0.5;
+            if (this.sprites.exhaust) {
                 const spec = (axis) => this.settings.get('clusterExhaust' + axis);
                 const icon = this.sprites.exhaust;
                 const w = spec('Width'), h = Math.round(w * icon.ih / icon.iw);

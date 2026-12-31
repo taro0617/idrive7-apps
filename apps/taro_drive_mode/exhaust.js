@@ -80,6 +80,10 @@ function vehicleLink(ctx, sessionLive, debug) {
         if (debug) debug.event('exhaust.feedback', { family: family.name, percent: value });
         return value >= 0 && value <= 100 ? value : null;
     }
+    // DME8 reports drive duty, not the measured mechanical angle.
+    function openDrive(family, value) {
+        return family === driveOutput && value !== null && Math.abs(value - 10) <= 5;
+    }
     async function verify() {
         if (!claimed || !valid() || !profile) return false;
         const family = profile;
@@ -89,7 +93,7 @@ function vehicleLink(ctx, sessionLive, debug) {
         // The newer sensor has no calibrated open threshold on this car.
         // A valid sample plus the matching ACK establishes control only.
         if (family === positionSensor) return true;
-        if (Math.abs(value - 10) > 5) return false;
+        if (!openDrive(family, value)) return false;
         const demand = await read(DRIVE_COMMAND);
         return !!(valid() && claimed && demand && demand.length === 2 && demand.readUInt16BE(0) === 1000);
     }
@@ -141,7 +145,7 @@ function vehicleLink(ctx, sessionLive, debug) {
                 diag.available ? 'LINK AVAILABLE' : 'LINK UNAVAILABLE' });
             return diag.available && !conflict;
         },
-        async probe(ready, forControl) {
+        async probe(ready, forControl, onFeedback) {
             if (claimed || waiting) return 'BUSY';
             if (conflict) return 'OTHER OWNER?';
             matched = false;
@@ -154,11 +158,11 @@ function vehicleLink(ctx, sessionLive, debug) {
             if (!allowed() || !id || id.length !== 3 || id.every(v => !v) || id.every(v => v === 255)) return 'ID NOT RECEIVED';
             const index = id.toString('hex').toUpperCase();
             if (require('./kit/twin_dme').TWIN.includes(index)) return 'DUAL DME UNSUPPORTED';
-            if (debug) debug.event('exhaust.stage', { stage: 'DME SOFTWARE' });
-            const sw = await read(0xF195);
-            if (!allowed() || !sw || sw.length > 32 || sw.every(v => !v) || sw.every(v => v === 255)) return 'SW NOT RECEIVED';
+            // The compatible feedback format is determined by a valid sample.
+            // A software version string is not evidence of flap support.
+            if (!allowed() || !live()) return 'CANCELLED';
             let family = driveOutput;
-            if (debug) debug.event('exhaust.stage', { stage: 'SAMPLE BEFORE CONTROL' });
+            if (debug) debug.event('exhaust.stage', { stage: forControl ? 'SAMPLE BEFORE CONTROL' : 'READ FLAP FEEDBACK' });
             let value = await feedback(family);
             if (value === null && unsupportedRead && allowed()) {
                 family = positionSensor;
@@ -166,7 +170,14 @@ function vehicleLink(ctx, sessionLive, debug) {
             }
             if (!allowed() || !live()) return 'CANCELLED';
             if (value === null) return unsupportedRead ? 'UNSUPPORTED' : 'NO DME REPLY';
-            if (!forControl) return index + ' / ' + family.name + ' / ' + value.toFixed(1) + '%';
+            if (!forControl) {
+                if (onFeedback) {
+                    // Neither an intermediate output nor an uncalibrated position proves closure.
+                    const closeDrive = family === driveOutput && Math.abs(value - 90) <= 5;
+                    onFeedback(openDrive(family, value) ? true : closeDrive ? false : null);
+                }
+                return index + ' / ' + family.name + ' / ' + value.toFixed(1) + '%';
+            }
             if (family === driveOutput) {
                 const demand = await read(DRIVE_COMMAND);
                 if (!allowed() || !live()) return 'CANCELLED';

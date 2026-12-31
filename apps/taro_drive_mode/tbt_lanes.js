@@ -139,7 +139,9 @@ class LaneRows {
                 if (lane.others.length) icon(key + lane.others.slice().sort().join('/'), x, white, .5, !lane.follow.length);
                 if (lane.follow.length) {
                     const best = lane.kind === 'best';
-                    icon(key + lane.follow.slice().sort().join('/'), x, best ? ink : white, best ? options.InkAlpha / 100 : 1, true);
+                    const alpha = best ? options.InkAlpha :
+                        lane.kind === 'priority' && options.PriorityAlpha !== undefined ? options.PriorityAlpha : 100;
+                    icon(key + lane.follow.slice().sort().join('/'), x, best ? ink : white, alpha / 100, true);
                 }
             }
             line(id, x);

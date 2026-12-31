@@ -138,11 +138,11 @@ module.exports = function checkPage(ctx, drive) {
         if (frozen && previous) return;
         const test = tab === 4 ? drive.flapTest() : null;
         const items = tab === TRACE ? drive.traceRows() : tab === 6 ? drive.flapHistory() : test ? [
-            ['Exhaust Flap', test.status],
-            ['Preview', test.ready ? 'P confirmed' : 'Select P for preview'],
-            ['MAP preview', !test.cluster ? 'Enable cluster' : test.mode + '    /    ' +
+            ['Last control result', test.status],
+            ['Read conditions', test.ready ? 'READY' : test.reason],
+            ['MAP preview', !test.cluster ? 'Enable cluster' : test.reason || test.mode + '    /    ' +
                 (test.preview ? 'TEST ' + (test.preview * 100) + '%' : 'Off')],
-            ['DME index / type / %', test.readStatus],
+            ['READ DME #' + test.readTaps, test.readStatus],
             ['Control status', drive.exhaust.confirmed],
             ['Control', 'MAIN switch only. Keep Engine Config off.'],
         ] : lines(view, tab, frozen ? view.time : time, view.cluster);

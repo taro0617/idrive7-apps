@@ -24,18 +24,18 @@
     },
     "distanceNow": {
       "x": 260,
-      "y": 70,
+      "y": 75,
       "width": 69,
       "height": 28,
-      "opacity": 80,
+      "opacity": 85,
       "visible": true
     },
     "turnNext": {
-      "x": 252,
-      "y": 30,
+      "x": 250,
+      "y": 36,
       "width": 30,
       "height": 30,
-      "opacity": 80,
+      "opacity": 50,
       "visible": true
     },
     "distanceNext": {
@@ -50,8 +50,8 @@
       "x": 0,
       "y": 147,
       "width": 330,
-      "height": 23,
-      "opacity": 85,
+      "height": 30,
+      "opacity": 80,
       "visible": true,
       "centerX": true
     },
@@ -66,7 +66,7 @@
     },
     "street": {
       "x": 330,
-      "y": 0,
+      "y": 3,
       "width": 320,
       "height": 22,
       "opacity": 80,
@@ -88,12 +88,12 @@
   },
   "laneStyle": {
     "background": "#ffffff",
-    "opacity": 80,
+    "opacity": 65,
     "arrow": "#38bdf8"
   },
   "location": {
-    "size": "16",
-    "weight": "kr500",
+    "size": "20",
+    "weight": "kr400",
     "maximum": 30,
     "text": "123456789012345678901234567890"
   },

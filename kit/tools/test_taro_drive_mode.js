@@ -328,6 +328,13 @@ async function run() {
     console.log('0.1.3 settings.json -> 55,227 persisted on disk and unchanged after restart');
     let hu = start();
     assertFactory(hu);
+    // Exercise the new defaults before selecting the compact-only fixture.
+    function useCompact() {
+        assert.strictEqual(hu.settings.get('clusterDetail'), true);
+        assert.strictEqual(hu.settings.get('clusterCameraEnabled'), true);
+        hu.settings.set('clusterDetail', false, 'user');
+    }
+    useCompact();
     async function capture(name) {
         await delay(300);
         assert(hu.frame, 'expected MAIN_GFX');
@@ -382,6 +389,7 @@ async function run() {
     }
     async function reset(group) {
         hu.ui.comp('RESET_' + group).emit('action', {});
+        if (group === 'CLUSTER') {            await delay(10);            useCompact();        }
         await delay(100);
     }
     hu.settings.set('exhaustFlap', true, 'user');
@@ -728,11 +736,11 @@ async function run() {
         sheet.choose();
         assert.strictEqual(hu.settings.get('clusterShiftTest'), false);
         sheet.focus = labels.indexOf('P Mode Enabled');
-        assert.strictEqual(hu.settings.get('clusterShiftP'), false);
-        sheet.choose();
         assert.strictEqual(hu.settings.get('clusterShiftP'), true);
         sheet.choose();
         assert.strictEqual(hu.settings.get('clusterShiftP'), false);
+        sheet.choose();
+        assert.strictEqual(hu.settings.get('clusterShiftP'), true);
         sheet.focus = 0;
         shot(target + '-light');
         for (const name of ['Y', 'Scale']) {
@@ -895,6 +903,9 @@ async function run() {
     assert(hu.settings.get('hud') && hu.settings.get('cluster'));
     watches[2].send({ [member]: 'COMFORT' });
     await expect('hud,map');
+    // Clear FES before restoring Detail ON: this fake renderer only accepts compact tiles.
+    watches[2].send({});
+    await expect('');
     await reset('CLUSTER');
     assert.deepStrictEqual(values(), [703, 672, 58, 228]);
     watches[2].send({ [member]: 8 });

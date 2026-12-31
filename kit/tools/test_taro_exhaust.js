@@ -49,6 +49,36 @@ async function test() {
     assert.strictEqual(state.confirmed, 'UNKNOWN');
     console.log('PASS startup, gated HU, duplicate ON, hold, release and restart');
 
+    // Step the local controller clock without a transport or real waiting.
+    const clockPeer = mock();
+    clockPeer.verify = async () => { clockPeer.calls.push('verify'); return true; };
+    clockPeer.status = 'OPEN';
+    const held = new Exhaust(clockPeer, () => {});
+    const originalNow = Date.now;
+    let ms = 100000;
+    try {
+        Date.now = () => ms;
+        held.request(true);
+        await turn();
+        for (let second = 2; second <= 16; second += 2) {
+            ms = 100000 + second * 1000;
+            clearTimeout(held.timer);
+            await held.run();
+            assert.strictEqual(held.confirmed, 'OPEN');
+            assert.strictEqual(clockPeer.calls.filter(name => name === 'open').length, second < 15 ? 1 : 2);
+        }
+        assert.strictEqual(clockPeer.calls.filter(name => name === 'verify').length, 7);
+        held.request(false);
+        await turn();
+        assert.strictEqual(held.confirmed, 'OEM');
+        assert.strictEqual(held.requested, false);
+    } finally {
+        Date.now = originalNow;
+        clearTimeout(held.timer);
+        clearTimeout(held.expiry);
+    }
+    console.log('PASS continuous verified OPEN, 2s checks, renewal at first check after 15s and OEM');
+
     const delayed = mock();
     let done;
     delayed.open = () => new Promise((resolve) => { done = resolve; });
@@ -95,14 +125,17 @@ async function test() {
     console.log('PASS unsupported DME, mismatch, timeout, failed OEM and failed renewal');
 
     // Intercept before any Kit transport, using a synthetic unit identity only.
+    const reads = [];
     let writes = 0, wrongEcho = false, feedback = 4000;
     Diag.prototype.init = async function () { this.available = true; };
     Diag.prototype.physical = async function (addr, sid, data, ms, accepts, opts) {
         assert.strictEqual(opts.maxRetries, 0);
         if (sid === 0x22) {
             const id = data[0] * 256 + data[1];
+            reads.push(id);
+            assert.notStrictEqual(id, 0xF195, 'software metadata is not a capability check');
             if (id === 0xF186) return [0x62].concat(data, 3);
-            const sample = id === 0xF150 ? [1, 2, 3] : id === 0xF195 ? [4, 5] : [feedback >> 8, feedback & 255];
+            const sample = id === 0xF150 ? [1, 2, 3] : [feedback >> 8, feedback & 255];
             return [0x62].concat(data, sample);
         }
         assert.strictEqual(sid, 0x2F);
@@ -120,14 +153,31 @@ async function test() {
     assert(!await link.open());
     assert(!await link.oem());
     assert.strictEqual(writes, 0);
-    const result = await link.probe(() => true);
+    const observed = [];
+    const sampleFlap = () => link.probe(() => true, false, value => observed.push(value));
+    const result = await sampleFlap();
     assert.strictEqual(result, '010203 / DME8 / 40.0%');
     assert(!await link.open(), 'read-only test cannot actuate');
     assert.strictEqual(writes, 0);
+    assert.deepStrictEqual(reads, [0xF150, 0x64FD]);
+    reads.length = 0;
+    feedback = 9000;
+    assert.strictEqual(await sampleFlap(), '010203 / DME8 / 90.0%');
+    assert.strictEqual(writes, 0);
+    assert(!await link.open(), 'read-only feedback cannot arm control');
+    feedback = 4000;
+    reads.length = 0;
+    feedback = 1000;
+    await sampleFlap();
+    assert.deepStrictEqual(observed, [null, false, true], '40%, 90%, 10% drive output');
+    feedback = 4000;
+    reads.length = 0;
+    console.log('PASS DME8 read-only feedback without SW dependency');
     awake = false;
     await assert.rejects(link.compatible(), /LINK UNAVAILABLE/);
     awake = true;
     assert(await link.compatible());
+    assert.deepStrictEqual(reads, [0xF150, 0x64FD, 0x62FD], 'check feedback and ownership before control');
     feedback = 1000;
     assert(await link.open());
     feedback = 9000;
@@ -172,7 +222,7 @@ async function test() {
         if (sid === 0x22) {
             const did = data[0] * 256 + data[1];
             if (did === 0x64FD) return refuse ? [0x7F, sid, 0x31] : null;
-            const values = { 0xF150: [1, 2, 3], 0xF195: [4, 5], 0xF186: [active], 0xEBA0: position };
+            const values = { 0xF150: [1, 2, 3], 0xF186: [active], 0xEBA0: position };
             assert(values[did], 'unexpected identifier');
             return [0x62].concat(data, values[did]);
         }

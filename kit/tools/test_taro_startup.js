@@ -254,8 +254,16 @@ async function test() {
         menu(ctx, driver);
     };
     const sent = [];
+    let observations = 0;
     flap.linkFor = (ctx, guard) => ({
         onLoss() {},
+        async probe(ready, forControl, sample) {
+            assert.strictEqual(forControl, false, 'ignition may only read');
+            assert(ready());
+            observations++;
+            sample(observations === 1);
+            return 'SIMULATED';
+        },
         async compatible() { return guard(); },
         async open() { sent.push('OPEN'); return true; },
         async oem() { sent.push('OEM'); return true; },
@@ -278,6 +286,7 @@ async function test() {
     console.log('PASS persisted OFF cold autostart and CHECK without any renderer or guidance proxy');
     const hu = createApp();
     await delay(75);
+    assert.strictEqual(hu.settings.get('clusterDetail'), false, 'preserve saved Detail OFF');
     const ctrl = watches.find((f) => f.handlers.powerStateDetailed);
     const car = watches.find((f) => f.iface === IFACE);
     assert(ctrl && car);
@@ -403,14 +412,17 @@ async function test() {
     const rpm = only('RPM');
     const hudLight = () => Array.from(hud.layers.values()).find((l) => l.visible !== false && l.iw === 402 && l.ih === 35);
     const oldLine = hud.layers.get(1);
-    assert(!hu.settings.get('clusterShiftP'));
+    assert(hu.settings.get('clusterShiftP'));
+    assert(hu.settings.get('clusterShiftEnabled'));
+    assert(hu.settings.get('clusterCameraEnabled'));
+    hu.settings.set('clusterShiftP', false);
     assert(!hu.settings.get('clusterShiftAuto'));
     assert(hu.settings.get('clusterShiftManual'));
     const speed = (raw) => rpm.handlers.statusEngineSpeed2({ actualValueRPMEngineCrankshaft: raw });
     speed(9999);
     assert(!has(454, 56));
     speed(10000);
-    assert(!has(454, 56), 'P disabled by default');
+    assert(!has(454, 56), 'P disabled by user');
     assert(!hudLight());
     hu.settings.set('hudShiftPreview', true);
     assert(hudLight(), 'HUD preview ignores P gate and RPM');
@@ -859,7 +871,14 @@ async function test() {
     background.toggleExhaust();
     assert(background.flapHistory()[5][1].includes('IGNITION'));
     assert.deepStrictEqual(sent, [], 'missing ignition is visible before any transport work');
+    assert.strictEqual(observations, 0);
     condition(10);
+    condition(10);
+    await settle();
+    assert.strictEqual(observations, 1);
+    assert.strictEqual(background.exhaust.lastDrive, true);
+    assert.strictEqual(background.exhaust.requested, false);
+    assert.deepStrictEqual(sent, [], 'a positive sample does not send OPEN');
     // Use the existing VI fixture, independently of the other HUD tiles.
     selection({ statusGearSelectionDrive: 'P' });
     vi.handlers.statusGearboxDrive({ statusActualStageDrive: 'P' });
@@ -1169,7 +1188,9 @@ async function test() {
     assert.strictEqual(frames.slice(checkpoint).filter((t) => t === 'hud').length, 1);
     console.log('PASS sleep -> wake, stale getter and callback discarded; new getter without driving input');
 
+    const priorReads = observations;
     condition(12);
+    assert.strictEqual(background.exhaust.lastDrive, null);
     condition(5);
     await settle();
     assert(!current('FES').length);
@@ -1182,6 +1203,10 @@ async function test() {
     condition(10);
     condition(10);
     await delay(50);
+    assert.strictEqual(observations, priorReads + 1, 'one read despite repeated ready notifications');
+    assert.strictEqual(background.exhaust.lastDrive, false);
+    assert.strictEqual(background.exhaust.requested, false);
+    console.log('PASS ignition sample restored without taking over, reset on OFF, deduped restart');
     const outputs = clients.filter((c) => !c.closed);
 
     assert.strictEqual(outputs.length, 2);

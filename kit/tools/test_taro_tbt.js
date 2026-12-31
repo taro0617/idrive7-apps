@@ -21,6 +21,7 @@ const clock = new TbtClock({
 clock.commit();
 for (let i = 0; i < 100; i++) clock.request(350, assert.fail);
 assert.strictEqual(pending.length, 1);
+assert.strictEqual(pending[0].delay, 400);
 clock.request(95, assert.fail);
 assert.strictEqual(pending[1].delay, 200);
 clock.stop();
@@ -49,6 +50,25 @@ const render = changes => {
     Object.assign(values, changes);
     return scene.compose(settings);
 };
+// Each lane priority uses its own alpha before applying row opacity.
+for (const n of [1, 2]) {
+    const key = 'hudTbtLane' + n;
+    const opts = { Count: '0', Limit: 12, Fill: '#ffffff', FillAlpha: 0,
+        Ink: '#38bdf8', InkAlpha: 70, PriorityAlpha: 40 };
+    const masks = new (require(dir + 'tbt_lanes').LaneRows)({ 'straight:straight': Buffer.alloc(4096, 255).toString('base64') });
+    const row = { lanes: ['priority', 'best', 'normal'].map(kind => ({ kind, follow: ['straight'], others: [] })), lines: [] };
+    const box = { width: 90, height: 30 };
+    const pixels = masks.draw(row, box, opts, false);
+    const alpha = tile => [15, 45, 75].map(x => tile.rgba[(15 * 90 + x) * 4 + 3]);
+    assert.deepStrictEqual(alpha(pixels), [102, 179, 255]);
+    assert.deepStrictEqual(alpha(masks.draw(row, box, Object.assign({}, opts, {PriorityAlpha: 0, InkAlpha: 100}), false)),
+        [0, 255, 255]);
+    const prefs = Object.assign({}, values, { [key + 'PriorityAlpha']: 40, [key + 'InkAlpha']: 70 });
+    const part = planLayers(scene.doc, scene.state.sample, {get: k => prefs[k]}).find(v => v.id === (n === 1 ? 'roadOne' : 'roadTwo'));
+    assert.strictEqual(part.payload.options.PriorityAlpha, 40);
+    assert.strictEqual(part.payload.options.InkAlpha, 70);
+}
+console.log('PASS independent priority and best lane arrows on both rows');
 const first = render({});
 const initialPixels = Buffer.from(first.rgba);
 assert.strictEqual(first.rgba.length, 224400);

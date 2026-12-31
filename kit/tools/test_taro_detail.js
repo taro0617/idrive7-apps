@@ -363,7 +363,7 @@ function render() {
     const draw = (changes) => widget.render(true, fes, Object.assign({}, view, changes));
     draw({});
     const total = calls.length, first = bytes;
-    eq(total, Object.keys(blocks).length + 5 + 6 + 1);
+    eq(total, Object.keys(blocks).length + 5 + 6 + 1 + 1); // background and idle flap
     const bg = widget.detail.layers.get('background').ref;
     const bgBox = refs.get(bg);
     assert.deepStrictEqual([bgBox.x, bgBox.y, bgBox.w, bgBox.h, bgBox.opacity], [60, 10, 1020, 450, 0.35]);
@@ -441,12 +441,13 @@ function render() {
     const image = cr.image;
     cr.image = (m) => {
         if (!refs.size) assert.deepStrictEqual([m.x, m.y], [309, 403]);
-        assert(m.y >= 403 && m.y + m.h <= 460);
+        if (m.iw === 84) assert.deepStrictEqual([m.x, m.y, m.opacity], [690, 395, 0.5]);
+        else assert(m.y >= 403 && m.y + m.h <= 460);
         refs.set(++seq, m);
         return seq;
     };
     draw({ guidance: 'Active' });
-    eq(refs.size, 5);
+    eq(refs.size, 6);
     const compact = calls.length;
     draw({ guidance: 'Active', gear: '6' });
     eq(calls.length, compact);
@@ -728,11 +729,12 @@ function render() {
     prefs.clusterExhaustX = 690;
     prefs.clusterExhaustY = 395;
     prefs.clusterExhaustWidth = 84;
+    const priorUploads = calls.length;
     flap('UNKNOWN');
     assert(widget.detail.active.has('exhaust'));
     eq(rect('exhaust').opacity, 0.5);
     const afterExhaust = calls.length;
-    eq(calls.filter(([, x, y, size]) => x === 690 && y === 395 && size === 84 * 72 * 4).length, 1);
+    eq(calls.slice(priorUploads).filter(([, x, y, size]) => x === 690 && y === 395 && size === 84 * 72 * 4).length, 1);
     flap('OPEN');
     assert(widget.detail.active.has('exhaust'), JSON.stringify([widget.value, widget.detail.flap, !!widget.detail.sprites.exhaust, Array.from(widget.detail.active).map((k) => [k, rect(k).x, rect(k).w])]));
     const tail = rect('exhaust');
@@ -757,8 +759,11 @@ function render() {
     eq(tail.opacity, 0.5);
     eq(edits.length, moved);
     eq(calls.length, afterExhaust);
-    flap('CLOSE');
-    assert(!widget.detail.active.has('exhaust'));
+    for (const state of ['CLOSE', 'CLOSED', 'OPEN ACK', 'OFF', undefined]) {
+        flap(state);
+        assert(widget.detail.active.has('exhaust'));
+        eq(rect('exhaust').opacity, 0.5);
+    }
     flap('OPEN', 'Idle');
     assert(widget.detail.active.has('exhaust'));
     const full = rect('exhaust');
@@ -946,6 +951,8 @@ function render() {
         draw({ mode: 'D' });
         eq(light.light, null);
         eq(tick, null);
+        assert.strictEqual(prefs.clusterShiftP, true);
+        prefs.clusterShiftP = false;
         draw({ mode: 'P', gear: 'P', step: '' });
         eq(tick, null);
         eq(light.light, null);

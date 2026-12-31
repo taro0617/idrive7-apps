@@ -270,7 +270,18 @@ async function test() {
         };
         bind.call(this, settings, spec);
     };
-    hu.start();
+    const checkFile = require.resolve(path.join(js, 'check'));
+    const checkPage = require(checkFile);
+    let drive;
+    require.cache[checkFile].exports = Object.assign((ctx, api) => {
+        drive = api;
+        return checkPage(ctx, api);
+    }, checkPage);
+    try {
+        hu.start();
+        for (let i = 0; !drive && i < 50; i++) await pause(20);
+        assert(drive, 'CHECK page registered');
+    } finally { require.cache[checkFile].exports = checkPage; }
     gearbox.diagnostics = diagnostics;
     async function shot(name) {
         await pause(600);
@@ -400,15 +411,24 @@ async function test() {
         await shot('usb-return');
         await hit('FlapTest');
         await shot('flap-no-park');
-        await hit('FlapFull');
+        assert.strictEqual(drive.flapTest().preview, 0);
+        assert.strictEqual(drive.flapTest().readTaps, 0);
         await hit('FlapRead');
+        assert.strictEqual(drive.flapTest().readTaps, 1);
+        assert.strictEqual(drive.flapTest().preview, 0);
+        assert.strictEqual(drive.flapTest().readStatus, 'NO NATIVE LINK', 'read is independent of P');
         bench.inject({ VI: { statusGearboxDrive: { statusActualStageDrive: 'P' } } });
         await shot('flap-park');
-        await hit('FlapFull');
-        await shot('flap-preview');
-        await hit('FlapHalf');
-        await hit('FlapHide');
         await hit('FlapRead');
+        assert.strictEqual(drive.flapTest().readTaps, 2);
+        assert.strictEqual(drive.flapTest().readStatus, 'NO NATIVE LINK');
+        bench.inject({ VI: { statusGearboxDrive: { statusActualStageDrive: 'N' } } });
+        await pause(160);
+        assert.strictEqual(drive.flapTest().readStatus, 'NO NATIVE LINK', 'selector change keeps result');
+        await hit('FlapRead');
+        assert.strictEqual(drive.flapTest().readTaps, 3);
+        assert.strictEqual(drive.flapTest().readStatus, 'NO NATIVE LINK', 'D permits a read-only check');
+        console.log('PASS READ DME independent of gear');
         await shot('flap-read');
         await hit('FlapExit');
         bench.inject({
@@ -565,6 +585,31 @@ async function test() {
         hu.settings.set('clusterDetail', true);
         hu.settings.set('cluster', true);
         hu.settings.set('hud', 'basic');
+        // Exercise MAP previews only after MAP is enabled. Keep the earlier
+        // CHECK-only subscription and reconnect assertions independent.
+        await hit('Summary');
+        await hit('FlapTest');
+        await hit('FlapFull');
+        assert.strictEqual(drive.flapTest().preview, 1, '100% without a P sample');
+        await shot('flap-preview');
+        await hit('FlapHalf');
+        assert.strictEqual(drive.flapTest().preview, 0.5, '50% without a P sample');
+        bench.inject({ VI: { statusGearboxDrive: { statusActualStageDrive: 'N' } } });
+        await pause(160);
+        await hit('FlapFull');
+        assert.strictEqual(drive.flapTest().preview, 1, '100% in N');
+        await hit('FlapHalf');
+        assert.strictEqual(drive.flapTest().preview, 0.5, '50% in N');
+        bench.inject({ VI: { statusGearboxDrive: { statusActualStageDrive: 'D' } } });
+        await pause(160);
+        assert.strictEqual(drive.flapTest().preview, 0.5, 'selector change keeps preview');
+        await hit('FlapHide');
+        assert.strictEqual(drive.flapTest().preview, 0);
+        await hit('FlapFull');
+        await hit('FlapExit');
+        assert.strictEqual(drive.flapTest().preview, 0);
+        await hit('TRACE');
+        console.log('PASS both MAP preview intensities without P, selector change, hide and exit');
         await shot('nav-a');
         for (const id of ['NAV', 'CP', 'AA']) assert(bench.peers.has(id));
         await hit('NavCompare');

@@ -290,10 +290,13 @@ module.exports = function menu(ctx, drive) {
         const armed = drive.exhaust.requested;
         cv.text('Exhaust Flap', 77, 448, 36, white, { literal: true });
         cv.roundRect(377, 417, 130, 61, 12, armed ? ice : '#273443');
-        cv.text(armed ? 'ON' : 'OFF', 442, 448, 34, armed ? bg : white, { align: 'center', literal: true });
-        if (drive.exhaust.message !== 'OFF') {
-            cv.text(drive.exhaust.message, 538, 448, 22, ice, { literal: true });
-        }
+        const observed = drive.exhaust.lastDrive;
+        const automatic = !armed && (drive.exhaust.message === 'OFF' || drive.exhaust.sampling);
+        const status = drive.exhaust.sampling ? 'READING' : automatic ?
+            (observed === true ? 'LAST: OPEN DRIVE' : observed === false ? 'LAST: CLOSE DRIVE' : 'UNKNOWN') :
+            drive.exhaust.message;
+        cv.text(armed ? 'ON' : automatic ? 'AUTO' : 'OFF', 442, 448, 34, armed ? bg : white, { align: 'center', literal: true });
+        cv.text(status, 538, 448, 22, ice, { literal: true });
         target(cv, 55, 383, 742, 124, () => drive.toggleExhaust(), 'exhaustFlap', 10);
         cv.roundRect(1290, 398, 260, 96, 18, '#173448');
         cv.text('Settings', 1420, 447, 36, ice, { align: 'center', literal: true });

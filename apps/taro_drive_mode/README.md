@@ -131,7 +131,7 @@ HUD와 MAP은 같은 [VI/MD 스냅샷](vehicle.js), [P/R/N 타일 및 단계 밝
 - BENCH → Speed Camera → Speed + Signal로 신호·과속 복합 단속 표지를 확인한다. MAP과 HUD에서 각각 카메라를 활성화하고 두 Force Preview는 끈다. 경고 점멸은 기존 +4km/h와 500ms 주기를 공유한다. MAP은 원본 배경 기준 X 246, Y 25에 28×12 표시를 두 색상에 한 번씩 합성한다. HUD는 51×53 전용 배경을 사용한다.
 - 실차에서는 Settings → Developer Mode → Debug UI / Logs → Summary에서 Last camera icon ID를 확인한다. 현재 세션의 마지막 유효한 카메라 이벤트에서 확인한 리소스 ID다. 일반 단속과 복합 단속을 각각 대조하기 전에는 실차 복합 단속 ID 목록을 비워 둔다. 같은 ID가 두 유형에 사용되면 추가 신호 확인이 필요하다. 경로, URL, 아이콘 픽셀이나 지도 타일을 수집하지 않는다.
 
-- 출력할 계기판 또는 HUD의 메인 스위치를 켠 뒤 각 Settings → Speed Camera에서 해당 화면을 활성화한다. 초기값은 둘 다 OFF다. MAP은 600m 이내에서 제한속도 +4km/h부터 정상(흰색)과 경고(빨간색)를 500ms 간격으로 전환한다. HUD는 51×53 원본 크기로 1~600m에서 표시하고 +4km/h부터 500ms마다 기본/경고 색상을 교대한다. 5~160km/h의 5단위 셀만 사용한다.
+- 출력할 계기판 또는 HUD의 메인 스위치를 켠 뒤 각 Settings → Speed Camera에서 해당 화면을 활성화한다. Speed Camera 기본값은 계기판 ON, HUD OFF다. MAP은 600m 이내에서 제한속도 +4km/h부터 정상(흰색)과 경고(빨간색)를 500ms 간격으로 전환한다. HUD는 51×53 원본 크기로 1~600m에서 표시하고 +4km/h부터 500ms마다 기본/경고 색상을 교대한다. 5~160km/h의 5단위 셀만 사용한다.
 - Cluster Settings → Speed Camera → MAP Scale (%)의 기본값 100은 전체 표지와 거리, 아이콘, 진행 바를 300×62 원본 좌표에 1:1로 합성한다. 이전에 저장한 배율은 이 항목에서 100으로 맞춘다.
 - HUD의 제한속도는 (4,5)에 42×42 원본 셀을 배치한다. 거리와 m은 1px 간격으로 묶고 X=floor((51−전체 폭)/2)로 중앙 정렬한다. 거리 숫자 Y=40, m Y=43으로 하단을 Y=50에 맞춘다.
 - MAP X/Y에서 0은 Shift Light를 따른다. HUD Settings → Speed Camera에서 X(왼쪽 끝, -119~504)와 Y(중심)를 저장한다. X 1은 가시창의 첫 픽셀이며 1칸은 1px이다. X 0은 왼쪽 1px, X -1은 왼쪽 2px다. 기본 X 2, Y 253은 전체 타깃의 좌상단 (121,327)에 해당한다. 구버전의 오른쪽 끝 X 57 이상은 56을 빼면 같은 위치다. Y -72~351은 480px 전체 타깃에서 53px 레이어가 잘리지 않는 범위다. BENCH 가시창 안에 완전히 들어오는 Y는 26~253이다. 왼쪽에서 Y 109 이상은 순정 속도 영역과 겹칠 수 있어 정차 상태에서 Force Preview로 확인한다. MAP은 오른쪽 X 690 기준으로 기본 100%에서 300×62 전체를 배치하며 좌표·숫자 보정과 미리보기를 유지한다. BENCH의 MAP X/Y는 현재 표시 좌표에서 방향키로 1px씩 조정하며, 0을 입력하면 Shift Light 위치를 다시 따른다. MAP Force Preview에서 Preview Distance (m)를 0~600으로 지정한다. 0m는 최대 길이, 600m는 최소 길이다. BENCH에서는 숫자를 입력하고 Enter로 적용한다. MAP Scale은 50~150%이며 레이어 크기로 조정한다. MAP 기본 X는 695, Distance Y는 -1, m 보정은 Y +3, 간격 4px이다. 기존 MAP 높이 설정은 보존만 한다. HUD는 assets/speedlimit/hud의 PNG 또는 WebP 및 JSON cell을 빌드 시 패킹한다. 기본/경고 53px 레이어를 캐시하고 점멸 시 가시성만 바꾼다.
@@ -150,7 +150,7 @@ Cluster Settings / HUD Settings → Shift Light. 각 화면의 기존 출력 스
 | MAP Shift Light / HUD Shift Light | ON / ON | 화면별 독립 스위치 |
 | Auto Mode Enabled | OFF | 확인된 D 또는 자동 S |
 | Manual Mode Enabled | ON | 기존 M 및 Paddle 판정 |
-| P Mode Enabled | OFF | 실제 P 신호에서만 독립 적용 |
+| P Mode Enabled | ON | 실제 P 신호에서만 독립 적용 |
 | Test Mode | OFF | MAP·HUD 공통. 실제 RPM에 따라 500부터 점등, 1000부터 적색, 1200부터 점멸한다. 끄면 기존 RPM 설정이 즉시 적용된다. |
 | Position Preview | 화면별 OFF | 해당 화면에만 0번 테두리를 고정. RPM·프로그램·점멸 및 개별 Shift Light 스위치보다 우선. 해제 즉시 현재 단계로 복귀 |
 
@@ -180,9 +180,9 @@ Shift Light 설정은 Bench 재시작 시에도 유지된다. 전용 기본값�
 
 ## Exhaust Flap · 0.1.61
 
-로컬 설치본의 MAIN → Exhaust Flap에서 ON으로 개방 제어를 요청하고 OFF로 이 앱의 제어권을 순정 DME에 반환한다. OEM에서는 순정 주행 조건이 플랩 위치를 결정한다. 시동·앱 재시작 후 항상 OFF로 시작하며 저장된 ON을 자동 적용하지 않는다. 차량 제어용 OPEN과 OEM만 사용하고 자동 시동/정지 설정은 건드리지 않는다. 배기 관련 파일 로그는 생성하지 않는다.
+로컬 설치본의 MAIN → Exhaust Flap에서 ON으로 개방 제어를 요청하고 OFF로 이 앱의 제어권을 순정 DME에 반환한다. OEM에서는 순정 주행 조건이 플랩 위치를 결정한다. 시동·앱 재시작 후 시동 신호가 확인되면 READ DME와 같은 읽기 전용 조회를 한 번 수행한다. AUTO 옆에 마지막 개방/닫힘 구동 결과나 UNKNOWN을 표시한다. 기계적 각도와 제어권은 구분하며 저장된 ON을 자동 적용하지 않는다. 차량 제어용 OPEN과 OEM만 사용하고 자동 시동/정지 설정은 건드리지 않는다. 배기 관련 파일 로그는 생성하지 않는다.
 
-CHECK → FLAP TEST → READ DME는 P 확인 후 읽기만 수행한다. 인덱스/계열/피드백을 표시한다. 실차에서 확인한 기능은 [참조 패키지](../../docs/EXHAUST_FLAP_AND_GENTLEMAN.md)이며 이 앱의 실차 적용 결과는 미검증이다. 점화 상태가 불명확하거나 진단 응답이 없으면 제어를 중단한다. 통신이 끊기거나 앱이 강제 종료되면 OEM 반납 응답을 확인할 수 없다. 확인되지 않은 상태는 UNKNOWN으로 처리한다.
+CHECK → FLAP TEST → READ DME는 기어 위치와 무관하게 읽기만 수행한다. 테스트 화면 활성, 세션 연결, 시동 확인 및 제어 OFF가 필요하다. TEST 100%와 TEST 50%는 기어 신호와 무관하게 계기판 모의 아이콘만 10초간 표시하며 차량에 명령을 보내지 않는다. 인덱스/계열/피드백을 표시한다. READ DME와 수동 OPEN은 식별값과 플랩 피드백으로 계열을 확인한다. SW 버전은 조회하지 않는다. READ DME만으로 제어권을 얻지 않는다. DME8의 %는 구동 출력률이며 기계적인 개방률은 미확인이다. 실차에서 확인한 기능은 [참조 패키지](../../docs/EXHAUST_FLAP_AND_GENTLEMAN.md)이며 이 앱의 실차 적용 결과는 미검증이다. 점화 상태가 불명확하거나 진단 응답이 없으면 제어를 중단한다. 통신이 끊기거나 앱이 강제 종료되면 OEM 반납 응답을 확인할 수 없다. 확인되지 않은 상태는 UNKNOWN으로 처리한다.
 
 ### 표시와 위치
 
@@ -191,11 +191,11 @@ Cluster Settings → Exhaust Icon에서 X 600–769, Y 360–442, Width 21–84�
 | 상태 | 확인 조건 | MAP Detail / Compact |
 |---|---|---|
 | OPEN | 구형 제어 ACK, 구동률 및 지령값 확인 | 흰색 100% |
-| OPEN ACK | 신형 제어 ACK 및 정상 위치 응답. 물리적 완전 개방은 미확인 | 흰색 100% |
+| OPEN ACK | 신형 제어 ACK 및 정상 위치 응답. 물리적 완전 개방은 미확인 | 회색 50% |
 | OEM | 이 세션의 제어권 반납 요청에 일치하는 긍정 응답 | 흰색 50% |
-| UNKNOWN | 초기, 미수신, 미지원, 끊김 | OFF 흰색 50% |
+| UNKNOWN | 초기, 미수신, 미지원, 끊김 | 회색 50% |
 
-OPEN과 OEM은 BENCH에서 모의 상태로 확인한다. 장치 응답만으로 실제 각도를 확정하지 않는다. 아이콘을 숨기는 기존 영역 충돌 및 범위 검사는 유지한다.
+초기 조회 또는 수동 READ DME로 확인한 DME8 개방 구동률(10±5%)은 CHECK를 닫아도 마지막 조회 결과로 유지한다. 재조회, 제어 상태 변경, 연결 손실, 시동 종료 또는 세션 중단 시 폐기한다. 수동 조회는 제어를 시작하지 않는다. OEM 상태에서 추가 진단 폴링은 하지 않는다. 닫힘과 상태 미확인은 회색(흰색 50%)으로 표시한다. OPEN과 OEM은 BENCH에서 모의 상태로 확인한다. 장치 응답만으로 실제 각도를 확정하지 않는다. 아이콘을 숨기는 기존 영역 충돌 및 범위 검사는 유지한다.
 
 ### 진단 동작과 모의 검증
 
@@ -238,7 +238,7 @@ Cluster Settings → [Gear X Offset](GEAR.md)에서 Gear Number X(자동·패들
 
 사용자가 G02에서 기존 MAP 아이콘과 순정 우측 BC·미디어·안내 동시 표시 및 HUD 위치를 확인했다. 0.1.13는 계기판에서 MAP만 사용한다. [상세 표시·신호·BENCH](DETAIL.md)와 [검증 보고서](VALIDATION.md)를 참고한다.
 
-계기판을 켜고 Cluster Settings에서 MAP Detail Widget을 켠다. BMW 및 두 스마트폰 안내의 비활성이 확인되면 상세가 표시된다. CHECK → Summary → Next에서 안내와 기어 상태를 확인한다. 기본값은 축소 Engine이다. MAP을 사용할 수 없으면 계기판 자체 표시를 해제한다.
+계기판을 켜고 Cluster Settings에서 MAP Detail Widget을 켠다. BMW 및 두 스마트폰 안내의 비활성이 확인되면 상세가 표시된다. CHECK → Summary → Next에서 안내와 기어 상태를 확인한다. MAP Detail Widget은 기본 ON이다. MAP을 사용할 수 없으면 계기판 자체 표시를 해제한다.
 
 ## 계기판 하단 Drive Mode
 
@@ -271,7 +271,7 @@ MAIN의 왼쪽은 각 표시의 독립 토글, 오른쪽은 대상별 설정이�
 
 | 대상 | 키 | 메뉴 | 기본 | 허용값 |
 |---|---|---|---:|---|
-| Cluster Settings | clusterDetail | MAP Detail Widget | OFF | ON/OFF |
+| Cluster Settings | clusterDetail | MAP Detail Widget | ON | ON/OFF |
 | Cluster Settings | clusterAuto | Auto Compact on Guidance | ON | ON/OFF |
 | Cluster Settings | clusterIcon | MAP Drive Mode Icon | ON | ON/OFF |
 | HUD Settings | hudX | Drive Mode Position X | 58 | -120–149 |
