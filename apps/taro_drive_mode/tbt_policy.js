@@ -37,7 +37,8 @@ function planLayers(doc, sample, settings) {
     }
     function turn(id, tag, direction) {
         if (sample.live) {
-            if (direction) add(id, block(doc, settings, id, tag), { direction, artwork: direction,
+            if (direction) add(id, block(doc, settings, id, tag), { direction,
+                artwork: (id === 'turnNow' ? sample.artwork : sample.nextArtwork) || direction,
                 exitNo: id === 'turnNow' ? sample.exitNo : sample.nextExit });
             return;
         }

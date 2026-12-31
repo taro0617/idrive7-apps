@@ -50,6 +50,7 @@ const render = changes => {
     return scene.compose(settings);
 };
 const first = render({});
+const initialPixels = Buffer.from(first.rgba);
 assert.strictEqual(first.rgba.length, 224400);
 assert.strictEqual(draws.length, 7);
 assert.strictEqual(render({}), first);
@@ -58,11 +59,11 @@ const seen = new Set();
 for (const name of ['over', 'under', 'tunnel', 'json']) {
     const out = render({ hudTbtSampleIcon: name });
     assert.deepStrictEqual(draws, ['turnNow']);
-    if (name === 'json') assert.deepStrictEqual(out.rgba, first.rgba);
+    if (name === 'json') assert.deepStrictEqual(out.rgba, initialPixels);
     else {
         const icon = scene.images[name];
         assert.deepStrictEqual([icon.iw, icon.ih], [126, 126]);
-        assert(!out.rgba.equals(first.rgba));
+        assert(!out.rgba.equals(initialPixels));
         seen.add(require('crypto').createHash('sha256').update(out.rgba).digest('hex'));
     }
 }
@@ -284,6 +285,7 @@ console.log('PASS TBT timing, stale callbacks, lane windows, cache, fonts, layou
     const live = new TbtPreview(stream.sample);
     const style = { get: key => key === 'hudTbtCount' ? '24' : settings.get(key) };
     const scene = live.compose(style);
+    const beforeLanes = Buffer.from(scene.rgba);
     assert(live.rows.masks.size > 0);
     assert.strictEqual(live.compose(style), scene);
     const { LaneRows } = require(dir + 'tbt_lanes');
@@ -304,7 +306,7 @@ console.log('PASS TBT timing, stale callbacks, lane windows, cache, fonts, layou
     stream.lanes(false, {rows:[]});
     assert.deepStrictEqual(stream.sample.laneRows, []);
     live.updateLive(stream.sample);
-    assert.notDeepStrictEqual(live.compose(style).rgba, scene.rgba);
+    assert.notDeepStrictEqual(live.compose(style).rgba, beforeLanes);
     stream.lanes(false, own);
     stream.receive(turn(4));
     assert.strictEqual(stream.sample.laneRows.length, 0);
@@ -379,4 +381,99 @@ console.log('PASS TBT timing, stale callbacks, lane windows, cache, fonts, layou
     live.clear();
     assert.strictEqual(live.circles.size, 0);
     console.log('PASS native roundabout sides, angles, exit-number dirty key, invalid values and bounded circle cache');
+}
+
+// The personal Draft pack is optional. Missing artwork must resolve to the
+// same stock TARO symbol as a clean source-only installation.
+{
+    const { decodeDart, firstTurn } = require(dir + 'tbt_guidance');
+    const { names } = require(dir + 'camera');
+    const signal = (direction, d) => ({ [names.cell]: { intersection: {
+        direction, [names.formatted]: { distance:String(d), unit:4 }
+    } } });
+    const sample = firstTurn({ [names.view]: [{ [names.events]: [signal(2, 80), signal(5, 140)] }] });
+    const scene = new TbtPreview(sample);
+    const now = r => planLayers(scene.doc, r, settings).find(v => v.id === 'turnNow');
+    const a = now(sample);
+    assert(a && sample.current === 'LEFT');
+    const list = planLayers(scene.doc, sample, settings);
+    const then = list.find(v => v.id === 'turnNext');
+    assert(then && sample.next === 'RIGHT');
+    const defaultLeft = scene.images.LEFT;
+    const personal = scene.draft;
+    scene.draft = null;
+    const generic = scene.draw(a);
+    assert(generic && defaultLeft);
+    scene.draft = { 'A:LEFT': [68, 'wrong size'] };
+    assert.deepStrictEqual(scene.draw(a), generic);
+    scene.draft = personal;
+    assert(scene.draw(now(decodeDart(signal(255, 150)))), 'Unrecognised turn retains follow dot');
+    if (personal) {
+        for (const part of [a, then]) {
+            const symbol = (part.id === 'turnNow' ? 'A:' : 'B:') + part.payload.artwork;
+            const encoded = personal[symbol];
+            const tile = scene.draw(part);
+            assert(tile && encoded, symbol);
+            assert.strictEqual(tile.iw, encoded[0]);
+            assert(tile.rgba.equals(Buffer.from(encoded[1], 'base64')), symbol + ' pixel by pixel');
+            assert.strictEqual(scene.draw(part).rgba, tile.rgba);
+        }
+        assert(!scene.draw(a).rgba.equals(generic.rgba), 'Live must not draw the procedural left arrow');
+        for (const side of ['LEFT', 'RIGHT']) for (const key of Object.keys(scene.images)) {
+            if (!key.startsWith('CIRCLE_' + side + '_')) continue;
+            const turn = scene.draw({ id:'turnNow', rect:a.rect, payload:{direction:key, artwork:key, exitNo:3} });
+            assert(turn && turn.rgba.length > 0);
+            assert(scene.glyphs.size <= 6);
+        }
+        console.log('PASS personal Draft 02 turnNow LEFT and turnNext RIGHT exact packaged pixels, invalid/missing tiles use Kit fallback');
+    }
+    scene.clear();
+    assert.strictEqual(scene.glyphs.size, 0);
+}
+
+{
+    const output = require(dir + 'tbt_output');
+    const preview = new TbtPreview();
+    const options = Object.assign({}, values);
+    const prefs = { get: key => options[key] };
+    const layers = new Map();
+    let panel, patch, serial = 0;
+    const strip = { layers, show(client, id, place, src, token) {
+        layers.set(id, Object.assign({ ref: 1, visible: true, token }, place));
+        panel = Buffer.from(src.rgba);
+        return true;
+    } };
+    const client = { pixels(ref, rects, data) {
+        patch = data.length;
+        let offset = 0;
+        for (const r of rects) {
+            for (let y = 0; y < r.h; y++) {
+                data.copy(panel, ((r.y + y) * 330 + r.x) * 4, offset, offset + r.w * 4);
+                offset += r.w * 4;
+            }
+        }
+        assert.strictEqual(offset, data.length);
+        return true;
+    } };
+    function submit(changes) {
+        Object.assign(options, changes);
+        const pixels = preview.compose(prefs);
+        patch = 0;
+        assert(output.upload(strip, client, output.frameAt(preview.doc.canvas.box, pixels,
+            { x: 0, y: 0, width: 800, height: 480 }, ++serial)));
+        assert(panel.equals(new TbtPreview().compose(prefs).rgba));
+    }
+    submit({ hudTbtPreset: '80' });
+    assert(!patch);
+    submit({ hudTbtPreset: '79' });
+    assert(patch && patch < panel.length);
+    console.log('PASS 80m -> 79m partial upload', patch, 'of', panel.length, 'bytes');
+    submit({ hudTbtPreset: '100' });
+    submit({ hudTbtPreset: '99' });
+    submit({ hudTbtNowX: 5, hudTbtLane2Visible: false });
+    submit({ hudTbtNowX: -8, hudTbtLane2Visible: true });
+    layers.clear();
+    submit({ hudTbtPreset: '98' });
+    assert(!patch);
+    console.log('PASS partial frames match full redraw, move, hide, restore, reconnect');
 }

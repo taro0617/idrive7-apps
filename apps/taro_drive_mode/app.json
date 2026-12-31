@@ -2,7 +2,7 @@
   "id": "taro_drive_mode",
   "title": "Drive Mode",
   "vendor": "taro",
-  "version": "0.1.88",
+  "version": "0.1.90",
   "loggingId": "TD01",
   "description": "Driving mode overlays and an optional, vehicle-gated exhaust flap request.",
   "autostart": true,

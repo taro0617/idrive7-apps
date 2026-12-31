@@ -65,3 +65,5 @@ someip-index*.json
 /oem-assets/
 /firmware/
 **/oem-images/
+# Local HUD design proof. Keep Draft artwork out of source and public release.
+/apps/taro_drive_mode/tbt/draft02.json

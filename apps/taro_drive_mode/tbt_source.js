@@ -6,7 +6,8 @@ function loadFixture(db, live) {
     const art = live ? { layers: db.json('live.json') } : db.json('mock.json');
     if (doc.schema !== 'taro.hud.tbt' || doc.version !== 3 ||
         doc.canvas.origin !== 'box-top-left' || doc.canvas.unit !== 'px') throw Error('TBT preset');
-    return { doc, art, masks: db.json('lanes.json') };
+    const draft = db.has('draft02.json') ? db.json('draft02.json') : null;
+    return { doc, art, draft, masks: db.json('lanes.json') };
 }
 
 function decodeSample(sample) {

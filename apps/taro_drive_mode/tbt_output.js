@@ -10,7 +10,18 @@ function frameAt(box, pixels, area, revision) {
 }
 
 function upload(strip, client, frame) {
-    return strip.show(client, 'hud_box', frame.place, frame.pixels, frame.token);
+    const layer = strip.layers.get('hud_box');
+    const patch = frame.pixels.patch;
+    if (patch && layer && layer.visible && layer.tbtRevision === patch.base &&
+        ['x', 'y', 'w', 'h', 'opacity'].every(key => layer[key] === frame.place[key]) &&
+        client.pixels(layer.ref, patch.rects, patch.data)) {
+        layer.token = frame.token;
+        layer.tbtRevision = frame.pixels.revision;
+        return true;
+    }
+    if (!strip.show(client, 'hud_box', frame.place, frame.pixels, frame.token)) return false;
+    strip.layers.get('hud_box').tbtRevision = frame.pixels.revision;
+    return true;
 }
 
 module.exports = { frameAt, upload };

@@ -71,12 +71,14 @@ function decodeDart(raw) {
     }
     const currentMetres = Number.isFinite(distance) ? Math.round(distance) : null;
     const current = symbol(kind, body);
+    const artwork = kind === 'laneChange' && current.indexOf('BRANCH_') === 0 ?
+        current.replace('BRANCH_', 'CHANGE_') : current;
     const exitNo = kind === 'roundabout' && current !== 'FOLLOW' &&
         Number.isInteger(body.exitNumber) && body.exitNumber > 0 && body.exitNumber < 100 ? body.exitNumber : null;
     if (!Object.keys(body).length) return null;
     const d = body.distanceToDestination;
     const uid = Number.isInteger(body.uid) && body.uid >= 0 ? body.uid : null;
-    return { live: true, current, exitNo, currentMetres, street, laneRows: [], uid,
+    return { live: true, current, artwork, exitNo, currentMetres, street, laneRows: [], uid,
         remaining: Number.isFinite(d) && d >= 0 && d < 0xffffffff ? d : null };
 }
 
@@ -93,6 +95,7 @@ function addNext(first, second) {
     if (gap === null || gap < 0 || gap > 150 ||
         (gap === 0 && first.current === second.current && first.street === second.street)) return first;
     first.next = second.current;
+    first.nextArtwork = second.artwork;
     first.nextExit = second.exitNo;
     first.nextMetres = precise === null ? null : Math.round(precise);
     return first;
@@ -280,7 +283,8 @@ class LiveGuidance {
         }
         this.laneTurn = this.rows.length ? identity : null;
         const last = this.sample;
-        if (next === last || (next && last && last.laneRows === this.rows && next.current === last.current &&
+        if (next === last || (next && last && last.laneRows === this.rows && next.current === last.current && next.artwork === last.artwork &&
+            next.nextArtwork === last.nextArtwork &&
             next.currentMetres === last.currentMetres && next.street === last.street &&
             next.exitNo === last.exitNo && next.nextExit === last.nextExit &&
             next.next === last.next && next.nextMetres === last.nextMetres)) return;

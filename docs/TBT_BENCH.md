@@ -175,3 +175,17 @@ cmp apps/taro_drive_mode/tbt/preview.json ../resource/tbt/draft_02/tmp/taro_hud_
 ### 새 세션에 붙여 넣을 요청
 
 > AGENTS.md, docs/TBT_BENCH.md, docs/TBT_ARCHITECTURE.md와 apps/taro_drive_mode/README.md를 먼저 읽고 현재 Git 상태와 앱 버전을 확인해. Draft 02와 앱 P단 Preview는 JSON으로 연결된 별도 환경이야. 먼저 저장 프리셋으로 현재 화면을 재현하고 이번 요청에 필요한 블록만 수정해. 기존 Kit, 사용자 원본과 저장값을 보존해. Mock은 실차 신호에 사용하지 말고 빌드·테스트 결과와 화면을 report에 기록해.
+
+<a id="draft-02-local"></a>
+## Draft 02 개인 이미지와 Live 연결
+
+개인용 작업 폴더에서 current/02_left.png를 교체하면 현재 좌회전, next/02_left.png를 교체하면 다음 좌회전이 바뀐다. 좌·우회전, 가벼운 회전, 급회전, 유턴은 01~09 접두어 순서를 유지한다. 추가 경로에서는 명시된 extra 파일명으로 읽는다. 차선 배치는 도로 그림에 미리 고정하지 않는다. 정지 예시와 실제 주행에서 별도의 차량 신호 입력으로 조합한다.
+
+~~~sh
+DRAFT="../resource/tbt/draft_02"
+python3 kit/tools/prepare_taro_draft.py "$DRAFT"
+./build.sh
+node kit/tools/test_taro_tbt.js
+~~~
+
+Pillow가 있는 개발용 Python을 사용한다. 숫자 및 한글은 기존 faces.json 경로를 사용한다. 투명 PNG가 없는 역할이나 매핑 키는 기본 코드 기호로 대체한다. 요청한 경로에 lane 부품을 교체하면 기존 prepare_taro_mock.py의 prepare_lanes도 다시 실행한다. 일반 이동 이미지는 제조사 카탈로그, 레퍼런스 웹 페이지 및 실차 사진을 읽지 않는다. 새 폴더에서 다시 빌드할 때 Draft 원본과 전처리 단계를 먼저 확인한다. 로컬 아트는 개인 검토용이며 공개 패키지와 Git에서 제외한다. 초기에 차량 경로가 보일 때 실시간 사용자 아이콘 비교는 정차 상태에서 진행한다.

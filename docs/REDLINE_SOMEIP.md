@@ -4,7 +4,7 @@
 
 - [글로벌 2.2.13](https://github.com/cauliflowermossgrape/idrive7-apps/tree/0a5f8bb27199cd17b13198de098e7e539512096f/apps/redline) · `0a5f8bb27199`
 - [한국형 1.7.74](https://github.com/jaimeen77-cmyk/apps/tree/ce862d49780c418592284796f8c8391274b2ca1b/apps/cluster_redline) · `ce862d49780c`
-- TARO 0.1.88 · [app.json](../apps/taro_drive_mode/app.json), [서비스 소유자](../apps/taro_drive_mode/services.js)
+- TARO 0.1.89 · [app.json](../apps/taro_drive_mode/app.json), [서비스 소유자](../apps/taro_drive_mode/services.js)
 
 ## 실제 내비게이션 수신 경로
 

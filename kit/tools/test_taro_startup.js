@@ -50,7 +50,19 @@ class Renderer extends EventEmitter {
         assert(this.layers.has(key) && rgba.length);
         const item = this.layers.get(key);
         item.writes = (item.writes || 0) + 1;
-        if (item.target === 'hud' && item.iw > 300) item.outline = rgba;
+        if (item.target === 'hud' && item.iw > 300) {
+            if (!rect) item.outline = Buffer.from(rgba);
+            else {
+                let offset = 0;
+                for (const r of rect) {
+                    for (let y = 0; y < r.h; y++) {
+                        rgba.copy(item.outline, ((r.y + y) * item.iw + r.x) * 4, offset, offset + r.w * 4);
+                        offset += r.w * 4;
+                    }
+                }
+                assert.strictEqual(offset, rgba.length);
+            }
+        }
         if (item.target === 'hud' && item.iw === 98) item.sprite = rgba;
         recordLetter(item);
         frames.push(item.target);
@@ -941,7 +953,14 @@ async function test() {
         { directionsToFollow: ['STRAIGHT_ON', 'SLIGHT_LEFT'], isHighlighted: true },
         { directionsToFollow: ['UTURN_RIGHT'], otherDirections: ['RIGHT'], isHighlighted: true }
     ], laneMarkers: [1, 2, 2, 1], recommendedCarPositionLaneIndex: 1 };
-    const laneSample = {rows:[row, {lanes:[{directionToFollow:5}]}]};
+    const laneSample = { rows: [row, {
+        lanes: [
+            {otherDirections:['LEFT']},
+            {directionsToFollow:['LEFT', 'UTURN_LEFT'], isHighlighted:true},
+            {directionsToFollow:['STRAIGHT_ON'], isHighlighted:true},
+            {otherDirections:['RIGHT','STRAIGHT_ON']}
+        ], laneMarkers:[1, 2, 2, 2, 1], recommendedCarPositionLaneIndex:1
+    }] };
     const blankRoad = Buffer.from(liveTurn.outline);
     const writes = liveTurn.writes;
     liveNav.handlers[provider]('NONE');

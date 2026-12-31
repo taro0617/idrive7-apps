@@ -1,8 +1,10 @@
-# Drive Mode 0.1.88
+# Drive Mode 0.1.89
 
 [TBT 벤치 실행 · JSON 반영 · 다음 세션 인수인계](../../docs/TBT_BENCH.md)
 
-## HUD 실시간 TBT · 0.1.88
+## HUD 실시간 TBT · 0.1.89
+
+[Draft 02 차내 이미지 준비](../../docs/TBT_BENCH.md#draft-02-local). 현재 회전과 다음 회전은 각각 current와 next 폴더의 개인용 자산을 우선하고 빠진 기호는 TARO의 코드 도형으로 표시한다. OFF/종료 시 검토 캐시를 지운다.
 
 메인 → **[H] Settings → [H] Display Mode → ON** 후 **[H] TBT → TBT ON / OFF (Live)** 를 켠다. 기본 OFF이며 설정을 저장한다. Box는 위치만 확인하는 기능이다. 정차 Mock과 Live는 별도로 조작한다.
 

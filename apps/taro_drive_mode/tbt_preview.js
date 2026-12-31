@@ -12,6 +12,10 @@ const { flatten } = require('./tbt_composite');
 function fitArrow(image, box) {
     if (!image) return null;
     const side = Math.min(box.width, box.height, image.iw);
+    if (side === image.iw && side === image.ih) {
+        return { iw: side, ih: side, rgba: image.rgba, x: Math.floor((box.width - side) / 2),
+            y: Math.floor((box.height - side) / 2) };
+    }
     const rgba = Buffer.alloc(side * side * 4);
     for (let y = 0; y < side; y++) {
         const offset = Math.floor((y + .5) * image.ih / side) * image.iw;
@@ -31,8 +35,10 @@ class TbtPreview {
     constructor(live) {
         this.text = new HudText();
         const db = this.text.data;
-        const { doc, art, masks } = loadFixture(db, !!live);
+        const { doc, art, draft, masks } = loadFixture(db, !!live);
         this.doc = doc;
+        this.draft = draft;
+        this.glyphs = new Map();
         this.circles = new Map();
         this.rows = new LaneRows(masks);
         this.cache = new BlockCache();
@@ -71,6 +77,7 @@ class TbtPreview {
         this.cache.clear();
         this.rows.masks.clear();
         this.circles.clear();
+        this.glyphs.clear();
         this.text.pages.clear();
         this.last = null;
         this.signature = null;
@@ -86,7 +93,13 @@ class TbtPreview {
             this.circles.set(key, { iw: 80, ih: 80, rgba: bytes });
         }
         const tile = fitArrow(this.circles.get(key), rect);
-        if (!exitNo || tile.iw < 40) return tile;
+        return this.number(tile, exitNo);
+    }
+
+    number(tile, exitNo) {
+        if (!tile || !exitNo || tile.iw < 40) return tile;
+        // Never write a number into a shared glyph.
+        tile.rgba = Buffer.from(tile.rgba);
         // Small plain exit numerals. No font page or new sprite per exit.
         const chars = String(exitNo);
         const size = Math.max(1, Math.floor(tile.iw / 40));
@@ -105,10 +118,33 @@ class TbtPreview {
         return tile;
     }
 
+    // Live and stationary preview both resolve private art by manoeuvre,
+    // never by the position of an entry in the event list.
+    draftIcon(id, name) {
+        if (!this.draft || !name) return null;
+        const key = (id === 'turnNow' ? 'A:' : 'B:') + name;
+        if (this.glyphs.has(key)) return this.glyphs.get(key);
+        const tile = this.draft[key];
+        if (!Array.isArray(tile) || !Number.isInteger(tile[0]) || tile[0] < 1 || tile[0] > 160 ||
+            typeof tile[1] !== 'string' || tile[1].length > 140000) return null;
+        const n = tile[0], rgba = Buffer.from(tile[1], 'base64');
+        if (rgba.length !== 4 * n * n) return null;
+        const image = { iw: n, ih: n, rgba };
+        if (this.glyphs.size === 6) this.glyphs.delete(this.glyphs.keys().next().value);
+        this.glyphs.set(key, image);
+        return image;
+    }
+
     draw(part) {
         const { id, payload: p, rect } = part;
-        if (p.artwork && p.artwork.indexOf('CIRCLE_') === 0) return this.circle(p.artwork, rect, p.exitNo);
-        if (p.direction) return fitArrow(this.images[p.artwork || id], rect);
+        if (p.direction) {
+            const key = p.artwork || String(p.direction).toUpperCase();
+            const personal = this.draftIcon(id, key);
+            if (personal) return this.number(fitArrow(personal, rect), p.exitNo);
+            if (key.indexOf('CIRCLE_') === 0) return this.circle(key, rect, p.exitNo);
+        }
+        if (p.direction) return fitArrow(this.images[p.artwork] || this.images[p.direction] ||
+            (!p.artwork && this.images[id]), rect);
         if (p.formatted) return this.text.distance(p.formatted, rect, p.size, p.weight, p.gray, p.face);
         if (p.row) return this.rows.draw(p.row, rect, p.options, p.rule);
         if (id === 'street') return this.text.street(p.text, rect, p);
@@ -126,7 +162,7 @@ class TbtPreview {
         const box = this.doc.canvas.box;
         if (box.width !== 330 || box.height !== 170 || box.x !== 230 || box.y !== 80) throw Error('TBT viewport');
         this.last = !plan.length ? null : flatten(box, plan, part =>
-            this.cache.tile(part.id, part.token, () => this.draw(part)));
+            this.cache.tile(part.id, part.token, () => this.draw(part)), this.last);
         this.signature = signature;
         return this.last;
     }
