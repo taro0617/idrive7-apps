@@ -3,10 +3,11 @@
 // Host-only. Load with NODE_OPTIONS=--require=... in the existing BENCH.
 // Its /signals endpoint already forwards values to run-app.js over IPC.
 const path = require('path');
-const { definitions } = require('../../dist/taro_drive_mode/source/javascript/services');
+const laneFields = require('../../dist/taro_drive_mode/source/javascript/services');
+const { definitions } = laneFields;
 const camera = require('../../dist/taro_drive_mode/source/javascript/camera');
 const services = definitions().filter((s) => s.id !== 'FES').map((s) => s.id === 'NAV' ?
-    Object.assign({}, s, { fields: s.fields.concat(camera.names.dart) }) : s);
+    Object.assign({}, s, { fields: s.fields.concat(camera.names.dart, laneFields.lanes, laneFields.provider) }) : s);
 services.push(camera.speedInput);
 
 // Only in the local HU fixture. Send the actual field shapes through the registered handlers.
@@ -94,7 +95,7 @@ module.exports.driveControls = driveControls;
 
 // The following two functions run inside the local BENCH page. Use its
 // existing pushSignals()/values() path, including any slider changes.
-function driveControls() {
+function driveControls(sections, target) {
     const field = (id) => document.getElementById(id);
     const group = field('taro-fixtures');
     const mapRoute = field('taro-route'), hudTbt = field('taro-hud-tbt');
@@ -129,12 +130,48 @@ function driveControls() {
         'clusterCompactModeX', 'clusterCompactModeY',
         'clusterExhaustX', 'clusterExhaustY',
     ]);
+    const expanded = new Set();
+    const groups = new Map();
+    function panel(box, name, label) {
+        if (groups.has(name)) return groups.get(name);
+        const group = document.createElement('details');
+        const heading = document.createElement('summary');
+        heading.textContent = label;
+        heading.style.cssText = 'cursor:pointer;padding:8px 0;color:#80ceff;font-weight:600';
+        group.appendChild(heading);
+        group.open = expanded.has(name);
+        group.ontoggle = () => {
+            if (group.open) expanded.add(name);
+            else expanded.delete(name);
+        };
+        groups.set(name, group);
+        box.appendChild(group);
+        return group;
+    }
+    function append(box, s, row) {
+        let parent = s.section ? panel(box, s.section, s.section) : box;
+        if (s.submenu) parent = panel(parent, s.section + '/' + s.submenu, s.submenu);
+        row.dataset.setting = s.key;
+        parent.appendChild(row);
+    }
     function settings(schema) {
+        groups.clear();
         const visible = schema.filter((item) => !hiddenPositions.has(item.key) &&
             !/^clusterCamera.*Height$/.test(item.key));
-        layoutSettings = visible.filter((item) => item.type === 'number' || item.key === 'clusterBackgroundEnabled' || item.group === 'Shift Light' || item.group === 'Speed Camera');
+        const panels = sections(visible, target === 'map' ? 'cluster' : 'hud');
+        layoutSettings = panels.reduce((acc, p) => acc.concat(p.fields), []).filter((item) => item.type === 'number' || item.key === 'clusterBackgroundEnabled' || item.group === 'Shift Light' || item.group === 'Speed Camera');
         reset.disabled = !layoutSettings.length;
-        return visible;
+        const rows = [];
+        for (const section of panels) {
+            for (const item of section.fields) {
+                const prefix = target === 'hud' ? '[H] ' : '[C] ';
+                const sub = (item.group || '').replace(/^TBT - /, '');
+                const submenu = section.title === '[H] TBT' && sub !== 'Display' ? prefix + sub : '';
+                rows.push(Object.assign({}, item, { section: section.title, submenu,
+                    label: prefix + item.label.replace(/^(HUD|MAP|Cluster) /, '') }));
+            }
+        }
+        return rows;
     }
     grid.onchange = () => { dirty = true; };
     // Keep the signal selectors next to the MAP instead of below all settings.
@@ -159,6 +196,9 @@ function driveControls() {
             sample.CP = { projectedGuidanceActive: mode ? mode === 'CP' : null };
             sample.AA = { projectedGuidanceActive: mode ? mode === 'AA' : null };
         }
+        // Simulated vehicle Guidance uses its own selector, independent of the OEM HUD drawing.
+        const turn = field('taro-turn');
+        if (turn && turn.value) sample.turn = { cue: turn.value, distance: Number(field('taro-metres').value) };
         if (position.value || program.value || stage.value || position.dataset.changed || program.dataset.changed || stage.dataset.changed) {
             const selected = position.value || (position.dataset.changed ? null : 'D');
             const n = selected === 'D' && values.gear;
@@ -236,7 +276,7 @@ function driveControls() {
         };
         return input;
     }
-    return { frame, gridLines, settings, cameraInput };
+    return { frame, gridLines, settings, append, cameraInput };
 }
 
 function mapPage(html, target) {
@@ -245,13 +285,16 @@ function mapPage(html, target) {
         throw new Error('BENCH Vehicle signals hook changed');
     }
     const controls = [
+        ...(target === 'hud' ? [['turn', '[H] BMW Guidance input', [['', 'No injection'], ['INACTIVE', 'End route'],
+            ['LEFT', 'Left'], ['RIGHT', 'Right'], ['STRAIGHT_ON', 'Straight'], ['SLIGHT_LEFT', 'Slight left'], ['SLIGHT_RIGHT', 'Slight right'], ['HARD_LEFT', 'Hard left (135)'],
+                ['HARD_RIGHT', 'Hard right (135)'], ['UTURN_LEFT', 'U-turn left'], ['UTURN_RIGHT', 'U-turn right'], ['NONE', 'Follow route']]]] : []),
         ['camera', 'Speed Camera', [['off', 'OFF'], ['point', 'Point'], ['combined', 'Speed + Signal'], ['start', 'Section Start'], ['end', 'Section End']]],
         ['priority', 'Shift Light', [['', 'Vehicle RPM'], ['on', 'ON'], ['off', 'OFF']]],
         ['exhaust', 'Exhaust Flap (preview)', [['UNKNOWN', 'UNKNOWN'], ['OPEN', 'OPEN'], ['OEM', 'OEM']]],
         ['position', 'Gear Position', [['', 'No sample'], ['D', 'D'], ['P', 'P'], ['R', 'R'], ['N', 'N']]],
         target === 'hud' ?
-            ['hud-tbt', 'OEM TBT sample (BENCH only)', [['INACTIVE', 'OFF'], ['ACTIVE', 'ON'], ['', 'Unknown']]] :
-            ['route', 'MAP Route Guidance', [['INACTIVE', 'OFF'], ['ACTIVE', 'BMW ON'],
+            ['hud-tbt', '[H] OEM TBT sample (BENCH only)', [['INACTIVE', 'OFF'], ['ACTIVE', 'ON'], ['', 'Unknown']]] :
+            ['route', '[C] Route Guidance', [['INACTIVE', 'OFF'], ['ACTIVE', 'BMW ON'],
                 ['CP', 'CarPlay ON'], ['AA', 'Android Auto ON'], ['', 'Unknown']]],
         ['program', 'Gear Program', [['', 'No sample'], ['DUNKELSCHALTUNG', 'Auto D'], ['paddle', 'Auto D + Paddle Manual'], ['M_MINUS_PROGRAMM', 'Manual D'], ['S_MINUS_PROGRAMM', 'Sport S']]],
         ['stage', 'Drive Logic', [['', 'Hidden'], ['_1', 'DL 1'], ['_2', 'DL 2'], ['_3', 'DL 3']]],
@@ -260,16 +303,20 @@ function mapPage(html, target) {
         options.map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('') +
         '</select></label>').join('');
     return html.replace('<div id="sliders">', '<div id="taro-fixtures">' + controls +
+        (target === 'hud' ? '<label class="srow">[H] TBT distance (m)<input id="taro-metres" type="number" min="0" max="99999" value="250"></label>' : '') +
         ['Limit (km/h)', 'Speed (km/h)', 'Distance (m)'].map((title, i) =>
             '<label class="srow">' + title + '<input type="number" min="0" id="taro-cam' + i +
             '" value="' + [80, 84, 600][i] + '"></label>').join('') +
         '<button type="button" id="taro-reset" disabled>Reset Layout Defaults</button></div><div id="sliders">')
         .replace('>Manual</button>', '>Manual (RPM slider)</button>')
-        .replace("if (s.type === 'bool') {", "if (s.group === 'Gear X Offset' || ['hudBoxX', 'hudBoxY', 'hudBoxWidth', 'hudBoxHeight', 'clusterCameraPreviewDistance', 'clusterCameraX', 'clusterCameraY', 'hudCameraX', 'hudCameraY', 'hudDriveLogicX', 'hudDriveLogicY', 'hudGearX', 'hudGearY', 'hudX', 'hudY'].includes(s.key)) { ctl = taroFixtures.cameraInput(s, m.values); } else if (s.type === 'bool') {")
+        .replace("if (s.type === 'bool') {", "if (s.tbtRange || s.group === 'Gear X Offset' || ['hudBoxX', 'hudBoxY', 'hudBoxWidth', 'hudBoxHeight', 'clusterCameraPreviewDistance', 'clusterCameraX', 'clusterCameraY', 'hudCameraX', 'hudCameraY', 'hudDriveLogicX', 'hudDriveLogicY', 'hudGearX', 'hudGearY', 'hudX', 'hudY'].includes(s.key)) { ctl = taroFixtures.cameraInput(s, m.values); } else if (s.type === 'bool') {")
         .replace('m.schema.forEach((s) => {', 'taroFixtures.settings(m.schema).forEach((s) => {')
         .replace('<span id="fps">', '<label class="chk"><input id="taro-grid" type="checkbox"> MAP Grid</label><span id="fps">')
         .replace('</button></div>\n      <div id="taro-fixtures">', '</button><button data-v="3">SPORT IND</button><button data-v="9">ECO IND</button></div>\n      <div id="taro-fixtures">')
-        .replace(marker, 'const taroFixtures = (' + driveControls.toString() + ')();\n  ' + marker)
+        .replace(' MAP Grid</label>', ' [C] Grid</label>')
+        .replace('box.appendChild(row);', 'taroFixtures.append(box, s, row);')
+        .replace(marker, 'const taroFixtures = (' + driveControls.toString() + ')(' +
+            require('../../apps/taro_drive_mode/menu_sections').toString() + ', ' + JSON.stringify(target) + ');\n  ' + marker)
         .replace("['rpm', 0, 8000, 50, 900]", "['rpm', 0, 8000, 1, 900]")
         // A browser select produces strings even when the two legacy keys
         // are actual booleans. Send the option value from the Kit schema.
@@ -336,8 +383,8 @@ if (entry && path.basename(entry) === 'run-app.js' && path.basename(process.argv
         // This older Kit lacks sheet-only controls. Forward their local
         // actions to the same Settings store used by the production list.
         for (const item of hu.spec.settings) {
-            if (item.stepRange && !item.steps) {
-                const [lo, hi] = item.stepRange;
+            if (item.tbtRange || (item.stepRange && !item.steps)) {
+                const [lo, hi] = item.tbtRange || item.stepRange;
                 item.steps = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
             } else if (item.sheetSteps) item.steps = item.sheetSteps;
             else continue;
@@ -379,9 +426,32 @@ if (entry && path.basename(entry) === 'run-app.js' && path.basename(process.argv
         for (const target of ['cluster', 'hud']) originalPreview[target] = hu.settings.get(target + 'ShiftPreview');
         // Only the local adapter knows this synthetic icon. No vehicle ID is assumed.
         require(path.join(stage, 'source/javascript/camera')).combinedIds.add('BENCH_COMBINED');
-        let lastCamera, priority = '';
+        const routeField = services.find(service => service.id === 'NAV').routeState;
+        let lastCamera, lastTurn, priority = '';
         const repeat = () => {
-            if (lastCamera) bench.inject(cameraSample(lastCamera));
+            const sample = lastCamera && cameraSample(lastCamera);
+            if (!sample) return;
+            if (lastTurn) {
+                const { cue, distance } = lastTurn;
+                const n = camera.names;
+                const active = cue !== 'INACTIVE';
+                sample.NAV[routeField] = active ? 'ACTIVE' : 'INACTIVE';
+                sample.NAV[laneFields.provider] = 'NONE';
+                sample.NAV[laneFields.lanes] = { rows: active ? [
+                    { lanes: [
+                        { otherDirections: ['LEFT'] },
+                        { directionsToFollow: ['STRAIGHT_ON'], isHighlighted: true },
+                        { directionsToFollow: ['STRAIGHT_ON'], otherDirections: ['RIGHT'], isHighlighted: true }
+                    ], laneMarkers: [1, 2, 2, 1], recommendedCarPositionLaneIndex: 1 },
+                    { lanes: [{directionToFollow:'LEFT', isHighlighted:true}, {otherDirections:['RIGHT']}],
+                        laneMarkers: [1, 2, 1], recommendedCarPositionLaneIndex: 0 }
+                ] : [] };
+                sample.NAV[n.dart] = active ? { [n.cell]: { intersection: {
+                    direction: cue, [n.formatted]: { distance: String(distance), unit: n.meter },
+                    description: { elements: [{ text: '한강대로' }] }
+                } } } : { [n.cell]: {} };
+            }
+            bench.inject(sample);
         };
         const heartbeat = setInterval(repeat, 700);
         heartbeat.unref();
@@ -389,6 +459,8 @@ if (entry && path.basename(entry) === 'run-app.js' && path.basename(process.argv
             const frame = message.t === 'signals' && message.values && message.values.gearbox;
             if (!frame) return;
             lastCamera = frame.camera;
+            if (lastTurn && !frame.turn) bench.inject({ NAV: { [routeField]: 'INACTIVE' } });
+            lastTurn = frame.turn;
             repeat();
             if (frame.priority !== undefined && frame.priority !== priority) {
                 priority = frame.priority;

@@ -53,15 +53,37 @@ class LaneRows {
         this.masks = new Map();
     }
 
+    // Preview tiles and live parts use the same 64px alpha planes. Combine
+    // only a new lane shape, never a full HUD frame or a new asset per RX.
     mask(key) {
-        if (!this.masks.has(key)) {
-            const raw = this.data[key];
-            if (!raw) return null;
-            const mask = Buffer.from(raw, 'base64');
+        if (this.masks.has(key)) return this.masks.get(key);
+        const raw = this.data[key];
+        let mask;
+        if (raw) {
+            mask = Buffer.from(raw, 'base64');
             if (mask.length !== 4096) throw Error('Invalid lane tile');
-            this.masks.set(key, mask);
+        } else {
+            const pair = key.split(':');
+            const layout = this.data.layouts && this.data.layouts[pair[0]];
+            if (!layout) return null;
+            const offset = layout[0], parts = layout[1];
+            const names = pair[1].split('/');
+            if (parts.stem && pair[2] === 'stem') names.push('stem');
+            mask = Buffer.alloc(4096);
+            for (const name of names) {
+                if (!parts[name]) return null;
+                const part = this.mask(parts[name]);
+                if (!part) return null;
+                for (let i = 0; i < 4096; i++) {
+                    const x = (i % 64) + offset;
+                    if (x >= 0 && x < 64 && mask[i + offset] < part[i]) mask[i + offset] = part[i];
+                }
+            }
         }
-        return this.masks.get(key);
+        // 96 tiles x 4 KiB per HUD session, including shared primitives.
+        if (this.masks.size >= 96) this.masks.delete(this.masks.keys().next().value);
+        this.masks.set(key, mask);
+        return mask;
     }
 
     draw(source, box, options, upperRule) {
@@ -82,8 +104,8 @@ class LaneRows {
             }
             rgba[at + 3] = Math.round(a + behind);
         }
-        const icon = (key, x, color, opacity) => {
-            const mask = this.mask(key);
+        const icon = (key, x, color, opacity, stem) => {
+            const mask = this.mask(stem && !this.data[key] ? key + ':stem' : key);
             if (!mask) return;
             const side = Math.max(1, Math.round(step));
             for (let j = 0; j < side; j++) {
@@ -114,10 +136,10 @@ class LaneRows {
             if (lane.kind === 'blocked' || lane.kind === 'ellipsis') icon(lane.kind, x, white, .5);
             else {
                 const key = lane.follow.concat(lane.others).sort().join('/') + ':';
-                if (lane.others.length) icon(key + lane.others.slice().sort().join('/'), x, white, .5);
+                if (lane.others.length) icon(key + lane.others.slice().sort().join('/'), x, white, .5, !lane.follow.length);
                 if (lane.follow.length) {
                     const best = lane.kind === 'best';
-                    icon(key + lane.follow.slice().sort().join('/'), x, best ? ink : white, best ? options.InkAlpha / 100 : 1);
+                    icon(key + lane.follow.slice().sort().join('/'), x, best ? ink : white, best ? options.InkAlpha / 100 : 1, true);
                 }
             }
             line(id, x);

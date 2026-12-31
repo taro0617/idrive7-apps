@@ -12,6 +12,7 @@ const services = [
         usable: (v, i) => v && typeof v === 'object' && (i ? Object.keys(v).length > 0 :
             v[program] !== undefined || v[logic] !== undefined) },
 ];
+const lanes = 'currentLaneGuiding', provider = 'guidingProvider';
 const sources = [
     { id: 'FES', iface, fields: [field], usable: (v) => decode(v && v[member]).quality === 'valid' },
     { id: 'VI', validSample: validGear, iface: 'de.bmw.infrastructure.VehicleInformation', fields: ['statusGearboxDrive', 'DataPowerTrain2'] },
@@ -23,6 +24,8 @@ const sources = [
     { id: 'AA', iface: 'de.bmw.infotainment.sdi.aap.androidautoprojectedmanager.AndroidAutoProjectedManager',
         instance: 'AndroidAutoProjectedManagerInst1', fields: ['projectedGuidanceActive'],
         routeState: 'projectedGuidanceActive', usable: (v) => typeof v === 'boolean' },
+    { id: 'LANES', iface: 'de.bmw.infotainment.navigation.projectedmodeguiding.ProjectedModeGuiding',
+        instance: 'Main_Instance', fields: [lanes] },
 ];
 
 function definitions() {
@@ -37,6 +40,8 @@ function registry(specs, speed, dart, subscribe, record) {
     const cameraIndex = nav.fields.length;
     const combined = Object.assign({}, nav, { fields: nav.fields.concat(dart),
         usable: (v, i) => i === cameraIndex ? !!v && typeof v === 'object' : nav.usable(v) });
+    const live = Object.assign({}, combined, { fields: combined.fields.concat(lanes, provider),
+        usable: (v, i) => i > cameraIndex ? v != null : combined.usable(v, i) });
     const list = specs.concat(speed);
     const modules = new Map();
     let disposed = false;
@@ -80,7 +85,14 @@ function registry(specs, speed, dart, subscribe, record) {
         if (disposed) return;
         for (const spec of list) {
             const module = modules.get(spec.id);
-            if (demand[spec.id]) module.start(spec === nav && demand.SPEED ? combined : spec);
+            if (demand[spec.id]) {
+                let source = spec;
+                if (spec === nav) {
+                    if (demand.TBT) source = live;
+                    else if (demand.SPEED) source = combined;
+                }
+                module.start(source);
+            }
             else module.stop();
         }
     }
@@ -89,7 +101,7 @@ function registry(specs, speed, dart, subscribe, record) {
         for (const module of modules.values()) module.dispose();
         owners.clear();
     }
-    return { dispose, active, cameraIndex, reconcile, list: list.map((d) => d === nav ? combined : d) };
+    return { dispose, active, cameraIndex, reconcile, list: list.map((d) => d === nav ? live : d) };
 }
 
 // Volatile counts for the current diagnostic comparison, no signal payloads.
@@ -117,4 +129,4 @@ function navigationLinks() {
     return { acquire, release, status };
 }
 
-module.exports = { navigationLinks, registry, definitions, sources, services };
+module.exports = { lanes, provider, navigationLinks, registry, definitions, sources, services };

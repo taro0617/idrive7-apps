@@ -652,14 +652,19 @@ async function run() {
     }
     shot('cluster');
     await hu.display.pageTargets.find((t) => t.key === 'hudSettings').run();
-    for (const key of ['hudComfortEnabled', 'hudModeOpacity']) {
-        sheet.focus = sheet.rows().findIndex((row) => row.label === settings.item(key).label);
-        assert(sheet.focus >= 0, key);
-        if (key === 'hudModeOpacity') shot('hud-mode-opacity');
+    function feature(name) {
+        sheet.focus = sheet.rows().findIndex(row => row.label === name);
+        assert(sheet.focus >= 0, name);
+        sheet.choose();
     }
+    const shortLabel = field => field.label.replace(/^(HUD|Cluster|MAP) /, '');
+    shot('hud');
+    feature('[H] Drive Mode');
+    assert.strictEqual(sheet.rows()[0].label, shortLabel(settings.item('hudModeEnabled')));
+    shot('hud-mode-opacity');
     for (const [key, value] of [['hudX', 8], ['hudY', 178], ['hudModePreview', 'sport'], ['hudModePreview', 'off']]) {
         const item = settings.item(key);
-        sheet.focus = sheet.rows().findIndex((row) => row.label === item.label);
+        sheet.focus = sheet.rows().findIndex((row) => row.label === shortLabel(item));
         assert(sheet.focus >= 0, key);
         sheet.choose();
         const steps = item.options ? item.options.map((row) => row[0]) : sheet.open.steps;
@@ -673,7 +678,7 @@ async function run() {
     hu.settings.set('hudY', 200, 'app');
     for (const [title, prefix] of [['Drive Logic', 'hudDriveLogic'], ['Gear Display', 'hudGear']]) {
         await hu.display.pageTargets.find((t) => t.key === 'hudSettings').run();
-        sheet.focus = sheet.rows().findIndex((r) => r.label === title);
+        sheet.focus = sheet.rows().findIndex((r) => r.label === '[H] ' + title);
         assert(sheet.focus >= 0);
         sheet.choose();
         shot(prefix);
@@ -681,7 +686,7 @@ async function run() {
         for (const [axis, value] of [['X', -23], ['Y', 17]]) {
             const id = prefix + axis;
             const spec = activeSpec.settings.find((s) => s.key === id);
-            sheet.focus = sheet.rows().findIndex((r) => r.label === spec.label);
+            sheet.focus = sheet.rows().findIndex((r) => r.label === shortLabel(spec));
             assert(sheet.focus >= 0);
             sheet.choose();
             const initial = prefix === 'hudGear' ? (axis === 'Y' ? 25 : -115) : (axis === 'Y' ? 26 : -140);
@@ -702,7 +707,7 @@ async function run() {
     }
     for (const target of ['hud', 'cluster']) {
         await hu.display.pageTargets.find((t) => t.key === target + 'Settings').run();
-        sheet.focus = sheet.rows().findIndex((r) => r.label === 'Shift Light');
+        sheet.focus = sheet.rows().findIndex((r) => r.label === (target === 'hud' ? '[H] ' : '[C] ') + 'Shift Light');
         assert(sheet.focus >= 0, target);
         sheet.choose();
         const labels = sheet.rows().map((r) => r.label);
@@ -711,8 +716,8 @@ async function run() {
             assert.strictEqual(labels.filter((v) => v === label).length, 1, label);
         }
         const screen = target === 'hud' ? 'HUD' : 'MAP';
-        assert(labels.includes(screen + ' Shift Light'));
-        assert(labels.includes(screen + ' Shift Light Position Preview'));
+        assert(labels.includes('Shift Light'));
+        assert(labels.includes('Shift Light Position Preview'));
         assert(!labels.includes((screen === 'MAP' ? 'HUD' : 'MAP') + ' Shift Light Position Preview'));
         sheet.focus = labels.indexOf('Test Mode (500 / 1000 / 1200 RPM)');
         assert(sheet.focus >= 0);
@@ -733,7 +738,7 @@ async function run() {
         for (const name of ['Y', 'Scale']) {
             const key = target + 'Shift' + name;
             const spec = activeSpec.settings.find((s) => s.key === key);
-            sheet.focus = labels.indexOf(spec.label);
+            sheet.focus = labels.indexOf(shortLabel(spec));
             assert(sheet.focus >= 0);
             sheet.choose();
             sheet.sub = sheet.rows().length - 1;
@@ -751,12 +756,12 @@ async function run() {
     }
     console.log('PASS MAP/HUD shared Shift Light menu, independent preview, P switch default off');
     await hu.display.pageTargets.find((t) => t.key === 'clusterSettings').run();
-    sheet.focus = sheet.rows().findIndex((r) => r.label === 'Exhaust Icon');
+    sheet.focus = sheet.rows().findIndex((r) => r.label === '[C] Exhaust Icon');
     assert(sheet.focus >= 0);
     sheet.choose();
     shot('exhaust');
     for (const [key, val] of [['clusterExhaustX', 660], ['clusterExhaustY', 392], ['clusterExhaustWidth', 49]]) {
-        const row = sheet.rows().findIndex((r) => r.label === settings.item(key).label);
+        const row = sheet.rows().findIndex((r) => r.label === shortLabel(settings.item(key)));
         assert(row >= 0);
         sheet.focus = row;
         sheet.choose();
@@ -769,19 +774,19 @@ async function run() {
     for (const label of ['Gear Position', 'Gear Spacing', 'Reset Gear Position', 'Reset Gear Spacing', 'Reset Drive Mode Position']) {
         assert(!position.includes(label), label);
     }
-    sheet.focus = position.indexOf('Drive Mode Position');
+    sheet.focus = position.indexOf('[C] Drive Mode Position');
     assert(sheet.focus >= 0);
     sheet.choose();
     assert.strictEqual(sheet.rows().length, 2);
     shot('compact-position');
     await hu.display.pageTargets.find((t) => t.key === 'clusterSettings').run();
-    sheet.focus = sheet.rows().findIndex((r) => r.label === 'Gear X Offset');
+    sheet.focus = sheet.rows().findIndex((r) => r.label === '[C] Gear X Offset');
     assert(sheet.focus >= 0);
     sheet.choose();
     shot('gear-x-offset');
-    assert.deepStrictEqual(sheet.rows().map((r) => r.label), trims.map((s) => s.label));
+    assert.deepStrictEqual(sheet.rows().map((r) => r.label), trims.map(shortLabel));
     for (const field of trims) {
-        sheet.focus = sheet.rows().findIndex((r) => r.label === field.label);
+        sheet.focus = sheet.rows().findIndex((r) => r.label === shortLabel(field));
         sheet.choose();
         assert.strictEqual(sheet.open.steps[sheet.sub], field.default);
         sheet.move(-9);
@@ -792,7 +797,7 @@ async function run() {
     for (const target of ['hud', 'cluster']) {
         await hu.display.pageTargets.find((t) => t.key === target + 'Settings').run();
         if (target === 'hud') {
-            sheet.focus = sheet.rows().findIndex(r => r.label === 'TBT Layout (P)');
+            sheet.focus = sheet.rows().findIndex(r => r.label === '[H] TBT');
             assert(sheet.focus >= 0);
             sheet.choose();
             const layout = sheet.child;
@@ -802,7 +807,15 @@ async function run() {
                 assert(layout.focus >= 0, label);
                 layout.choose();
             };
-            chooseRow('TBT - Lane Row 1');
+            assert.strictEqual(layout.rows()[0].label, 'TBT ON / OFF (Live)');
+            assert.strictEqual(layout.rows()[1].label, 'Mock Preview (P)');
+            shot('tbt');
+            chooseRow('Mock Preview (P)');
+            assert.strictEqual(hu.settings.get('hudBoxTbtPreview'), true);
+            shot('tbt-on');
+            chooseRow('Mock Preview (P)');
+            assert.strictEqual(hu.settings.get('hudBoxTbtPreview'), false);
+            chooseRow('[H] Lane Row 1');
             chooseRow('X (offset if centered)');
             layout.move(-9);
             layout.choose();
@@ -814,7 +827,7 @@ async function run() {
             assert(!sheet.child);
             console.log('PASS Kit HUD settings: TBT submenu, signed offset, reset, Back');
         }
-        sheet.focus = sheet.rows().findIndex((r) => r.label === 'Speed Camera');
+        sheet.focus = sheet.rows().findIndex((r) => r.label === (target === 'hud' ? '[H] ' : '[C] ') + 'Speed Camera');
         assert(sheet.focus >= 0);
         sheet.choose();
         const rows = sheet.rows();
@@ -824,7 +837,7 @@ async function run() {
             ['Y', target === 'hud' ? 252 : 110, target === 'hud' ? 351 : 440]]) {
             const axis = target + 'Camera' + key;
             const item = activeSpec.settings.find((s) => s.key === axis);
-            sheet.focus = sheet.rows().findIndex((r) => r.label === item.label);
+            sheet.focus = sheet.rows().findIndex((r) => r.label === shortLabel(item));
             assert(sheet.focus >= 0);
             sheet.choose();
             const pixels = sheet.open.steps.filter((x) => target === 'hud' || x !== 0);

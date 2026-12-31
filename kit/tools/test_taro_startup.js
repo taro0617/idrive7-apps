@@ -68,6 +68,7 @@ require(path.join(js, 'cluster_render_client')).ClusterRender = Renderer;
 function createApp() {
     const hu = headUnit(stage, { live: true, closed: true, dataDir: dir, log });
     hu.ctx.app = new EventEmitter();
+    const names = require(path.join(js, 'camera')).names;
     const service = (iface) => services.find((s) => s.iface === iface);
     Object.assign(hu.ctx.signals, {
         hasNative: () => true,
@@ -80,7 +81,7 @@ function createApp() {
         loadConfig(iface) {
             const def = service(iface);
             const fields = {};
-            for (const key of def.fields) {
+            for (const key of def.id === 'NAV' ? Object.keys(spec.signals[iface]).filter(k => k[0] !== '_') : def.fields) {
                 fields[key] = { event: { id: 32769 } };
                 if (spec.signals[iface][key].includes('r')) fields[key].getter = { id: 1 };
             }
@@ -905,6 +906,133 @@ async function test() {
     guidance('INACTIVE');
     await delay(430);
     assert(!hudBox(), 'route end cannot replay the mock');
+    hu.settings.set('hudTbtEnabled', true);
+    await settle();
+    const liveNav = only('NAV');
+    const names = require(path.join(js, 'camera')).names;
+    const routeName = services.find(s => s.id === 'NAV').fields[0];
+    const activeRoute = liveNav.handlers[routeName];
+    const notify = liveNav.handlers[names.dart];
+    const instruction = (direction, m) => ({ [names.cell]: { intersection: {
+        direction, formattedDistance: { unit: 'METER', distance: String(m) },
+        description: { elements: [{ text: '한강대로' }] }
+    } } });
+    assert(notify && activeRoute, 'HUD only shares the Guidance owner');
+    activeRoute('INACTIVE');
+    notify(instruction('LEFT', 120));
+    assert(!hudBox());
+    activeRoute('ACTIVE');
+    assert(!hudBox(), 'no template on guidance state alone');
+    notify(instruction('LEFT', 120));
+    await settle();
+    hud = clients[clients.length - 1];
+    if (!hud.ready) hud.hello();
+    let liveTurn = hudBox();
+    assert(liveTurn && liveTurn.yield && !liveTurn.exclusive, 'live native turn after BMW notification');
+    if (process.env.DRIVE_MODE_FRAMES) {
+        fs.writeFileSync(path.join(process.env.DRIVE_MODE_FRAMES, 'tbt-live-left.rgba'), liveTurn.outline);
+    }
+    const { lanes, provider } = require(path.join(js, 'services'));
+    const road = liveNav.handlers[lanes];
+    const projected = only('LANES').handlers[lanes];
+    assert(road && projected && liveNav.handlers[provider]);
+    const row = { lanes: [
+        { otherDirections: ['LEFT'] },
+        { directionsToFollow: ['STRAIGHT_ON', 'SLIGHT_LEFT'], isHighlighted: true },
+        { directionsToFollow: ['UTURN_RIGHT'], otherDirections: ['RIGHT'], isHighlighted: true }
+    ], laneMarkers: [1, 2, 2, 1], recommendedCarPositionLaneIndex: 1 };
+    const laneSample = {rows:[row, {lanes:[{directionToFollow:5}]}]};
+    const blankRoad = Buffer.from(liveTurn.outline);
+    const writes = liveTurn.writes;
+    liveNav.handlers[provider]('NONE');
+    projected(laneSample);
+    road(laneSample);
+    await delay(450);
+    assert.strictEqual(liveTurn.writes, writes + 1, 'live lane-only RX produces one new HUD frame');
+    assert(!blankRoad.equals(liveTurn.outline));
+    if (process.env.DRIVE_MODE_FRAMES) {
+        fs.writeFileSync(path.join(process.env.DRIVE_MODE_FRAMES, 'tbt-live-lanes.rgba'), liveTurn.outline);
+    }
+    road(laneSample);
+    await delay(450);
+    assert.strictEqual(liveTurn.writes, writes + 1, 'same rows keep the previous HUD texture');
+    road({ rows: [] });
+    await delay(450);
+    assert(blankRoad.equals(liveTurn.outline), 'explicit empty lanes preserve the live maneuver');
+    console.log('PASS actual HUD subscription -> two lane tiles -> same turn no upload -> empty rows');
+    const appRoute = only('CP').handlers[services.find(x => x.id === 'CP').fields[0]];
+    activeRoute('INACTIVE');
+    assert(!hudBox());
+    liveNav.handlers[provider]('CAR_PLAY');
+    appRoute(true);
+    notify(instruction('LEFT', 120));
+    await settle();
+    hud = clients[clients.length - 1];
+    if (!hud.ready) hud.hello();
+    const projectedTurn = hudBox();
+    assert(projectedTurn, 'an explicit CarPlay route and real instruction activate Live');
+    road(laneSample);
+    await delay(430);
+    assert(blankRoad.equals(projectedTurn.outline), 'native rows must not leak onto a projected route');
+    projected(laneSample);
+    await delay(430);
+    assert(!blankRoad.equals(projectedTurn.outline), 'projected lanes reach HUD');
+    appRoute(false);
+    assert(!hudBox(), 'provider alone cannot retain the turn');
+    projected(laneSample);
+    liveNav.handlers[provider]('NONE');
+    activeRoute('ACTIVE');
+    notify(instruction('LEFT', 120));
+    await settle();
+    hud = clients[clients.length - 1];
+    if (!hud.ready) hud.hello();
+    liveTurn = hudBox();
+    assert(blankRoad.equals(liveTurn.outline));
+    console.log('PASS CP guidance while native idle, mixed-source rejection, return to native without stale rows');
+    const firstCount = liveTurn.writes;
+    notify(instruction('LEFT', 120));
+    await delay(430);
+    assert.strictEqual(liveTurn.writes, firstCount);
+    notify(instruction('RIGHT', 45));
+    await delay(430);
+    assert.strictEqual(hudBox(), liveTurn);
+    assert.strictEqual(liveTurn.writes, firstCount + 1);
+    if (process.env.DRIVE_MODE_FRAMES) {
+        fs.writeFileSync(path.join(process.env.DRIVE_MODE_FRAMES, 'tbt-live-right.rgba'), liveTurn.outline);
+    }
+    notify(instruction('NONE', 30));
+    await delay(280);
+    assert.strictEqual(liveTurn.writes, firstCount + 2);
+    if (process.env.DRIVE_MODE_FRAMES) {
+        fs.writeFileSync(path.join(process.env.DRIVE_MODE_FRAMES, 'tbt-live-fallback.rgba'), liveTurn.outline);
+    }
+    activeRoute('INACTIVE');
+    assert(!hudBox(), 'release live turn on route end');
+    notify(instruction('LEFT', 99));
+    await delay(230);
+    assert(!hudBox(), 'late turn cannot restore retired route');
+    activeRoute('ACTIVE');
+    notify(instruction('STRAIGHT_ON', 85));
+    await settle();
+    hud = clients[clients.length - 1];
+    if (!hud.ready) hud.hello();
+    assert(hudBox());
+    activeRoute('INACTIVE');
+    assert(!hudBox(), 'route cannot outlive navigation');
+    activeRoute('ACTIVE');
+    notify(instruction('LEFT', 75));
+    await settle();
+    hud = clients[clients.length - 1];
+    if (!hud.ready) hud.hello();
+    assert(hudBox());
+    notify(instruction('LEFT', 74));
+    hu.settings.set('hudTbtEnabled', false);
+    assert(!hudBox(), 'Live OFF clears the pending frame');
+    await delay(440);
+    assert(!hudBox(), 'stopped scheduler cannot resurrect HUD');
+    only('NAV').handlers[routeName]('INACTIVE');
+    await settle();
+    console.log('PASS Live HUD Guidance + Dart, changes, fallback, cancel and late callback');
     hu.settings.set('hudBoxTbtPreview', true);
     await settle();
     hud = clients[clients.length - 1];

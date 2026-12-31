@@ -7,7 +7,7 @@ const { readSpeed } = require('./camera');
 const events = require('./debug_events');
 const { decode, member, field } = require('./mode');
 
-function receiver(store, debug, init, cameras, cameraIndex, nativeSignals, request, line) {
+function receiver(store, debug, init, cameras, cameraIndex, nativeSignals, request, line, guidance) {
     function fes(payload, issue) {
         if (issue) debug.event('mode.error', { quality: issue }, 'error');
         const next = issue ? { value: null, quality: issue } :
@@ -34,6 +34,14 @@ function receiver(store, debug, init, cameras, cameraIndex, nativeSignals, reque
             if (id === 'SPEED') {
                 stamp.normalized = readSpeed(payload);
                 return cameras.input('speed', payload);
+            }
+            if (guidance && guidance.enabled) {
+                const raw = valid === false ? null : payload;
+                if (id === 'LANES') return guidance.lanes(true, raw);
+                if (id === 'NAV' && index === cameraIndex + 1) return guidance.lanes(false, raw);
+                if (id === 'NAV' && index === cameraIndex + 2) return guidance.changeProvider(raw);
+                if (id === 'NAV' && index === cameraIndex) guidance.receive(raw);
+                else if (store.routes[id]) guidance.sync(model);
             }
             if (id === 'NAV' && index === cameraIndex) return cameras.input('dart', payload);
             if (id === 'RPM') {
@@ -85,7 +93,17 @@ function receiver(store, debug, init, cameras, cameraIndex, nativeSignals, reque
                 if (value !== 'Online') cameras.input('speed', null);
                 return;
             }
-            if (id === 'NAV' && value !== 'Online') cameras.input('dart', null, 'offline');
+            if (guidance && value !== 'Online') {
+                if (id === 'LANES') {
+                    if (guidance.early) guidance.early[1] = null;
+                    if (guidance.routeKey === 'CP' || guidance.routeKey === 'AA') guidance.resetLanes();
+                }
+                if (id === 'CP' || id === 'AA') guidance.sync(model);
+            }
+            if (id === 'NAV' && value !== 'Online') {
+                if (guidance) guidance.offline();
+                cameras.input('dart', null, 'offline');
+            }
             if (id === 'RPM') {
                 init('RPM availability=' + value);
                 if (value !== 'Online') { model.rawRpm = null; model.rpm = null; request('rpm'); }

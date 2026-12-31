@@ -1,16 +1,29 @@
-# Drive Mode 0.1.85
+# Drive Mode 0.1.88
+
+[TBT 벤치 실행 · JSON 반영 · 다음 세션 인수인계](../../docs/TBT_BENCH.md)
+
+## HUD 실시간 TBT · 0.1.88
+
+메인 → **[H] Settings → [H] Display Mode → ON** 후 **[H] TBT → TBT ON / OFF (Live)** 를 켠다. 기본 OFF이며 설정을 저장한다. Box는 위치만 확인하는 기능이다. 정차 Mock과 Live는 별도로 조작한다.
+
+- BMW 순정, CarPlay, Android Auto 중 실제 경로 안내가 활성이고 유효한 회전이 있어야 출력한다. 연결만으로 사용 중인 경로를 만들지 않는다. 순정 안내와 휴대폰 안내에서 실제 제공되는 회전과 차선은 차량별 확인이 필요하다.
+- 설정 → Developer Mode → Debug UI / Logs → TRACE의 **TBT Live / last RX**를 확인한다. List는 안내 목록, Dart는 BMW 현재 안내다. 마지막 RX는 카메라와 공유하는 Dart 수신 시각이다. 순정 안내 활성 중 정차하면 같은 Dart가 다시 오지 않아도 보존한다. 종료, 앱·HUD·Live OFF, 서비스 단절 시 이전 방향을 지운다.
+- 연속 회전은 두 지점 사이가 150m 이내이고 이전 회전의 재전송이 아닐 때 표시한다. 반올림된 안내 거리만 있으면 다음 방향만 표시한다. 정확한 간격을 확인할 수 있어야 다음 거리도 표시한다. 현재 편집기의 날짜·거리·도로명 샘플은 Live와 공유하지 않는다.
+- HUD BENCH의 BMW Guidance 입력은 두 줄 차로도 주입한다. TRACE의 **TBT lanes / RX**는 활성 출처, 제공자, 가용성, 동기화, 수신 시각과 행별 차선 수를 표시한다. 순정 복귀는 HUD 전체 OFF로 비교한다. 실제 회전교차로·추천 차선·투영 경로·순정 화면과의 공존은 미검증이다.
+
+[Redline 비교 및 SOME/IP 계약](../../docs/REDLINE_SOMEIP.md) · [카메라 수신 확인](../../docs/SPEED_CAMERA_CHECK.md) · [USB 확인](USB_DEBUG.md)
 
 ## HUD TBT 정차 Preview
 
-TBT Layout (P) → TBT - Display → Preview Road Icon에서 고가·지하·터널을 선택한다. Bench JSON으로 저장한 기본 좌회전으로 돌아간다. 터널은 정차 미리보기에서만 방향 블록을 빌려 표시한다. 차량의 일반 터널 이벤트를 회전으로 해석하지 않는다.
-
-P에서 HUD Settings → HUD Display Mode → ON, TBT Mock Preview (P) → ON으로 저장 배치를 확인한다. TBT Layout (P)에서 블록 위치와 불투명도, 차선 색상과 표시 개수를 조절한다. HUD Display Mode를 OFF로 바꾸면 Mock이 꺼지고 TARO가 HUD 연결을 반환한다. 이후 ON으로 바꿔도 Mock은 직접 다시 켜야 한다.
+- 메인 → **[H] Settings → [H] Display Mode → ON**. 경로 안내를 종료하고 시동 ON, P 정차 상태에서 **[H] TBT → Mock Preview (P)** 를 켠다. 이 항목은 저장된 예시 화면 전용이다. HUD ON은 출력 허용이며 실시간 경로를 생성하지 않는다.
+- Mock 행에서 HUD OFF, Park in P, Guidance active, Shift Light, Speed Camera, 연결 및 합성 상태를 확인한다. 정차 미리보기는 안내 시작, P 해제, HUD OFF 시 취소된다. Box (P)는 별도 위치 확인용 테두리다. 두 미리보기는 서로 배타적이다.
+- [H] Display Options → Preview Road Icon에서 고가·지하·터널을 선택한다. 각 블록에서 좌표·크기·불투명도를 조절한다. Reset TBT Layout은 미리보기를 끄고 저장된 샘플의 기본 배치로 복원한다. [C]는 계기판 설정이다.
 
 [모듈별 의존 관계, 메모리 한도와 실차 확인 범위](../../docs/TBT_ARCHITECTURE.md)
 
 ## HUD 위치 확인
 
-정차 후 P에서 Settings → HUD Settings → HUD Display Mode를 ON으로 설정하고 HUD Box Preview (P)를 켠다. 흰색 1px 테두리 안쪽은 투명하다. X/Y는 HUD 가시 영역(560×280)의 좌상단 기준이다. 초기 X 230, Y 80, Width 330, Height 157이며 각 값은 1px 단위로 조절한다. 상자가 화면 밖으로 나가면 크기를 유지하도록 표시 좌표를 안쪽으로 제한한다.
+정차 후 P에서 [H] Settings → [H] Display Mode를 ON으로 설정하고 [H] Box (P) → Box Preview (P)를 켠다. 흰색 1px 테두리 안쪽은 투명하다. X/Y는 HUD 가시 영역(560×280)의 좌상단 기준이다. 초기 X 230, Y 80, Width 330, Height 157이며 각 값은 1px 단위로 조절한다. 상자가 화면 밖으로 나가면 크기를 유지하도록 표시 좌표를 안쪽으로 제한한다.
 
 위치와 크기는 저장되며 Preview는 앱 시작과 절전 복귀 시 꺼진다. P 해제 시 상자가 사라진다. HUD BENCH에서는 모의 데이터로 조절할 수 있다. HUD 슬롯 사용 중 순정 방향 안내 카드가 가려질 수 있으므로 위치 확인 후 Preview를 끈다.
 

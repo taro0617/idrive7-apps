@@ -260,13 +260,43 @@ function background(ctx) {
         return true;
     }
 
+    function previewParked(view) {
+        return !!benchSample || (view.position === 'P' && (!nativeSignals || ignitionKnownOn));
+    }
+
+    // The settings row only reads existing state. Never request a HUD slot from the menu.
+    function liveTbtStatus() {
+        if (!enabled('hudTbtEnabled')) return 'Live OFF';
+        if (!hudAllowed()) return 'HUD OFF';
+        if (navCut) return 'NAV CUT';
+        if (!guidance.active) return 'No active route';
+        if (!guidance.sample) return 'Await maneuver';
+        if (hud.frame !== null || (hud.strip.camera && hud.strip.camera.visible)) return 'Warning active';
+        if (!hud.client) return 'Connecting';
+        return hud.mockKey === 'live' && hud.strip.layers.has('hud_box') ? 'Live ON' : 'Pending';
+    }
+
+    function tbtStatus() {
+        if (!enabled('hud')) return 'HUD OFF';
+        if (!liveSession() || starting) return 'Starting';
+        if (mapRoute === 'Active') return 'Guidance active';
+        if (!previewParked(snapshot(model, model.driveMode))) return 'Park in P';
+        if (!enabled('hudBoxTbtPreview')) return 'Mock OFF';
+        if (hud.frame !== null) return 'Shift Light';
+        if (hud.strip.camera && hud.strip.camera.visible) return 'Speed Camera';
+        if (!hud.client) return 'Connecting';
+        return hud.mockFrame && hud.strip.layers.has('hud_box') ? 'Mock ON' : 'No image';
+    }
+
     function cluster() {
         const view = snapshot(model, model.driveMode);
         const changedRoute = mapRoute !== view.guidance;
         mapRoute = view.guidance;
+        if (guidance.active && enabled('hudBoxTbtPreview')) settings.set('hudBoxTbtPreview', false, 'app');
+        if (guidance.active && enabled('hudBoxPreview')) settings.set('hudBoxPreview', false, 'app');
         if (changedRoute) {
             // Never revive a pending calibration tile after guidance takes ownership.
-            if (hud.mockKey) settings.set('hudBoxTbtPreview', false, 'app');
+            if (hud.mockKey === 'tbt') settings.set('hudBoxTbtPreview', false, 'app');
             line('NAV', 'route ' + mapRoute);
             paint();
         }
@@ -299,12 +329,17 @@ function background(ctx) {
             ' MD=' + active.has('MD') + ' FES=' + active.has('FES'));
         diagnoseShift();
         const hudOn = hudAllowed();
-        if (enabled('hudBoxPreview') || enabled('hudBoxTbtPreview') || hud.boxActive) {
+        const routing = hudOn && !starting && guidance.enabled && guidance.active;
+        cameras.turns(routing ? guidance : null);
+        const instruction = routing ? guidance.sample : null;
+        if (instruction) {
+            isolated('HUD', ctx.log, () => hud.setGuidance(instruction), () => hud.close());
+        } else if (enabled('hudBoxPreview') || enabled('hudBoxTbtPreview') || hud.boxActive) {
             // Only wait for the very first VI delivery. A conflicting selector
             // or a lost live P must not arm the next parking event.
             const fields = model.VI.fields;
             const received = fields.slice(0, 2).some((field) => field.live && field.sample);
-            const parked = !!benchSample || (view.position === 'P' && (!nativeSignals || ignitionKnownOn));
+            const parked = previewParked(view);
             const mock = enabled('hudBoxTbtPreview');
             const requested = mock || enabled('hudBoxPreview');
             const available = hudOn && !starting && (!mock || mapRoute !== 'Active');
@@ -348,7 +383,8 @@ function background(ctx) {
     // Correlate raw VI events with renderer requests on the same USB clock.
     hud.traceLetter = (action, letter) => debug.event('hud.letter', { action, letter });
 
-    const sink = require('./receiver').receiver(store, debug, init, cameras, cameraIndex, nativeSignals, output.request, line);
+    const guidance = new (require('./tbt_guidance').LiveGuidance)(output.request);
+    const sink = require('./receiver').receiver(store, debug, init, cameras, cameraIndex, nativeSignals, output.request, line, guidance);
     sink.navLinks = navLinks;
     const { fes } = sink;
 
@@ -375,7 +411,16 @@ function background(ctx) {
             isolated('HUD', ctx.log, () => hud.render(null, null, null), () => hud.close());
         }
         if (!checkVisible) diag.resume();
-        registryOwner.reconcile(requirements(ctx, live, starting, live && detail(), benchSample, cameras, nativeSignals, navCut));
+        const demand = requirements(ctx, live, starting, live && detail(), benchSample, cameras, nativeSignals, navCut);
+        if (!demand.TBT) cameras.turns(null);
+        guidance.enabled = demand.TBT;
+        if (!guidance.enabled) {
+            guidance.active = false;
+            guidance.clear();
+        } else {
+            guidance.sync(model);
+        }
+        registryOwner.reconcile(demand);
         output.cancel();
         paint();
         cluster();
@@ -385,6 +430,8 @@ function background(ctx) {
         settleLetter(null);
         if (stopped) return;
         stopped = true;
+        guidance.enabled = guidance.active = false;
+        guidance.clear();
         output.stop();
         debug.stop();
         clearTests();
@@ -395,6 +442,7 @@ function background(ctx) {
         listener = null;
         process.removeListener('exit', stop);
         sync();
+        guidance.clear();
         registryOwner.dispose();
         hud.dispose();
         panel.dispose();
@@ -423,6 +471,7 @@ function background(ctx) {
         if (key === 'exhaustFlap' && settings.get(key) !== exhaust.requested) {
             return settings.set(key, exhaust.requested, 'app');
         }
+        if (key === 'hudTbtEnabled') return sync();
         if (key && (key.startsWith('hudTbt') || ['hudBoxDin', 'hudBoxStreet', 'hudBoxHangul'].includes(key))) {
             if (hud.mockKey) isolated('HUD', ctx.log, () => hud.invalidateMock(key), () => hud.close());
             return;
@@ -591,6 +640,15 @@ function background(ctx) {
             [test + ' / ' + time(Date.now()), (watching.join('+') || 'no route feeds') +
                 (cameras.stopQuery ? ' + list' : '') + ' / ' + navLinks.status()],
         ];
+        const packet = navState.fields[cameraIndex];
+        result.push(['TBT Live / last RX', liveTbtStatus() + ' / ' + time(packet && packet.receivedAt) +
+            ' / ' + guidance.source + ' ' + (guidance.sample ? guidance.sample.current : '-')]);
+        const laneId = guidance.routeKey === 'CP' || guidance.routeKey === 'AA' ? 'LANES' : 'NAV';
+        const road = model[laneId].fields[laneId === 'NAV' ? cameraIndex + 1 : 0];
+        const counts = guidance.rows.map(r => r.lanes.length).join('+') || '0';
+        result.push(['TBT lanes / RX', (guidance.routeKey || '-') + ' / ' + (guidance.provider || '?') +
+            ' / ' + model[laneId].availability + ' / ' + (road.sync || '-') + ' / ' +
+            time(road.receivedAt) + ' / ' + counts]);
         result.push(['Camera / Flap', (cameras.stopQuery ? 'list' : 'off') + ' / ' + exhaust.message]);
         result.push(['TARO layers only', 'HUD ambient / MAP overlay / no OEM mode command']);
         for (const id of Object.keys(store.routes)) {
@@ -606,7 +664,7 @@ function background(ctx) {
         return result;
     }
     return {
-        stop, debug, traceRows, check: diag,
+        stop, debug, traceRows, tbtStatus, liveTbtStatus, check: diag,
         toggleNavigation,
         navigationCut() { return canCut() ? navCut : null; },
         flush: output.flush,

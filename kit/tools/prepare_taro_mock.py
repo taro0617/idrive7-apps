@@ -63,18 +63,9 @@ def branches(dirs):
     return out
 
 
-def main(folder):
-    preset = (folder / 'preview.json').read_bytes()
-    doc = json.loads(preset)
-    if doc['schema'] != 'taro.hud.tbt' or doc['version'] != 3:
-        raise ValueError('Export Draft 02 JSON v3')
-    data = {}
-    def save(key, x, y, image):
-        data[key] = dict(x=x, y=y, width=image.width, height=image.height,
-                         pixels=base64.b64encode(image.tobytes()).decode('ascii'))
+def prepare_lanes(doc, draft):
     # Keep the mock lanes data driven. Prescale the branches once on the Mac.
     global BOUNDS
-    draft = Path(sys.argv[2])
     base = draft / 'lanes'
     bounds = re.search(r'const laneBounds=([^;]+);', (draft/'lanes.js').read_text()).group(1)
     BOUNDS = {int(n):(int(lo),int(hi)) for n,lo,hi in re.findall(r'(\d+):\[(\d+),(\d+)\]', bounds)}
@@ -96,23 +87,38 @@ def main(folder):
         result[name] = base64.b64encode(layer.tobytes()).decode('ascii')
     for key, part in [('ellipsis',12),('blocked',17),('solid',10),('dashed',11),('cut',18)]:
         mask(key, [(part,False)])
-    for row in doc['sample']['laneRows']:
-        for lane in row['lanes']:
-            dirs = set(lane['follow'] + lane['others'])
-            if not dirs:
-                continue
-            parts = branches(dirs)
-            left = min(area[0] for area in parts.values())
-            right = max(area[1] for area in parts.values())
-            offset = round((64-left-right)/2) if len(dirs)>1 else 0
-            for role in ('follow','others'):
-                active = lane[role]
-                sprites = [parts[d][2:] for d in active]
-                if len(dirs)>1 and bool(lane['follow']) == (role=='follow'):
-                    sprites.append(parts['stem'][2:])
-                if sprites:
-                    mask('/'.join(sorted(dirs)) + ':' + '/'.join(sorted(active)),sprites,offset)
+    # Live lane layouts share pre-scaled branch parts, even when their
+    # direction sets were absent from the parked fixture.
+    from itertools import combinations
+    directions = ('straight','left','right','slight_left','slight_right','uturn_left','uturn_right')
+    layouts = {}
+    for size in range(1, len(directions)+1):
+        for group in combinations(directions, size):
+            parts = branches(set(group))
+            start = min(item[0] for item in parts.values())
+            end = max(item[1] for item in parts.values())
+            shift = round((64-start-end)/2) if size > 1 else 0
+            tiles = {}
+            for name, (_, _, part, flip) in parts.items():
+                key = str(part) + ('L' if flip else 'R')
+                if key not in result:
+                    mask(key, [(part, flip)])
+                tiles[name] = key
+            layouts['/'.join(sorted(group))] = [shift, tiles]
+    result['layouts'] = layouts
     (TARGET / 'lanes.json').write_text(json.dumps(result, separators=(',', ':')))
+
+
+def main(folder):
+    preset = (folder / 'preview.json').read_bytes()
+    doc = json.loads(preset)
+    if doc['schema'] != 'taro.hud.tbt' or doc['version'] != 3:
+        raise ValueError('Export Draft 02 JSON v3')
+    data = {}
+    def save(key, x, y, image):
+        data[key] = dict(x=x, y=y, width=image.width, height=image.height,
+                         pixels=base64.b64encode(image.tobytes()).decode('ascii'))
+    prepare_lanes(doc, Path(sys.argv[2]))
     for key, turn in [('turnNow', 'current'), ('turnNext', 'next')]:
         block = doc['blocks'][key]
         dim = turn == 'next' and doc['styles']['nextGray']

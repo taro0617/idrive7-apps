@@ -1,8 +1,28 @@
 # TARO HUD TBT 모듈과 검증 범위
 
+[TBT 벤치 실행 · JSON 반영 · 다음 세션 인수인계](TBT_BENCH.md)
+
 ## 적용 범위
 
-0.1.83은 저장한 Draft 02의 P단 Mock을 앱 HUD에 표시한다. 기존 Guidance와 기어 상태는 표시 허용과 해제에 사용한다. 실제 차량의 회전·거리·차로·도로명 디코딩과 주행 중 자체 안내는 아직 연결하지 않았다. 기존 디자인 Bench는 독립 실행한다. 실차 입력을 확장할 때는 [안내 데이터 계약](HUD_NAVIGATION.md)을 먼저 확인한다.
+0.1.87에는 실시간 현재 회전·근접 후속 회전과 P 정차 샘플이 있다. 기존 시안 편집기는 독립 실행한다. 실제 HUD 프레임은 두 입력이 같은 블록 배치와 캐시, 기존 HUD 클라이언트를 사용한다.
+
+### Live
+
+- 순정 안내 상태·지시·공급자·차선은 같은 프록시를 사용한다. HUD Live와 MAP은 CP/AA의 경로 활성 필드를 공유한다. 경로와 공급자가 달라지면 이전 행과 회전을 무효화한다. 안내 중인지 모르는 초기 구간만 Dart와 첫 차선을 최대 3초간 대기한다.
+- 장치의 GuidanceEventList는 카메라와 읽기 전용 프록시·타이머 하나를 공유한다. service/instance, getter/notification, read-only method는 docs/INTERFACES.md의 카메라 절을 따른다. camera_query.js의 한 요청 안에 필요한 필터만 넣는다. 목록은 경로가 활성이고 Live가 켜진 동안 최대 초당 1회다. 차량의 응답 제한은 900ms다. 요청 진행 중 같은 프록시로 중복 요청하지 않는다. 카메라 단독 시 기존 이동 기반 재요청을 유지한다.
+- tbt_guidance.js가 안내·현재 회전·연속 회전과 차로의 수명을 관리한다. 목록이 3초를 넘기거나 비었을 때 현재 Dart를 쓴다. tbt_view.js는 두 경로가 비었을 때 기존 HUD 뷰의 읽기 전용 보조 자료를 확인한다. 화면 등록과 소유권은 바꾸지 않는다.
+- 150m 이내의 연속 회전은 이벤트 순서와 uid 역행을 검사한다. 목적지까지 남은 거리가 순서대로 감소한 경우 두 값의 차이를 표시한다. 안내용 반올림 거리로는 다음 화살표의 노출만 결정한다. 희소 방향 및 미확인 enum은 임의의 좌우 화살표 대신 원과 점을 표시한다. 카메라·차로·교통 이벤트에는 회전 심볼을 부여하지 않는다.
+- 현재 회전은 10개 TurnDirection, 15개 BranchType과 alongMainRoad, laneChange, destinationManeuver를 우선 처리한다. UTURN_LEFT(9), UTURN_RIGHT(8)는 각각 방향당 한 장을 공유한다. HARD_LEFT(4), HARD_RIGHT(7)는 135도 회전이다. 이전 차선 부품의 통합 규칙과 현재 턴 데이터 식별자는 별개다. 회전교차로는 회전 방향과 각도가 모두 유효할 때만 화살표를 선택한다. 차로 및 투영 안내 실수신은 별도 검증 대상이다.
+- TBT 정책 → 블록 캐시 → 합성 → 기존 HUD 토큰 순서다. 세션 내 최근 블록만 유지한다. Live는 설정의 예제 도로명·샘플 거리·미리보기 전용 아이콘을 배제한다. 정차용 타일과 Live의 메뉴는 [H] TBT 진입 후 별도 스위치를 사용한다. 사용하지 않은 모드의 아트를 읽지 않는다. kit/tools/prepare_taro_turns.py가 TARO 도형을 오프라인 제작한다. 앱 내부에서는 준비된 텍스처를 읽는다.
+- [글로벌·한국형과 카탈로그 대조](REDLINE_SOMEIP.md). 실제 지원 여부는 차량 송신과 정차 화면에서 확인한다. 순정 안내 복귀 비교 시 HUD 전체를 OFF로 설정한다.
+
+### 실시간 차선과 화살표
+
+- services.js / subscription.js는 수신과 연결을 담당하고 receiver.js는 같은 Guidance 소유자에서 Dart, 차선, 공급자를 분기한다. tbt_lane_input.js가 원시 행을 진행 방향, 기타 방향, 추천, 차선 구분 및 생략 상태로 변환한다. tbt_policy.js는 표시 가능 행과 투명도를 결정한다. tbt_lanes.js는 보이는 부분만 그린다.
+- prepare_taro_mock.py는 자체 제작 마스크와 127개 방향 조합의 배치를 만든다. Live와 Preview가 부품을 공유하고 차량 입력은 Mock 차선 수를 무시한다. 시점마다 새로 디코딩하지 않는다. 차선 마스크 캐시 한도는 96장(384 KiB)이다. prepare_taro_turns.py가 회전교차로를 회전 방향 2종 × 24개 각도로 처리한다. 출구 수는 1~99일 때만 합성하고 자산 캐시는 최대 4개 원형이다.
+- HUD TBT Live를 켠 상태에서 TRACE → TBT lanes / RX로 출처와 차로 수를 확인한다. 동일 차로 입력은 전송을 생략한다. 안내 취소, 오프라인, HUD OFF 시 예약과 프록시를 해제한다. 순정과 휴대폰의 실차 차선 및 OTA별 지원은 미확인이다.
+
+
 
 ## 의존 관계
 
@@ -33,7 +53,7 @@
 
 ### HUD 소유권과 정차 확인
 
-HUD Settings → HUD Display Mode를 ON으로 두고 P에서 TBT Mock Preview (P)를 켠다. TBT Layout (P)에서 각 항목을 수정한다. 거리와 한글 굵기는 HUD Settings의 TBT 그룹에서 선택한다. 위치 문구 샘플은 Korean Sample Text로 전환한다. Reset TBT Layout은 전용 시트의 값만 복원한다.
+[H] Settings → [H] Display Mode를 ON으로 두고 P에서 Mock Preview (P)를 켠다. [H] TBT에서 각 항목을 수정한다. 거리와 한글 굵기는 [H] TBT 하위 메뉴에서 선택한다. 위치 문구 샘플은 Korean Sample Text로 전환한다. Reset TBT Layout은 전용 시트의 값만 복원한다.
 
 HUD Display Mode OFF는 TARO HUD 전체를 해제한다. 다시 켜도 Mock은 직접 활성화해야 한다. 앱은 순정 안내를 시작시키지 않는다. 순정 카드 재표시는 BMW의 남은 경로와 다른 HUD 사용자의 점유에 달려 있다. 기존 hud_box 하나에 yield를 사용하며 별도 hold, 전용 채널 또는 신규 모드 요청이 없다.
 

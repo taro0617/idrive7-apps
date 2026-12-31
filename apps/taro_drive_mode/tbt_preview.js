@@ -23,23 +23,40 @@ function fitArrow(image, box) {
     return { iw: side, ih: side, rgba, x: Math.floor((box.width - side) / 2), y: Math.floor((box.height - side) / 2) };
 }
 
+const digits = ['111101101101111', '010110010010111', '111001111100111', '111001111001111',
+    '101101111001001', '111100111001111', '111100111101111', '111001001001001',
+    '111101111101111', '111101111001111'].map(s => parseInt(s, 2));
+
 class TbtPreview {
-    constructor() {
+    constructor(live) {
         this.text = new HudText();
         const db = this.text.data;
-        const { doc, art, masks } = loadFixture(db);
+        const { doc, art, masks } = loadFixture(db, !!live);
         this.doc = doc;
+        this.circles = new Map();
         this.rows = new LaneRows(masks);
         this.cache = new BlockCache();
         this.state = new GuidanceState();
-        this.begin('mock', Object.assign({}, doc.sample, { street: doc.location.text }));
+        if (live) {
+            this.state.begin('live');
+            this.updateLive(live);
+        } else this.begin('mock', Object.assign({}, doc.sample, { street: doc.location.text }));
         this.images = {};
-        for (const name of Object.keys(art.layers)) {
-            const layer = art.layers[name];
+        const layers = art.layers;
+        for (const name of Object.keys(layers)) {
+            const layer = layers[name];
+            if (layer.zipped) {
+                this.images[name] = layer;
+                continue;
+            }
             const rgba = Buffer.from(layer.pixels, 'base64');
             if (rgba.length !== layer.width * layer.height * 4) throw Error('TBT asset: ' + name);
             this.images[name] = { iw: layer.width, ih: layer.height, rgba, x: layer.x, y: layer.y };
         }
+    }
+
+    updateLive(sample) {
+        if (this.state.route === 'live') this.state.accept(this.state.epoch, sample);
     }
 
     begin(id, raw) {
@@ -53,13 +70,44 @@ class TbtPreview {
         this.state.stop();
         this.cache.clear();
         this.rows.masks.clear();
+        this.circles.clear();
         this.text.pages.clear();
         this.last = null;
         this.signature = null;
     }
 
+    circle(key, rect, exitNo) {
+        if (!this.circles.has(key)) {
+            const image = this.images[key];
+            if (!image) return null;
+            const bytes = require('zlib').inflateSync(Buffer.from(image.zipped, 'base64'));
+            if (bytes.length !== 80 * 80 * 4) throw Error('TBT circle');
+            if (this.circles.size === 4) this.circles.delete(this.circles.keys().next().value);
+            this.circles.set(key, { iw: 80, ih: 80, rgba: bytes });
+        }
+        const tile = fitArrow(this.circles.get(key), rect);
+        if (!exitNo || tile.iw < 40) return tile;
+        // Small plain exit numerals. No font page or new sprite per exit.
+        const chars = String(exitNo);
+        const size = Math.max(1, Math.floor(tile.iw / 40));
+        const x = Math.round((tile.iw - size * (chars.length * 4 - 1)) / 2);
+        const y = Math.round(tile.ih * 37 / 80 - 2.5 * size);
+        for (let col = 0; col < chars.length; col++) {
+            const bits = digits[Number(chars[col])];
+            for (let i = 0; i < 15; i++) {
+                if (!(bits & (1 << (14 - i)))) continue;
+                for (let j = 0; j < size; j++) {
+                    const offset = x + (col * 4 + i % 3) * size + (y + Math.floor(i / 3) * size + j) * tile.iw;
+                    tile.rgba.fill(255, offset * 4, (offset + size) * 4);
+                }
+            }
+        }
+        return tile;
+    }
+
     draw(part) {
         const { id, payload: p, rect } = part;
+        if (p.artwork && p.artwork.indexOf('CIRCLE_') === 0) return this.circle(p.artwork, rect, p.exitNo);
         if (p.direction) return fitArrow(this.images[p.artwork || id], rect);
         if (p.formatted) return this.text.distance(p.formatted, rect, p.size, p.weight, p.gray, p.face);
         if (p.row) return this.rows.draw(p.row, rect, p.options, p.rule);

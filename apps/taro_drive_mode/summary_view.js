@@ -8,9 +8,17 @@ function summary(model, specs, lights, panel, hudLight, cameras) {
         rows.push(['Shift raw / RPM / program', [model.rawRpm, lights.rpm, lights.mode].map((v) => v == null ? '?' : String(v)).join(' / ')]);
         rows.push(['Shift / MAP / HUD', [lights.reason, panel.value, hudLight()].map((v) => v == null ? '-' : String(v)).join(' / ')]);
         rows.push(['Camera list / Dart', [cameras.reasons.list, cameras.reasons.dart].map((v) => v || '--').join(' / ')]);
-        rows.push(['Limit / speed km/h / m', [cameras.live && cameras.live.limit, cameras.speed,
-            cameras.live && cameras.live.distance].map((v) => v == null ? '--' : Math.round(v)).join(' / ')]);
+        const shownCamera = cameras.live || cameras.mapLive || {};
+        rows.push(['Limit / speed km/h / m', [shownCamera.limit, cameras.speed,
+            shownCamera.distance].map((v) => v == null ? '--' : Math.round(v)).join(' / ')]);
         rows.push(['Guidance / BMW', view.guidance + '   ' + (view.native === undefined ? '?' : String(view.native))]);
+        const rx = cameras.rx;
+        const hud = cameras.live ? 'HUD' : '-';
+        const map = cameras.mapLive ? 'MAP' : '-';
+        rows.push(['Camera HUD / MAP / state', hud + ' / ' + map + ' / ' + (cameras.reasons.display || '--')]);
+        rows.push(['Camera RX List / Dart / speed', rx.list + ' / ' + rx.dart + ' / ' + rx.speed]);
+        rows.push(['Last valid / age / hits', (rx.last ? rx.last.kind + ' ' + rx.last.limit + ' km/h ' + rx.last.distance +
+            ' m / ' + Math.max(0, Math.floor((Date.now() - rx.lastAt) / 1000)) + ' s' : '--') + ' / ' + rx.accepted]);
         rows.push(['Last camera icon ID', cameras.lastCameraIcon || '--']);
         rows.push(['Gear   /   Program + DL', view.gear + '   /   ' + (view.shift || '--')]);
         const actual = model.VI.fields[0], backup = model.VI.fields[1];

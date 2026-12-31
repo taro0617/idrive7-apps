@@ -21,6 +21,7 @@ function block(doc, settings, id, prefix) {
 }
 
 function distanceOf(settings, sample) {
+    if (sample.live) return sample.currentMetres;
     const value = settings.get('hudTbtPreset');
     return !value || value === 'json' ? sample.currentMetres : Number(value);
 }
@@ -35,6 +36,11 @@ function planLayers(doc, sample, settings) {
         plan.push({ id, rect, token, payload });
     }
     function turn(id, tag, direction) {
+        if (sample.live) {
+            if (direction) add(id, block(doc, settings, id, tag), { direction, artwork: direction,
+                exitNo: id === 'turnNow' ? sample.exitNo : sample.nextExit });
+            return;
+        }
         const icon = get('SampleIcon', 'json');
         if (id === 'turnNow' && ['over', 'under', 'tunnel'].includes(icon)) {
             return add(id, block(doc, settings, id, tag), { direction: icon, artwork: icon });
@@ -63,7 +69,7 @@ function planLayers(doc, sample, settings) {
         const rect = block(doc, settings, id, prefix);
         const row = sample.laneRows[i];
         if (!rect.visible || !rect.opacity || !row || !row.lanes.length) return null;
-        const options = { Count: get('Count', '0'), Limit: get('Limit', 15) };
+        const options = { Count: sample.live ? '0' : get('Count', '0'), Limit: get('Limit', 15) };
         for (const k of ['Fill', 'FillAlpha', 'Ink', 'InkAlpha']) options[k] = get(prefix + k);
         return { rect, row, options };
     });
@@ -74,7 +80,7 @@ function planLayers(doc, sample, settings) {
     });
     const street = block(doc, settings, 'street', 'Street');
     const maximum = get('StreetMax', location.maximum);
-    const name = settings.get('hudBoxHangul') ? '테헤란로 (삼성역) · 올림픽대로' : sample.street;
+    const name = !sample.live && settings.get('hudBoxHangul') ? '테헤란로 (삼성역) · 올림픽대로' : sample.street;
     const text = Array.from((name || '').normalize('NFC').replace(/\s+/g, ' ').trim()).slice(0, maximum).join('');
     if (text) add('street', street, {
         text, size: get('StreetSize', Number(location.size)), weight: settings.get('hudBoxStreet')

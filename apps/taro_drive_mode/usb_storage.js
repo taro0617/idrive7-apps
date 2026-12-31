@@ -17,7 +17,7 @@ const read = (path) => call('readFile', path, 'utf8');
 // Keep the /proc/mounts probe separate from the descriptor checks below.
 const stickPath = /^\/media\/usb\d*$/;
 // Alternate numbered HU ports require positive kernel USB ancestry.
-// Do not accept free-form mount names or write to an unmounted port.
+// Label mounts also need mountinfo, a whole filesystem and verified USB ancestry.
 const alternate = /^\/(?:media|mnt|fs)\/usb(?:[_-]?\d+)?(?:\/\d+)?$/i;
 const internal = /^(?:\/dev\/(?:mmcblk|nvme|loop|ram|zram)|tmpfs$|rootfs$|overlay$)/;
 const sourcePath = (path) => stickPath.test(path) || alternate.test(path);
@@ -46,6 +46,56 @@ async function checked(fd, mount) {
     if (!Number.isSafeInteger(mount.device) || stat.dev !== mount.device) throw failure('MOUNT_CHANGED');
 }
 
+// Some sandboxes expose the media directory but filter the mount tables.
+// A directory name alone never authorizes a write. Verify the visible device
+// and pin its identity again at open, just as for a proc-discovered stick.
+async function mediaPort(info, probe) {
+    let names;
+    try { names = await call('readdir', '/media'); }
+    catch (e) { probe('/media', 'readdir', e.code); return null; }
+    const ports = names.filter(name => stickPath.test('/media/' + name));
+    // LocalSend also sees volume labels. Restrict this path to immediate,
+    // non-hidden children and require the same sysfs evidence for labels.
+    const labels = names.filter(name => name && !/^[.]|[\x00-\x1f/\\]|^usb(?:\d*|[-_]?backup)$/i.test(name));
+    probe('/media', 'ports', names.length + ' entries / ' + ports.length + ' ports');
+    let blocked = null;
+    for (const name of ports.concat(labels).slice(0, 12)) {
+        const root = '/media/' + name;
+        const shown = stickPath.test(root) ? root : '/media/[label]';
+        try {
+            const stats = await call('lstat', root);
+            if (!stats.isDirectory() || !Number.isSafeInteger(stats.dev)) continue;
+            const dev = stats.dev;
+            const major = Math.floor(dev / 256) % 4096;
+            const minor = dev % 256 + Math.floor(dev / 1048576) * 256;
+            const id = major + ':' + minor;
+            if (!major || dev === (await call('stat', '/media')).dev || dev === (await call('stat', '/')).dev) {
+                probe(shown, 'device', 'not mounted');
+                continue;
+            }
+            if (info.split('\n').some(row => row.split(' ')[2] === id)) {
+                probe(shown, 'device', 'other mount');
+                continue;
+            }
+            probe(shown, 'USB check ' + id, 'checking');
+            const device = await call('realpath', '/sys/dev/block/' + id);
+            if (!/\/usb\d+\//.test(device)) {
+                probe(shown, 'USB check ' + id, 'no USB parent');
+                continue;
+            }
+            const mount = { root, device: dev, id: root + ':' + dev, writable: true };
+            try { await call('access', root, flags.W_OK); }
+            catch (err) {
+                if (err.code !== 'EROFS') throw err;
+                mount.writable = false;
+            }
+            if (mount.writable) return mount;
+            blocked = mount;
+        } catch (err) { probe(shown, 'media access', err.code || 'ERROR'); }
+    }
+    return blocked;
+}
+
 async function detect(report) {
     const probe = (root, stage, code) => {
         if (report) report({ root, stage, code });
@@ -62,11 +112,13 @@ async function detect(report) {
     // the alias on the normal path with a visible port.
     if (!/\s\/(?:media|mnt|fs)\/usb/i.test(table) && !/\s\/(?:media|mnt|fs)\/usb/i.test(info)) {
         const local = await optional('/proc/self/mounts', e => { tableError = tableError || e.code; });
-        if (local) table = local;
+        if (local && local !== table) table = table ? table + '\n' + local : local;
     }
-    if (!table && !info) throw failure(tableError || infoError || 'MOUNT_TABLE');
+
     const entries = new Map(), metadata = new Map();
-    let otherPort = false;
+    const labels = new Map();
+    const decode = path => (path || '').replace(/\\(040|134)/g, (_, octal) => String.fromCharCode(parseInt(octal, 8)));
+    let otherPort = false, disks = 0, volumes = 0;
     function candidate(path) {
         if (sourcePath(path)) return true;
         if (/^\/(?:mnt|media|fs|tmp)\/usb/i.test(path)) otherPort = true;
@@ -74,25 +126,44 @@ async function detect(report) {
     }
     for (const row of table.split('\n')) {
         const cols = row.split(/\s+/);
+        cols[1] = decode(cols[1]);
         if (candidate(cols[1]) && cols[3]) entries.set(cols[1], { source: cols[0], writable: rw(cols[3]) });
     }
     const tableHasPort = entries.size > 0 || otherPort;
     for (const row of info.split('\n')) {
-        const cols = row.split(/\s+/), root = cols[4], sep = cols.indexOf('-');
-        if (!candidate(root) || sep < 6 || !cols[sep + 3] || !/^\d+$/.test(cols[0]) || !/^\d+:\d+$/.test(cols[2])) continue;
+        const cols = row.split(/\s+/), root = decode(cols[4]), sep = cols.indexOf('-');
+        if (sep < 6 || !cols[sep + 3] || !/^\d+$/.test(cols[0]) || !/^\d+:\d+$/.test(cols[2])) continue;
         const m = { kernelId: cols[0], dev: cols[2], top: cols[3], source: cols[sep + 2],
             writable: rw(cols[5]) && rw(cols[sep + 3]) };
-        metadata.set(root, m);
+        if (candidate(root)) metadata.set(root, m);
+        else if (/^\/dev\/sd[a-z]+\d*$/.test(m.source) || /^(vfat|exfat|texfat|ntfs|fuseblk)$/.test(cols[sep + 1])) {
+            disks++;
+            if (!/^\/(media|mnt|fs|run\/media)\//.test(root) ||
+                /[\x00-\x1f\\]|\/(?:\.{1,2}|usb[-_]?backup)(\/|$)/i.test(root)) continue;
+            volumes++;
+            if (labels.size < 12) labels.set(root, m);
+        }
     }
     // Do not resurrect a removed port from an older view when the
     // normal table already identifies a stick, even a read-only one.
     if (!tableHasPort) {
+        if (!metadata.size) {
+            for (const [root, meta] of labels) metadata.set(root, meta);
+        }
         for (const [root, meta] of metadata) entries.set(root, meta);
     }
     if (!entries.size) {
+        const port = await mediaPort(info, probe);
+        if (port) return port;
+        if (!table && !info) {
+            probe('-', 'mount table', tableError || infoError || 'MOUNT_TABLE');
+            throw failure(tableError || infoError || 'MOUNT_TABLE');
+        }
         if (otherPort) probe('-', 'path filter', 'USB name hidden');
-        else probe('-', 'scan', 'mounts ' + (table ? 'OK' : tableError || 'empty') +
-            ' / info ' + (info ? 'OK' : infoError || 'empty'));
+        else if (!disks && !volumes) return null;
+        else probe('-', 'scan', 'mounts ' + (table ? table.trim().split('\n').length : tableError || 0) +
+            ' / info ' + (info ? info.trim().split('\n').length : infoError || 0) +
+            ' / disk ' + disks + ' / media ' + volumes);
     }
     let blocked = null, issue = null;
     for (const [root, entry] of entries) {
@@ -109,10 +180,11 @@ async function detect(report) {
                 // A sandbox can hide sysfs and a USB proxy can expose a
                 // virtual block device. Reject a positively identified internal disk.
                 let device;
+                let deviceError;
                 try { device = await call('realpath', '/sys/dev/block/' + meta.dev); }
-                catch (_) { /* optional corroboration */ }
+                catch (err) { deviceError = err.code; }
                 if (strict && (!device || !/\/usb\d+\//.test(device))) {
-                    probe(root, 'device', 'USB unconfirmed');
+                    probe('-', 'USB check ' + meta.dev, deviceError || 'no USB parent');
                     continue;
                 }
                 if (device && /\/(?:mmc_host|mmc\d+|nvme\d*|ata\d+|ufs)(?:\/|$)/.test(device) &&

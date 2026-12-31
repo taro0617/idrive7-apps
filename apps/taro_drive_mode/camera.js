@@ -32,16 +32,18 @@ const names = {
 };
 const speedInput = { validSample: (v) => readSpeed(v) !== null, id: 'SPEED', iface: names.vehicle, fields: [names.speedKey] };
 const speedScale = 0.015625;
-function query() {
+function query(camera, turns) {
+    const types = camera === false ? [] : ['INCLUDE_SPEED_CAMERA'];
+    if (turns) types.push('INCLUDE_ACTIVE_MANEUVERS', 'INCLUDE_ALONG_MAIN_ROAD', 'INCLUDE_DESTINATIONS');
     return { viewConfigs: [{
         viewport: { startPoint: { anchorPoint: { standardReferencePoint: 'CCP' }, offsets: [] }, maxElementCount: 8, endPoints: [],
-            includedTypes: ['INCLUDE_SPEED_CAMERA'] },
+            includedTypes: types },
         options: [], minimumUpdateIntervalMs: 1000, segmentItemRasterLength: 100,
     }] };
 }
 
 function metres(value) {
-    if (!value || typeof value.distance !== 'string') return null;
+    if (!value || typeof value.distance !== 'string' || value.distance.length > 32) return null;
     const unit = value.unit;
     const factor = unit === names.meter || unit === 4 ? 1 :
         unit === 'KM' || unit === 1 ? 1000 : null;
@@ -76,12 +78,17 @@ function event(union, issue) {
         if (issue) issue(message);
         return null;
     }
+    // Reject contradictory union arms instead of treating a malformed Dart as a point.
+    if (Object.keys(union).some(key => key !== names.point && key !== names.section &&
+        union[key] != null && typeof union[key] === 'object')) return reject('ambiguous union');
     if ((point && section) || obj[names.invalid]) return reject('unreliable event');
     if (!obj[names.formatted]) return reject('no distance');
     const opt = obj[names.limit];
     if (!opt || Object.prototype.hasOwnProperty.call(opt, 'nil')) return reject('no limit');
     const value = opt.value;
-    const info = value && value.reason && value.reason.speedLimitInfo;
+    const reason = value && value.reason;
+    if (reason && reason.speedLimitSign != null && reason.speedLimitInfo != null) return reject('ambiguous limit');
+    const info = reason && reason.speedLimitInfo;
     if (!info || (info.speedUnit !== names.kmh && info.speedUnit !== names.unitKmh)) return reject('limit schema/unit');
     const limit = info.speedLimit;
     if (!Number.isInteger(limit) || limit <= 0 || limit > 999) return reject('invalid limit');
@@ -89,11 +96,11 @@ function event(union, issue) {
     if (distance === null) return reject('invalid distance/unit');
     // A range has only one orientation at a time. Inside the event the
     // countdown must be a reported remaining distance, never a full length.
-    if (section && typeof section[names.inside] !== 'boolean') return null;
+    if (section && typeof section[names.inside] !== 'boolean') return reject('missing section state');
     const kind = point ? 'point' : section[names.inside] ? 'end' : 'start';
     if (kind === 'end') {
         const length = metres(section[names.length]);
-        if (length && distance > length) return null;
+        if (length !== null && distance > length) return reject('range mismatch');
     }
     const icon = cameraIcon(point);
     const decoded = { kind: icon && combinedIds.has(icon) ? 'combined' : kind, limit, distance };
@@ -105,23 +112,34 @@ function nearest(result, issue) {
     // GuidanceEventListError extends GenericListError (NO_ERROR = 0).
     const code = result && result[names.error];
     if (code !== undefined && code !== 0 && code !== 'NO_ERROR') {
-        if (issue) issue('query error ' + String(code).slice(0, 32));
+        if (issue) issue('query error ' + (Number.isInteger(code) && code >= 0 && code <= 255 ? code : 'unknown'));
         return null;
     }
     const views = result && result[names.view];
-    if (!Array.isArray(views)) {
+    if (!Array.isArray(views) || views.length > 1) {
         if (issue) issue('missing view');
         return null;
     }
-    let best = null;
+    let best = null, conflict = false;
     for (const view of views) {
         const rows = view && view[names.events];
-        if (!Array.isArray(rows)) continue;
-        for (const item of rows) {
-            const union = item && (item[names.cell] || item);
-            const next = event(union, issue);
-            if (next && (!best || next.distance < best.distance)) best = next;
+        if (!Array.isArray(rows) || rows.length > 8) {
+            if (issue) issue('invalid event count');
+            return null;
         }
+        for (const item of rows) {
+            const union = item && (Object.prototype.hasOwnProperty.call(item, names.cell) ? item[names.cell] : item);
+            const next = event(union, issue);
+            if (!next) continue;
+            if (!best || next.distance < best.distance) {
+                best = next;
+                conflict = false;
+            } else if (next.distance === best.distance && next.limit !== best.limit) conflict = true;
+        }
+    }
+    if (conflict) {
+        if (issue) issue('conflicting limits');
+        return null;
     }
     return best;
 }
@@ -139,6 +157,7 @@ class Cameras {
     constructor(settings, refresh, log) {
         this.log = log || (() => {});
         this.reasons = Object.create(null);
+        this.resetRx();
         this.lastLog = Object.create(null);
         this.settings = settings;
         this.refresh = refresh;
@@ -147,6 +166,14 @@ class Cameras {
         this.speed = null;
         this.mapLive = this.live = null;
         this.session = false;
+    }
+
+    resetRx() {
+        this.rx = { list: 0, dart: 0, speed: 0, accepted: 0, last: null, lastAt: 0 };
+        this.lastCameraIcon = null;
+        for (const k of ['list', 'dart', 'speed', 'display']) {
+            delete this.reasons[k];
+        }
     }
 
     note(key, status, values) {
@@ -185,17 +212,32 @@ class Cameras {
         this.revision = (this.revision || 0) + 1;
         this.session = active;
         this.actual = actual;
-        if (!actual) {
-            const stop = this.stopQuery;
+        this.transport = native && active && signals.proxy && signals.call ? signals : null;
+        if (!this.transport) this.reader = null;
+        this.updateList();
+        if (actual) this.compute();
+        else this.clear();
+    }
+
+    // The existing event list is a shared transport. Turning off one reader
+    // must not tear down the other or let an old reply restore a route.
+    turns(consumer) {
+        const generation = consumer && consumer.revision;
+        if (this.reader === consumer && this.generation === generation) return;
+        this.reader = consumer;
+        this.generation = generation;
+        this.updateList();
+    }
+
+    updateList() {
+        if (!this.transport || (!this.actual && !this.reader)) {
+            if (this.stopQuery) this.stopQuery();
             this.stopQuery = null;
-            if (stop) stop();
-            this.clear();
             return;
         }
-        if (!this.stopQuery && native && signals.proxy && signals.call) {
-            this.stopQuery = poll(signals, (v, issue) => this.input('list', v, issue), this.debug, { names, query, nearest, links: this.navLinks });
-        }
-        this.compute();
+        if (this.stopQuery) return this.stopQuery.configure(this.actual, this.reader);
+        this.stopQuery = poll(this.transport, (v, issue, replied) => this.input('list', v, issue, replied), this.debug,
+            { names, query, nearest, links: this.navLinks, camera: this.actual, turns: this.reader });
     }
 
     clear() {
@@ -203,23 +245,30 @@ class Cameras {
         this.previousKind = null;
         clearTimeout(this.expiry);
         this.expiry = null;
-        this.lastCameraIcon = null;
+        this.resetRx();
         this.dart = this.list = this.mapLive = this.live = this.speed = null;
         this.nextWake = this.speedAt = 0;
         this.until = 0;
         this.stopFlash();
     }
 
-    input(source, data, reason) {
+    input(source, data, reason, replied) {
         if (!this.actual) return;
         const now = Date.now();
+        if (source !== 'list' && source !== 'dart' && source !== 'speed') return;
+        // A proxy timeout is not a reply. A non-camera notification still
+        // proves that the shared Guidance feed is alive.
+        const rx = this.rx;
+        if (data != null || (source === 'list' && replied)) {
+            rx[source] = Math.min(0xffffffff, rx[source] + 1);
+        }
         if (source === 'speed') {
             const v = readSpeed(data);
             if (v > 0 && this.stopQuery && now >= (this.nextWake || 0)) {
                 this.nextWake = now + 1000;
                 this.stopQuery.wake();
             }
-            const fresh = now - this.speedAt < 1500;
+            const fresh = now >= this.speedAt && now - this.speedAt < 1500;
             this.speedAt = now;
             if (fresh && v === this.speed) return;
             this.speed = v;
@@ -227,7 +276,12 @@ class Cameras {
         } else {
             let status = reason || 'no camera';
             const sample = source === 'dart' ? event(data && data[names.cell], (why) => { status = why; }) : data;
-            if (sample && sample.iconId) this.lastCameraIcon = sample.iconId;
+            if (sample) {
+                rx.last = sample;
+                rx.lastAt = now;
+                rx.accepted = Math.min(0xffffffff, rx.accepted + 1);
+                this.lastCameraIcon = sample.iconId || null;
+            }
             if (this.debug && this.debug.ready) this.debug.event('camera.parse',
                 { source, sample, status: sample ? 'valid' : status },
                 !sample && /error|late|failed|limit$|unreliable|offline|invalid/.test(status) ? 'error' : null, 'parse/' + source);
@@ -246,7 +300,9 @@ class Cameras {
         }
         const latest = this.list && this.dart && this.dart.value.distance < this.list.value.distance ?
             this.dart : this.list || this.dart;
-        const data = latest && latest.value;
+        const conflict = this.list && this.dart && this.list.value.distance === this.dart.value.distance &&
+            this.list.value.limit !== this.dart.value.limit;
+        const data = !conflict && latest ? latest.value : null;
         if (this.debug && this.debug.ready) {
             const key = data && data.kind;
             if (key !== this.previousKind) {
@@ -255,7 +311,7 @@ class Cameras {
                 this.previousKind = key;
             }
         }
-        const validSpeed = Number.isFinite(this.speed) && now - this.speedAt < 1500;
+        const validSpeed = Number.isFinite(this.speed) && now >= this.speedAt && now - this.speedAt < 1500;
         const excess = data && validSpeed ? this.speed - data.limit : null;
         const old = this.live, oldMap = this.mapLive;
         // Only use labelled HUD cells. Never round an unsupported limit.
@@ -268,7 +324,8 @@ class Cameras {
             previous: oldMap || old, current: data, hud: this.live, map: this.mapLive,
             kmh: validSpeed ? this.speed : null, excess, flash: !!flash
         });
-        if (changed) this.note('display', !data ? 'ended/expired' : !this.live && !this.mapLive ? 'outside warning distance' :
+        if (conflict) this.note('display', 'conflicting limits');
+        else if (changed) this.note('display', !data ? 'ended/expired' : !this.live && !this.mapLive ? 'outside warning distance' :
             !validSpeed ? 'steady: speed unavailable' : flash ? 'flash' : 'steady',
             data ? ' limit=' + data.limit + ' distance=' + data.distance + ' km/h=' + this.speed : '');
         // Same speed and distance samples extend the deadline without

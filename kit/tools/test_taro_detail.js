@@ -43,7 +43,12 @@ function decoding() {
     eq(partial.gear, '3');
     eq(gearInfo(vi(4, null), null, programState(blank, '_2')).gear, '--');
     const all = definitions();
-    eq(all.length, 8);
+    eq(all.length, 9);
+    const laneOwner = all.find(unit => unit.id === 'LANES');
+    const laneMember = require(path.join(js, 'services')).lanes;
+    eq(laneOwner.fields[0], laneMember);
+    eq(app.signals[laneOwner.iface][laneMember], 'rs');
+    eq(app.signals[all.find(item => item.id === 'NAV').iface][laneMember], 'rs');
     assert(!JSON.stringify(app.signals).includes('NavigationStatus'));
     for (const id of ['CP', 'AA']) {
         const source = all.find((s) => s.id === id);

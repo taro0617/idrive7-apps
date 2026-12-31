@@ -40,8 +40,8 @@ module.exports = function menu(ctx, drive) {
     const { hudOutput } = require('./features');
     const rows = ctx.spec.settings.filter((s) => s.key === 'hud' || s.key === 'cluster');
     const panels = [
-        { id: 'cluster', title: 'Cluster Settings', reset: 'RESET_CLUSTER' },
-        { id: 'hud', title: 'HUD Settings', reset: 'RESET_HUD' },
+        { id: 'cluster', title: '[C] Settings', reset: 'RESET_CLUSTER' },
+        { id: 'hud', title: '[H] Settings', reset: 'RESET_HUD' },
     ];
     const positionActions = [
         { id: 'RESET_MODE_SPACING', group: 'Drive Mode Spacing' },
@@ -89,12 +89,15 @@ module.exports = function menu(ctx, drive) {
         const group = currentGroup;
         labels(ctx.ui, group.fields).then(() => { updating = false; }, () => { updating = false; });
     });
-    // Expand only the parked TBT sheet. No new RHMI resources or stock UI edits.
-    function tbtSheet() {
+    // Expand pixel ranges only inside the TBT menu. No new RHMI resources or stock UI edits.
+    function tbtSheet(fields) {
         const view = Object.create(ctx.settings);
         const ranges = new Map();
-        view.schema = ctx.spec.settings.filter(s => s.key.startsWith('hudTbt')).map(s => {
+        view.schema = fields.map(s => {
             const item = Object.assign({}, s, { hidden: false });
+            if (s.key === 'hudBoxTbtPreview' || s.key === 'hudTbtEnabled') item.group = null;
+            else if (s.group === 'TBT - Display') item.group = '[H] Display Options';
+            else item.group = '[H] ' + s.group.replace(/^TBT - /, '');
             if (s.tbtRange) {
                 const [lo, hi] = s.tbtRange;
                 const token = lo + ':' + hi;
@@ -103,13 +106,22 @@ module.exports = function menu(ctx, drive) {
             }
             return item;
         });
-        const sheet = listSheet(view, 'TBT Layout (P)', {
+        const sheet = listSheet(view, '[H] TBT', {
             extra: () => [{ label: 'Reset TBT Layout', open: () => {
                 for (const s of view.schema) {
-                    if (view.get(s.key) !== s.default) ctx.settings.set(s.key, s.default, 'user');
+                    if (s.key !== 'hudTbtEnabled' && view.get(s.key) !== s.default) ctx.settings.set(s.key, s.default, 'user');
                 }
             } }]
         });
+        const rows = sheet.rows;
+        sheet.rows = function () {
+            const items = rows.call(this);
+            if (!this.open && !this.group && items.length >= 2) {
+                items[0].value = drive.liveTbtStatus();
+                items[1].value = drive.tbtStatus();
+            }
+            return items;
+        };
         const move = sheet.move;
         sheet.move = function (delta) {
             return move.call(this, this.open && this.open.type === 'number' ? Math.sign(delta) : delta);
@@ -118,10 +130,23 @@ module.exports = function menu(ctx, drive) {
     }
     function groupSheet(group) {
         const settings = Object.create(ctx.settings);
-        settings.schema = [ctx.settings.item(group.id)].concat(group.fields.map((s) => s.sheetSteps ?
-            Object.assign({}, s, { hidden: false }) : s));
+        const sections = require('./menu_sections')(ctx.spec.settings, group.id);
+        const master = Object.assign({}, ctx.settings.item(group.id), {
+            label: group.id === 'hud' ? '[H] Display Mode' : '[C] Drive Mode Enable'
+        });
+        settings.schema = [master];
+        for (const section of sections) {
+            if (!section.title || section.title === '[H] TBT') continue;
+            for (const field of section.fields) {
+                settings.schema.push(Object.assign({}, field, { hidden: false, group: section.title,
+                    label: field.label.replace(/^(HUD|Cluster|MAP) /, '') }));
+            }
+        }
         const sheet = listSheet(settings, group.title, {
-            first: () => group.id === 'hud' ? [{ label: 'TBT Layout (P)', open: tbtSheet }] : [],
+            first: () => group.id === 'hud' ? [{
+                label: '[H] TBT', value: () => ctx.settings.get('hudBoxTbtPreview') ? drive.tbtStatus() : drive.liveTbtStatus(),
+                open: () => tbtSheet(sections.find(section => section.title === '[H] TBT').fields)
+            }] : [],
             extra: () => {
                 const actions = [{ label: 'Reset to Default', open: group.resetDefaults }];
                 if (group.id === 'cluster') {
@@ -132,7 +157,7 @@ module.exports = function menu(ctx, drive) {
         });
         const move = sheet.move;
         sheet.move = function (delta) {
-            const fine = this.open && (adjustable(this.open) || this.open.group === 'HUD Box' || this.open.group === 'Gear X Offset' ||
+            const fine = this.open && (adjustable(this.open) || this.open.group === '[H] Box (P)' || this.open.group === '[C] Gear X Offset' ||
                 /^(?:clusterCamera|hud(?:Camera|DriveLogic|Gear)?)[XY]$/.test(this.open.key));
             return move.call(this, fine ? Math.sign(delta) : delta);
         };
@@ -208,8 +233,8 @@ module.exports = function menu(ctx, drive) {
             cv.line(65, top + 96, 1535, top + 96, 2, '#273443');
             target(cv, 55, top, 1490, 96, action, key, 10);
         }
-        row(0, 'Cluster Settings', 'TARO_MAP', () => openSettings(panels.find((g) => g.id === 'cluster')));
-        row(1, 'HUD Settings', 'TARO_HUD', () => openSettings(panels.find((g) => g.id === 'hud')));
+        row(0, '[C] Settings', 'TARO_MAP', () => openSettings(panels.find((g) => g.id === 'cluster')));
+        row(1, '[H] Settings', 'TARO_HUD', () => openSettings(panels.find((g) => g.id === 'hud')));
         row(2, 'Gearbox Signal Capture', 'TARO_CAPTURE',
             () => ctx.settings.set('signalCapture', !capture(), 'user'), capture() ? 'ON' : 'OFF');
         row(3, 'Developer Mode', 'TARO_DEV',

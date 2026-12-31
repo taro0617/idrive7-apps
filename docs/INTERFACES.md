@@ -2,6 +2,8 @@
 
 > AGENTS.md §7의 상세 신호 및 데이터 계약. BASE는 `~/source/mgu/idrive7-apps`, BENCH는 별도 `~/source/mgu/apps`. 실제 차량 검증 후 갱신한다.
 
+[Redline 글로벌·한국형·TARO의 전체 서비스 표](REDLINE_SOMEIP.md) · [속도 카메라 수신 점검](SPEED_CAMERA_CHECK.md)
+
 ## G02 ID7 실차 카탈로그
 
 **CATALOG_CONFIRMED** · G02 iDrive 7 MGU 원본 `/etc/oap/someip/someip-interfaces.json`. 로컬 원본은 `~/source/bmw-mgu/local-ref/oap/someip-interfaces.json`, 인덱스는 같은 디렉터리의 `someip-index.json`이다. 원본 4,697,522 bytes, 최상위 version `0.1.0`, SHA256 `5d46658a133917c8ce3cbc5a486ead5a00fa12f65f6b56904169d56897f2c548`. 서비스 버전은 별도로 확인한다. 이 파일로 HU 소프트웨어 버전이나 실제 서비스 가용성을 확정할 수 없다.
@@ -601,3 +603,15 @@ MAP은 명시적으로 수신된 0m를 바의 최대 길이로 표시한다. 안
 - UNVERIFIED · 계기판의 콘텐츠 선택은 경로 시작 이벤트를 증명하지 않는다. 순정 및 외부 안내 각각에서 기기 중앙 안내와 Guidance 값의 일치, 경로 미설정 시 카메라 제공, HUD 안내 동시 노출을 정차 상태에서 TRACE와 비교한다.
 
 [HUD 턴바이턴·추천 차로 설계](HUD_NAVIGATION.md) · [이미지 제작표](HUD_NAVIGATION_ASSETS.csv) — 카탈로그 후보와 국내 앱별 실차 검증 범위를 구분한다.
+
+### TARO HUD Live · BMW 현행 지시
+
+- CATALOG_CONFIRMED — 기존 Guidance 서비스, guidanceState 및 카메라가 읽는 동일한 현재 안내 필드. getter 28, notification 32790, group 22. 조회 도구로 확인한 전체 이름과 union은 아래 검증 보고서의 명령으로 재조회한다. 읽기 전용이며 서비스와 앱 권한은 기존 정의를 재사용한다.
+- REFERENCE_CONFIRMED — apps/redline/nav.js의 방향·거리·설명 계약과 hud-nav.js의 기본 심볼. 자체 구현은 apps/taro_drive_mode/tbt_guidance.js. 유효한 한국어 문자열과 미터·km만 사용한다. 포맷 없는 raw 거리로 대체하지 않는다.
+- UNVERIFIED — G02 BMW 경로 활성 시 첫 응답 순서, 신호 간격, 거리의 실제 단위 및 도로명 구성, 방향별 enum과 슬롯 동작. CP/AA의 안내 활성은 BMW 현재 회전의 유효성 근거로 쓰지 않는다.
+
+### BMW Live TBT의 목록 조회와 현재 안내
+
+- CATALOG_CONFIRMED · 위 GuidanceEventList.queryContent 계약의 CCP 뷰에서 INCLUDE_ACTIVE_MANEUVERS, INCLUDE_ALONG_MAIN_ROAD, INCLUDE_DESTINATIONS를 사용한다. 과속 카메라 수요가 있을 때만 INCLUDE_SPEED_CAMERA를 같은 뷰에 포함한다. 카메라 단독의 필터와 속도 구독 조건은 그대로다.
+- REFERENCE_CONFIRMED · Redline navlog.js, nav.js, hud-nav.js. 현재 경로의 첫 회전을 eventsInView에서 읽고 원시 union과 maneuver 래퍼를 판별한다. 따라가기 표시는 원·점이다. TurnDirection 4,7은 급좌·급우, 8,9는 우유턴·좌유턴이다. 급유턴 강도별 새 enum은 카탈로그에서 발견되지 않았다.
+- FIXTURE_CONFIRMED · 서비스 재연결, 활성 중 신호 정지, 목록 우선→Dart 복귀, 취소·만료, 단일 프록시, 방향·분기 숫자 대조. UNVERIFIED · G02 실수신, 활성 상태와 BMW 이벤트 목록의 공급자, 동시 필터의 HU 반환 및 실거리.

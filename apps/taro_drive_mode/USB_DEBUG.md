@@ -46,7 +46,8 @@ CHECK → DEBUG에서 USB 행에 앱에 보이는 포트 경로, 검사 단계, 
 | 단계 | 확인할 내용 |
 | --- | --- |
 | mount table | 마운트 목록 접근 권한 및 런타임 API. EACCES, EPERM, MOUNT_TABLE 등을 구분 |
-| scan | mounts OK / info OK이면 두 표는 읽었지만 앱에서 인식할 수 있는 포트가 없다. EACCES, EPERM은 표 접근이 제한된 경우다. |
+| scan | mounts / info는 앱이 읽은 마운트 행 수, disk는 추가 디스크 후보 수, media는 그중 외부 경로 후보 수다. disk 0이면 현재 앱에 보이는 후보가 없다. |
+| USB check | 장치 번호와 커널 USB 계보 조회 결과. EACCES, ENOENT, no USB parent이면 비표준 볼륨의 쓰기를 차단한다. |
 | path filter | need mountinfo는 대체 포트의 커널 정보가 없다. USB name hidden은 지원하지 않는 경로를 발견한 경우다. 볼륨 이름을 화면에 노출하지 않는다. |
 | device | USB unconfirmed는 대체 포트의 USB 연결을 커널에서 확인할 수 없는 상태다. |
 | mount filter, path | 장치 유형, 마운트 루트 검사, 경로 접근 오류 |
@@ -71,3 +72,11 @@ CarPlay 연결 상태와 네이버 내비 원천 이벤트, 카메라 고유 ID,
 실차 HU의 /proc, /sys, 실제 포트 경로 및 앱 권한은 미검증이다. 정차 상태에서 USB 없음 → 쓰기 가능한 USB → RAW → 창 닫기 → CHECK 복귀 → OFF를 확인한다. 기어 분석에는 위의 signal, gear.*, hud.letter를 시간순으로 대조한다. 접근 제한 시 UI의 오류 코드와 USB 마운트 상태를 확인한다. USB 평가에는 기존 배기 제어를 켤 필요가 없다.
 
 로컬 검증은 저장소 루트에서 ./build.sh 후 Node 22로 kit/tools/test_taro_usb.js와 kit/tools/test_taro_gearbox.js를 실행한다. 두 테스트 모두 메모리 전용 USB를 사용한다.
+
+일반 포트가 없을 때만 /media, /mnt, /fs, /run/media 아래 이름 기반 볼륨을 확인한다. mountinfo의 전체 파일시스템, USB 상위 장치, 마운트 장치 번호가 모두 일치해야 한다. Debug OFF에서 장착과 접근 가능 여부를 확인할 수 있다. 실차에서 인식 실패 시 DEBUG의 USB path / stage / code와 Logging을 함께 촬영한다.
+
+## 마운트 목록이 비어 있는 경우
+
+기본 마운트 표에서 후보가 없으면 LocalSend 방식의 /media 디렉터리 검사로 넘어간다. /media/usb와 숫자 포트, 볼륨 이름이 있는 디렉터리를 검사하되 장치 번호가 /와 /media와 다르고 /sys/dev/block에 USB 부모가 확인되어야 한다. 이미 내부 마운트에 쓰는 같은 장치 번호, 링크, 분리 중 바뀐 장치는 거부한다. Debug OFF에서는 새 파일 및 폴더를 만들지 않는다.
+
+DEBUG의 ports는 항목 수와 포트 수, device는 장치 경계, USB check는 USB 연결 증거, media access는 접근 오류다. 접근 권한이나 장치 경로가 차단되면 해당 단계에 EACCES 또는 ENOENT가 표시된다. 로그 폴더는 USB 루트에서 TARO/debug이며 볼륨 라벨을 TARO로 지정할 필요는 없다. 실차에서 마운트 가시성 및 파일 증가는 미확인이다.

@@ -62,6 +62,52 @@ function decoding() {
         assert.strictEqual(event({ [names.point]: Object.assign({}, dart(point)[names.cell][names.point], change) }), null);
     }
     assert.strictEqual(decode(fixture('point', 1, 100, 0)), null);
+    const duplicate = reply([point, fixture('point', 600, 88, 90)]);
+    let rejected;
+    assert.strictEqual(nearest(duplicate, why => { rejected = why; }), null);
+    assert.strictEqual(rejected, 'conflicting limits');
+    assert.strictEqual(nearest(reply([point, fixture('point', 600, 86, 90), last])), null);
+    assert.strictEqual(nearest(reply([point, fixture('point', 600, 86, 90), fixture('point', 500, 86, 70)])).distance, 500);
+    assert.strictEqual(nearest(reply(Array(9).fill(point))), null);
+    assert.strictEqual(nearest({ [names.view]: [success[names.view][0], success[names.view][0]] }), null);
+    assert.strictEqual(nearest({ [names.error]: 1, [names.view]: success[names.view] }), null);
+    const body = dart(point)[names.cell][names.point];
+    assert.strictEqual(event({[names.point]: body, intersection:{}}), null);
+    assert.strictEqual(event({[names.point]:body, [names.section]:body}), null);
+    assert.strictEqual(nearest({ [names.view]: [{ [names.events]: [{ [names.cell]:null, [names.point]:body }] }] }), null);
+    const partial = Object.assign({}, body);
+    delete partial[names.inside];
+    assert.strictEqual(event({[names.section]: partial}), null);
+    const mixed = fixture('point', 150, 83);
+    dart(mixed)[names.cell][names.point][names.limit].value.reason.speedLimitSign = {};
+    assert.strictEqual(decode(mixed), null);
+    assert.strictEqual(metres({distance:'0'.repeat(60) + '600',unit:names.meter}), null);
+    assert.strictEqual(metres({distance:'0.6',unit:1}), 600);
+    const sink = new Cameras(settings, () => {});
+    sink.start(null, false, true, true);
+    sink.input('list', null, 'failed', false);
+    assert.strictEqual(sink.rx.list, 0);
+    sink.input('list', null, 'no camera in view', true);
+    sink.input('dart', { [names.cell]: { intersection: {} } });
+    assert.strictEqual(sink.rx.dart, 1);
+    assert.strictEqual(sink.rx.accepted, 0);
+    sink.input('speed', point.SPEED[names.speedKey]);
+    sink.input('dart', dart(point));
+    assert.strictEqual(sink.rx.accepted, 1);
+    assert.strictEqual(sink.rx.last.limit, 80);
+    sink.input('list', nearest(success), 'query', true);
+    sink.input('dart', dart(fixture('point', 600, 82, 90)));
+    assert(!sink.live && !sink.mapLive, 'do not choose between conflicting providers at the same distance');
+    sink.input('dart', null, 'offline');
+    assert.strictEqual(sink.live.limit, 80);
+    sink.input('list', null, 'no camera in view', true);
+    assert.strictEqual(sink.live, null);
+    assert.strictEqual(sink.rx.last.distance, 600);
+    assert.deepStrictEqual([sink.rx.list, sink.rx.dart, sink.rx.speed, sink.rx.accepted], [3, 3, 1, 3]);
+    sink.start(null, false, false, false);
+    assert.strictEqual(sink.rx.last, null);
+    assert.strictEqual(sink.rx.accepted, 0);
+    console.log('PASS camera reply count, non-camera Dart, mixed union/limit, ties, bounded page, provider isolation, no historical replay');
     console.log('PASS camera point/section, units, invalid and nearest event');
 }
 
@@ -205,6 +251,62 @@ function clusterPixels() {
 }
 
 async function run() {
+    {
+        const { viewReader, service, registered } = require(path.join(root, 'tbt_view'));
+        const { LiveGuidance } = require(path.join(root, 'tbt_guidance'));
+        const { names } = require(path.join(root, 'camera'));
+        const stream = new LiveGuidance(() => {});
+        stream.enabled = true;
+        stream.route(true);
+        const record = (turn) => ({ intersection: { direction: turn, [names.formatted]: { distance: '40', unit: 4 } } });
+        let close = 0, gets = 0, calls = 0, sequence = 4, ambiguous = false;
+        const api = {
+            proxy: async iface => {
+                assert.strictEqual(iface, service);
+                return { shutdown() { close++; }, getValue: async field => {
+                    assert.strictEqual(field, registered);
+                    gets++;
+                    return ['map', 'hud', 'other'];
+                } };
+            },
+            call: async (proxy, op, payload) => {
+                calls++;
+                const id = payload.viewId;
+                if (op === 'getViewConfig') return { GenericListError: 0, configSequenceId: 4,
+                    viewConfig: { targetUI: id === 'map' ? 2 : 3 } };
+                assert.strictEqual(op, 'getViewContent');
+                assert.notStrictEqual(id, 'map');
+                return { GenericListError: 0, viewContent: {
+                    configSequenceId: sequence, type: { contentType: 'HIGH_GUIDING' }, ramsesSceneId: 12,
+                    associatedEvent: record(ambiguous && id === 'other' ? 'LEFT' : 'RIGHT')
+                } };
+            }
+        };
+        const fallback = viewReader(api);
+        const revision = stream.revision;
+        await Promise.all([fallback.read(stream, revision), fallback.read(stream, revision)]);
+        assert.strictEqual(gets, 1);
+        assert.strictEqual(calls, 5);
+        assert(stream.sample && stream.sample.current === 'RIGHT');
+        stream.receive({ [names.cell]: record('LEFT') });
+        assert.strictEqual(stream.sample.current, 'LEFT');
+        fallback.stop();
+        await Promise.resolve();
+        assert.strictEqual(close, 1);
+        stream.receive(null);
+        for (const mode of ['ambiguous','late','sequence']) {
+            ambiguous = mode === 'ambiguous';
+            sequence = mode === 'sequence' ? 5 : 4;
+            const read = viewReader(api);
+            const task = read.read(stream, stream.revision);
+            if (mode === 'late') { stream.route(false); stream.route(true); }
+            await task;
+            assert.strictEqual(stream.sample, null);
+            read.stop();
+        }
+        stream.route(false);
+        console.log('PASS Korean HUD content fallback, current sequence, route lifetime, conflict, read-only and single request');
+    }
     decoding();
     clusterPixels();
     const surfaces = [], lamps = new ShiftLights(settings);
@@ -398,6 +500,70 @@ async function run() {
         send(fixture('off', 0, 0));
         assert.strictEqual(model.mapLive, null);
         console.log('PASS 601/600m, +3/+4, 500ms phases, one clock, fixed origin, HUD 32 cells and all distance glyphs, concurrent HUD shift and no redundant uploads');
+
+        // Single event-list proxy. Live and camera are independent consumers.
+        let opens = 0, releaseRead;
+        const reads = [], routed = [];
+        const reader = { revision: 1, list: (reply, epoch) => {
+            if (epoch === reader.revision) routed.push(reply);
+        } };
+        const shared = new Cameras(settings, () => {});
+        const link = {
+            proxy: async () => { opens++; return { isAvailable: () => true, shutdown() {} }; },
+            call: async (p, method, params) => {
+                reads.push(params.viewConfigs[0].viewport.includedTypes);
+                return new Promise(done => { releaseRead = done; });
+            }
+        };
+        shared.start(link, true, true, true);
+        await wait(15);
+        assert.strictEqual(reads.length, 1);
+        shared.turns(reader);
+        releaseRead({});
+        await wait(1050);
+        assert.strictEqual(opens, 1);
+        assert.strictEqual(reads.length, 2);
+        assert(reads[1].includes('INCLUDE_SPEED_CAMERA') && reads[1].includes('INCLUDE_ACTIVE_MANEUVERS'));
+        assert.strictEqual(routed.length, 0, 'camera-only reply not forwarded to TBT');
+        shared.start(link, true, true, false);
+        reader.revision++;
+        shared.turns(reader);
+        releaseRead({});
+        await wait(1050);
+        assert.strictEqual(reads.length, 3);
+        assert(!reads[2].includes('INCLUDE_SPEED_CAMERA'));
+        assert.strictEqual(routed.length, 0, 'late response belongs to old route');
+        releaseRead({ live: true });
+        await wait(20);
+        assert.strictEqual(routed.length, 1);
+        shared.turns(null);
+        assert.strictEqual(shared.stopQuery, null);
+        shared.start({}, false, false, false);
+        const isolated = new Cameras(settings, () => {});
+        isolated.start(link, true, true, true);
+        await wait(20);
+        isolated.turns(reader);
+        releaseRead(reply([point]));
+        await wait(1050);
+        isolated.start(link, true, true, false);
+        isolated.start(link, true, true, true);
+        releaseRead(reply([point]));
+        await wait(25);
+        assert.strictEqual(isolated.live, null, 'previous camera generation cannot restore a point');
+        await wait(1040);
+        releaseRead({ [names.error]: 2 });
+        await wait(1050);
+        assert.deepStrictEqual(reads[reads.length - 1], ['INCLUDE_SPEED_CAMERA']);
+        releaseRead(reply([point]));
+        await wait(30);
+        assert.strictEqual(isolated.live.limit, 80);
+        assert.strictEqual(isolated.rx.list, 2);
+        isolated.turns(null);
+        isolated.start(null, false, false, false);
+        assert.strictEqual(isolated.rx.list, 0);
+        console.log('PASS rejected mixed filter, same proxy camera-only retry, camera epoch and teardown');
+
+        console.log('PASS shared list, one reader, changed filters, stale reply, release');
 
         let calls = 0, closed = 0, release, availability;
         const signals = {

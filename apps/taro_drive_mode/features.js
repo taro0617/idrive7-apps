@@ -14,11 +14,13 @@ function demandFor(flags) {
         VI: gear || flags.logic || flags.position || flags.hudRpm,
         MD: gear || flags.logic || flags.hudRpm,
         PT: flags.record,
-        // MAP and camera share Guidance. HUD overlays do not own routing.
-        NAV: flags.route || flags.camera,
-        // Only MAP auto-compact needs the two projected guidance flags.
-        CP: flags.route,
-        AA: flags.route,
+        // Only Live needs manoeuvres. A parked preview reads route state to yield.
+        NAV: flags.route || flags.camera || flags.tbt || flags.fixture,
+        TBT: !!flags.tbt,
+        LANES: !!flags.tbt,
+        // Share route flags with MAP. A phone connection alone is never a route.
+        CP: flags.route || !!flags.tbt,
+        AA: flags.route || !!flags.tbt,
         SPEED: flags.camera, RPM: flags.rpm
     };
 }
@@ -53,6 +55,8 @@ function requirements(ctx, live, starting, expanded, benchSample, cameras, nativ
         detail: expanded, record: recording,
         outputs: live && ((enabled('hud') && enabled('hudModeEnabled')) || enabled('cluster')),
         route: !suppressNav && live && expanded && enabled('clusterAuto') && enabled('clusterIcon'),
+        tbt: !suppressNav && !starting && hudLive && enabled('hudTbtEnabled'),
+        fixture: !suppressNav && hudLive && enabled('hudBoxTbtPreview'),
         camera: needCamera, rpm: needRpm, logic: hudLogic,
         position: hudPosition || (hudLive && !benchSample && (enabled('hudBoxPreview') || enabled('hudBoxTbtPreview'))), hudRpm,
     });

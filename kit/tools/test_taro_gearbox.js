@@ -42,6 +42,20 @@ async function benchNavigation() {
         assert.strictEqual(page.includes('id="taro-route"'), map);
         assert.strictEqual(page.includes('id="taro-hud-tbt"'), !map);
         const parts = Array.from(page.matchAll(/id="(taro-[^"]+)"/g), (match) => match[1]);
+        const project = require('../../apps/taro_drive_mode/menu_sections');
+        const spec = require('../../apps/taro_drive_mode/app.json');
+        const targetKey = map ? 'cluster' : 'hud';
+        const panels = project(spec.settings, targetKey);
+        assert.strictEqual(panels[0].fields[0].key, targetKey);
+        const settingKeys = [];
+        for (const panel of panels) {
+            if (panel.title) assert(panel.title.startsWith(map ? '[C] ' : '[H] '));
+            for (const entry of panel.fields) settingKeys.push(entry.key);
+        }
+        assert.strictEqual(new Set(settingKeys).size, settingKeys.length);
+        assert.strictEqual(settingKeys.includes('hudTbtEnabled'), !map);
+        if (!map) assert.deepStrictEqual(panels[1].fields.slice(0, 2).map(f => f.key),
+            ['hudTbtEnabled', 'hudBoxTbtPreview']);
         const fields = {};
         for (const name of parts) fields[name] = { value: '', dataset: {}, style: {} };
         fields.drive = { style: {} };

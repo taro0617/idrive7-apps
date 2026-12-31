@@ -1,9 +1,9 @@
 'use strict';
 
 // Local file transport. No Signal subscription or route decision in this adapter.
-function loadFixture(db) {
+function loadFixture(db, live) {
     const doc = db.json('preview.json');
-    const art = db.json('mock.json');
+    const art = live ? { layers: db.json('live.json') } : db.json('mock.json');
     if (doc.schema !== 'taro.hud.tbt' || doc.version !== 3 ||
         doc.canvas.origin !== 'box-top-left' || doc.canvas.unit !== 'px') throw Error('TBT preset');
     return { doc, art, masks: db.json('lanes.json') };

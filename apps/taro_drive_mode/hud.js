@@ -140,8 +140,22 @@ class Hud extends Widget {
         this.mockScene = null;
     }
 
-    setBox(active, mock) {
-        const key = active && mock ? 'tbt' : null;
+    setGuidance(sample) {
+        if (this.mockKey !== 'live') {
+            this.setBox(true, true, sample);
+            return;
+        }
+        if (this.liveSample === sample) return;
+        this.liveSample = sample;
+        if (this.mockScene) {
+            this.mockScene.updateLive(sample);
+            this.invalidateMock('live');
+        } else this.present();
+    }
+
+    setBox(active, mock, sample) {
+        this.liveSample = sample || null;
+        const key = sample ? 'live' : active && mock ? 'tbt' : null;
         if (this.boxActive === active && this.mockKey === key) return;
         if (this.mockKey !== key) {
             this.dropBox();
@@ -172,7 +186,7 @@ class Hud extends Widget {
                 if (!this.mockScene) {
                     const { TbtPreview } = require('./tbt_preview');
                     const { TbtClock } = require('./tbt_clock');
-                    this.mockScene = new TbtPreview();
+                    this.mockScene = new TbtPreview(this.liveSample);
                     this.mockClock = new TbtClock();
                 }
                 const pixels = this.mockScene.compose(this.settings);
@@ -410,6 +424,7 @@ class Hud extends Widget {
     }
 
     dispose() {
+        this.liveSample = null;
         this.clearMock();
         super.dispose();
         this.strip.sprites = null;

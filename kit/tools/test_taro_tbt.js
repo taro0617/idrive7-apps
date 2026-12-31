@@ -105,3 +105,278 @@ for (let i = 0; i < 7; i++) {
     assert(cache.bytes <= MAX_CACHE);
 }
 console.log('PASS TBT timing, stale callbacks, lane windows, cache, fonts, layout, route epochs');
+
+
+// Route data is independent of every parked override. Unknown enum values
+// retain information without promising a direction.
+{
+    const { decodeDart, LiveGuidance } = require(dir + 'tbt_guidance');
+    const { names } = require(dir + 'camera');
+    const raw = (value) => ({ [names.cell]: { intersection: {
+        direction: value, description: { elements: [{ text: '한강대로' }] },
+        [names.formatted]: { distance: '1.2 km', unit: 1 }
+    } } });
+    const decoded = decodeDart(raw(5));
+    assert.strictEqual(decoded.current, 'RIGHT');
+    assert.strictEqual(decoded.currentMetres, 1200);
+    assert.strictEqual(decoded.street, '한강대로');
+    assert.strictEqual(decodeDart(raw(255)).current, 'FOLLOW');
+    assert.strictEqual(decodeDart({ [names.cell]: { speedCamera: {} } }), null);
+    const live = new TbtPreview(decoded);
+    const reference = require('../../apps/redline/nav');
+    const compare = (kind, key, size) => {
+        for (let i = 0; i <= size; i++) {
+            const transmitted = { [names.cell]: { [kind]: { [key]: i, [names.formatted]: { distance: '100', unit: 4 } } } };
+            const ref = reference.decodeDart(transmitted);
+            const value = decodeDart(transmitted);
+            assert(ref && value);
+            const same = ref.dir === 'NONE' || !ref.dir ? 'FOLLOW' : ref.dir;
+            const expected = same === 'OVERPASS' ? 'over' : same === 'UNDERPASS' ? 'under' : same;
+            assert.strictEqual(value.current, expected, kind + ' ' + i);
+            assert(live.images[value.current], value.current);
+        }
+    };
+    // The catalogue contains two U-turns. Sharpness belongs to the normal
+    // turn enum. Reuse a U-turn across geometry variations but retain its side.
+    for (const side of ['LEFT', 'RIGHT']) {
+        const u = 'UTURN_' + side;
+        const bend = 'HARD_' + side;
+        for (const code of [u, side === 'LEFT' ? 9 : 8, { name: u }, { value: side === 'LEFT' ? 9 : 8 }]) {
+            const actual = raw(code);
+            actual[names.cell].intersection.detailedGeometry = 255;
+            assert.strictEqual(decodeDart(actual).current, u);
+        }
+        assert.strictEqual(decodeDart(raw(bend)).current, bend);
+        assert.notDeepStrictEqual(live.images[bend], live.images[u]);
+        assert.notDeepStrictEqual(live.images[side], live.images[u]);
+    }
+    assert.notDeepStrictEqual(live.images.UTURN_LEFT, live.images.UTURN_RIGHT);
+    console.log('PASS same-side U-turn variants share a sprite, hard turns and opposite sides stay distinct');
+    compare('intersection', 'direction', 10);
+    compare('branch', 'branchType', 16);
+    console.log('PASS local Redline turn and branch decode comparison including unmapped values');
+    const style = { get: key => ({ hudTbtSampleIcon: 'tunnel', hudTbtPreset: '25', hudBoxHangul: true }[key]) };
+    const blocks = planLayers(live.doc, decoded, style);
+    assert.strictEqual(live.metres(style), 1200);
+    assert.strictEqual(blocks.find(p => p.id === 'turnNow').payload.artwork, 'RIGHT');
+    assert.strictEqual(blocks.find(p => p.id === 'street').payload.text, decoded.street);
+    assert(!blocks.some(p => /Next|^lane/.test(p.id)));
+    for (const index of [1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 255]) {
+        const next = decodeDart(raw(index));
+        live.updateLive(next);
+        assert(live.images[next.current]);
+        assert(live.compose(style));
+    }
+    live.clear();
+    const callbacks = [];
+    let expire;
+    const state = new LiveGuidance(() => callbacks.push(1), {
+        later(run, ms) { assert.strictEqual(ms, 3000); expire = run; return run; },
+        cancel() { expire = null; }
+    });
+    state.enabled = true;
+    state.receive(raw('LEFT'));
+    assert.strictEqual(state.sample, null);
+    const cold = expire;
+    state.route(true);
+    assert.strictEqual(state.sample.current, 'LEFT');
+    cold();
+    assert(state.sample && state.timer === null, 'keeping the same BMW Dart while stopped');
+    const list = rows => ({ [names.view]: [{ [names.events]: rows }] });
+    const revision = state.revision;
+    const count = callbacks.length;
+    state.receive(raw('LEFT'));
+    assert.strictEqual(callbacks.length, count, 'same notification');
+    state.list(list([{ laneGuiding: {} }, { speedCamera: {} }, raw('RIGHT'), raw('LEFT')]), revision);
+    assert.strictEqual(state.sample.current, 'RIGHT');
+    assert.strictEqual(state.source, 'List');
+    const nearby = (direction, uid, distance, remaining) => {
+        const event = raw(direction);
+        const turn = event[names.cell].intersection;
+        turn.uid = uid;
+        turn.distanceToDestination = remaining;
+        turn[names.formatted] = { unit: 4, distance: String(distance) };
+        return event;
+    };
+    for (const pair of [[8, 10, 830, 700, 'LEFT', 130], [8, 9, 830, 665, undefined, undefined],
+        [8, 3, 830, 785, undefined, undefined], [4, 5, null, null, 'LEFT', null]]) {
+        const [a, b, first, then, direction, gap] = pair;
+        state.list(list([nearby('RIGHT', a, 85, first), { laneGuiding: {} }, nearby('LEFT', b, 175, then)]), revision);
+        assert.strictEqual(state.sample.next, direction);
+        assert.strictEqual(state.sample.nextMetres, gap);
+    }
+    state.list(list([raw('RIGHT')]), revision);
+    const beforeRepeat = callbacks.length;
+    const retired = expire;
+    state.list(list([raw('RIGHT')[names.cell]]), revision);
+    retired();
+    assert.strictEqual(state.sample.current, 'RIGHT');
+    assert.strictEqual(callbacks.length, beforeRepeat);
+    state.receive(raw('STRAIGHT_ON'));
+    assert.strictEqual(state.sample.current, 'RIGHT');
+    expire();
+    assert.strictEqual(state.sample.current, 'STRAIGHT_ON');
+    assert.strictEqual(state.source, 'Dart');
+    state.list(list([raw('LEFT')]), revision);
+    const pending = expire;
+    state.route(false);
+    assert.strictEqual(state.sample, null);
+    assert.strictEqual(state.timer, null);
+    state.receive(raw('LEFT'));
+    state.route(true);
+    state.list(list([raw('LEFT')]), revision);
+    pending();
+    assert.strictEqual(state.sample, null, 'no previous-route state');
+    state.receive(raw('RIGHT'));
+    state.offline();
+    assert(!state.active && !state.sample);
+    state.receive(raw('LEFT'));
+    expire();
+    state.route(true);
+    assert(!state.sample, 'cannot resurrect expired pre-route input');
+    state.receive(raw('RIGHT'));
+    state.list(list([]), state.revision);
+    assert.strictEqual(state.sample.current, 'RIGHT');
+    state.receive(null);
+    assert.strictEqual(state.sample, null);
+    state.route(false);
+    const unknown = { [names.cell]: { futureTurn: { [names.formatted]: { distance: '1,100 m', unit: 4 } } } };
+    assert.strictEqual(decodeDart(unknown).current, 'FOLLOW');
+    assert.strictEqual(decodeDart(unknown).currentMetres, 1100);
+    assert.strictEqual(decodeDart({ [names.cell]: { trafficEvent: unknown[names.cell].futureTurn } }), null);
+    assert.strictEqual(decodeDart({ [names.cell]: { intersection: { direction: 'LEFT', [names.invalid]: true } } }), null);
+    console.log('PASS Redline stopped traffic, startup order, list union, Dart fallback, expiry, offline, old route rejection');
+    console.log('PASS live decoder, unknown follow dot, Korean text, metric conversion, preview isolation and route cleanup');
+}
+
+// BMW GuidingTypes, not the parked JSON. A lane-only notification has to
+// invalidate the appropriate HUD tile even when the turn did not change.
+{
+    const { decodeRows } = require(dir + 'tbt_lane_input');
+    const { LiveGuidance } = require(dir + 'tbt_guidance');
+    const { names } = require(dir + 'camera');
+    const right = { directionToFollow: 5, otherDirections: [1, 5], isHighlighted: true };
+    const row = { lanes: [{ otherDirections: [2] }, right, { directionsToFollow: ['RIGHT'], isHighlighted: true }],
+        recommendedCarPositionLaneIndex: 1, laneMarkers: [1, 2, 'DASHED', 'SOLID'] };
+    const both = { rows: [row, { lanes: [{ additionalLaneInfo: 1 }, { additionalLaneInfo: 9 }] }] };
+    const decoded = decodeRows(both);
+    assert.deepStrictEqual(decoded[0].lines, ['solid', 'dashed', 'dashed', 'solid']);
+    assert.deepStrictEqual(decoded[0].lanes[1], {kind: 'best', follow: ['right'], others: ['straight']});
+    assert.deepStrictEqual(decoded[1].lanes.map(l => l.kind), ['ellipsis', 'blocked']);
+    assert.strictEqual(decodeRows({rows:[{lanes:[]},row]}).length, 0);
+    assert.strictEqual(decodeRows({rows:[{lanes:[{directionToFollow:255}]}]}).length, 0);
+    const own = { rows: [{ lanes: [{directionsToFollow: [9], isHighlighted: true},
+        {directionsToFollow: [9], isHighlighted: false}], recommendedCarPositionLaneIndex:255 }] };
+    assert.deepStrictEqual(decodeRows(own)[0].lanes.map(l => l.kind), ['best','priority']);
+    let updates = 0;
+    const stream = new LiveGuidance(() => updates++);
+    const model = {};
+    ['NAV', 'CP', 'AA'].forEach(id => { model[id] = {fields:[{normalized:'Idle',receivedAt:1}]}; });
+    const turn = uid => ({ [names.cell]: { intersection: { uid, direction: 'RIGHT',
+        [names.formatted]: { distance: '120', unit: 4 } } } });
+    stream.enabled = true;
+    model.NAV.fields[0].normalized = 'Active';
+    stream.sync(model);
+    stream.lanes(false, both);
+    assert.strictEqual(stream.sample, null);
+    stream.receive(turn(3));
+    assert.deepStrictEqual(stream.sample.laneRows, decoded);
+    const live = new TbtPreview(stream.sample);
+    const style = { get: key => key === 'hudTbtCount' ? '24' : settings.get(key) };
+    const scene = live.compose(style);
+    assert(live.rows.masks.size > 0);
+    assert.strictEqual(live.compose(style), scene);
+    const { LaneRows } = require(dir + 'tbt_lanes');
+    const tiles = new LaneRows(require('../../apps/taro_drive_mode/tbt/lanes.json'));
+    const variants = Object.keys(tiles.data.layouts);
+    assert.strictEqual(variants.length, 127);
+    for (const shape of variants) {
+        for (const branch of shape.split('/')) {
+            const mask = tiles.mask(shape + ':' + branch + ':stem');
+            assert(mask && mask.some(v => v > 140), shape + ' -> ' + branch);
+            assert(tiles.masks.size <= 96);
+        }
+    }
+    const previous = updates;
+    stream.lanes(false, both);
+    stream.receive(turn(3));
+    assert.strictEqual(updates, previous);
+    stream.lanes(false, {rows:[]});
+    assert.deepStrictEqual(stream.sample.laneRows, []);
+    live.updateLive(stream.sample);
+    assert.notDeepStrictEqual(live.compose(style).rgba, scene.rgba);
+    stream.lanes(false, own);
+    stream.receive(turn(4));
+    assert.strictEqual(stream.sample.laneRows.length, 0);
+    const revision = stream.revision;
+    model.CP.fields[0].normalized = 'Active';
+    stream.sync(model);
+    stream.changeProvider('CAR_PLAY');
+    assert.strictEqual(stream.sample, null);
+    stream.receive(turn(5));
+    stream.lanes(false, own);
+    assert.strictEqual(stream.sample.laneRows.length, 0);
+    stream.lanes(true, both);
+    assert.strictEqual(stream.sample.laneRows.length, 2);
+    stream.list({}, revision);
+    stream.resetLanes();
+    assert.strictEqual(stream.sample.laneRows.length, 0);
+    model.CP.fields[0].normalized = model.NAV.fields[0].normalized = 'Idle';
+    stream.sync(model);
+    stream.lanes(true, both);
+    assert.strictEqual(stream.sample, null);
+    const fresh = new LiveGuidance(() => {});
+    fresh.enabled = true;
+    fresh.lanes(true, both);
+    fresh.receive(turn(10));
+    model.AA.fields[0].normalized = 'Active';
+    fresh.sync(model);
+    assert.strictEqual(fresh.sample.laneRows.length, 2, 'projected initial getter before the route getter');
+    fresh.changeProvider('CAR_PLAY');
+    assert.strictEqual(fresh.sample.laneRows.length, 0);
+    fresh.lanes(true, both);
+    assert.strictEqual(fresh.sample.laneRows.length, 0);
+    fresh.changeProvider('ANDROID_AUTO');
+    fresh.lanes(true, both);
+    assert.strictEqual(fresh.sample.laneRows.length, 2);
+    fresh.offline();
+    assert.strictEqual(fresh.sample, null);
+    assert.strictEqual(fresh.rows.length, 0);
+    live.clear();
+    console.log('PASS Live native and projected lane rows, lane-only updates, two-row composition and cancellation');
+}
+
+{
+    const { decodeDart, LiveGuidance } = require(dir + 'tbt_guidance');
+    const { names } = require(dir + 'camera');
+    const circle = (angle, side, n) => ({ [names.cell]: { roundabout: {
+        exitAngle: angle, driveDirection: side, exitNumber: n,
+        [names.formatted]: { distance: '70', unit: 4 }
+    } } });
+    const stream = new LiveGuidance(() => {});
+    stream.enabled = true;
+    stream.route(true);
+    stream.receive(circle(91, 2, 3));
+    assert.strictEqual(stream.sample.current, 'CIRCLE_RIGHT_90');
+    const live = new TbtPreview(stream.sample);
+    assert(live.compose(settings));
+    const first = Buffer.from(live.compose(settings).rgba);
+    stream.receive(circle(91, 'RIGHT', 4));
+    live.updateLive(stream.sample);
+    assert(!live.compose(settings).rgba.equals(first));
+    for (const side of [1,2]) {
+        for (let angle = 0; angle < 360; angle += 15) {
+            const data = decodeDart(circle(angle, side, 11));
+            assert(live.images[data.current]);
+            live.updateLive(data);
+            assert(live.compose(settings));
+            assert(live.circles.size <= 4);
+        }
+    }
+    assert.strictEqual(decodeDart(circle(65535, 1, 255)).current, 'FOLLOW');
+    assert.strictEqual(decodeDart(circle(90, 0, 3)).current, 'FOLLOW');
+    assert.strictEqual(decodeDart(circle(90, 1, 255)).exitNo, null);
+    live.clear();
+    assert.strictEqual(live.circles.size, 0);
+    console.log('PASS native roundabout sides, angles, exit-number dirty key, invalid values and bounded circle cache');
+}
