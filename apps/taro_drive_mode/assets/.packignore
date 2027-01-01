@@ -10,3 +10,6 @@ hud/shift_light/*
 hud/drive_logic/*
 hud/drive_mode/*
 cluster/speed_limit/*
+
+m_drive_plus_logo.png
+rhmi_right/*

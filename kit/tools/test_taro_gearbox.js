@@ -329,6 +329,8 @@ async function test() {
         await pause(130);
     }
     try {
+        assert.deepStrictEqual(hu.stack, ['ROOT']);
+        hu.ui.comp('MD_DEVELOPER').emit('action', {});
         await shot('entry');
         UsbDebug.prototype.bind = bind;
         // Exercise Kit's real parent/child sheet dispatch. A second HU
@@ -337,8 +339,8 @@ async function test() {
         let panel;
         hu.ctx.sheet = (sheet) => { panel = sheet; return true; };
         await hit('check');
-        assert.deepStrictEqual(hu.stack, ['MAIN']);
-        assert(!panel.rows().some((item) => item.label.includes('Debug UI')));
+        assert.deepStrictEqual(hu.stack, ['ROOT', 'MAIN']);
+        assert(panel.rows().some((item) => item.label.includes('Debug UI')));
         const { Recorder } = require(path.join(js, 'kit/record'));
         const surface = new Recorder(1600, 520);
         const renderPanel = () => panel.draw(surface.reset(), hu.display.theme());
@@ -395,7 +397,7 @@ async function test() {
         assert.strictEqual(hu.stack[hu.stack.length - 1], 'GENERAL');
         assert.strictEqual(hu.settings.get('developerMode'), false);
         await shot('settings');
-        assert(!hu.display.pageTargets.some((v) => v.key === 'TARO_DEBUG'));
+        assert(hu.display.pageTargets.some((v) => v.key === 'TARO_DEBUG'));
         await hit('TARO_DEV');
         await shot('developer');
         assert.strictEqual(hu.settings.get('developerMode'), true);
@@ -648,7 +650,7 @@ async function test() {
             if (group === 'AppLogs') await hit('AppPower');
             await shot('back-' + group);
             await hit(group === 'AppLogs' ? 'AppBack' : 'Back');
-            assert.deepStrictEqual(hu.stack, ['MAIN'], group + ' Back -> MAIN');
+            assert.deepStrictEqual(hu.stack, ['ROOT', 'MAIN'], group + ' Back -> MAIN');
             assert(!hu.ctx.ui.isVisible('CHECK'));
             assert.strictEqual(bench.peers.size, 2 + extras.length, 'capture must survive page navigation');
             assert(!recorder.visible);
@@ -666,7 +668,7 @@ async function test() {
         await hit('AppLogs');
         await hit('AppPower');
         await hit('AppBack');
-        assert.deepStrictEqual(hu.stack, ['MAIN']);
+        assert.deepStrictEqual(hu.stack, ['ROOT', 'MAIN']);
         assert(!recorder.files && !recorder.visible && !recorder.enabled);
         assert.strictEqual(bench.peers.size, 2 + extras.length, 'capture must survive page navigation');
         console.log('PASS app-only capture, read-only USB, disconnect, reconnect, QR and Back');
@@ -727,6 +729,8 @@ async function test() {
         for (const id of ['NAV', 'CP', 'AA']) assert(!bench.peers.has(id));
         console.log('PASS CHECK TRACE A/B/OFF, unaffected gear feeds and no implicit USB capture');
         await hu.ui.close('CHECK');
+        await hu.ui.close('MAIN');
+        assert.deepStrictEqual(hu.stack, ['ROOT']);
         hu.ctx.app.emit('shutdown');
         await pause(80);
         assert.strictEqual(bench.peers.size, 0, 'close after explicit stop');

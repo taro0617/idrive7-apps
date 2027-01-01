@@ -177,6 +177,12 @@ function start(dir = tmp) {
         return sub;
     };
     delete require.cache[path.join(js, 'app.js')];
+    host.ctx.ui.onVisible((name, visible) => {
+        if (name === 'ROOT' && visible && !host.enteredDeveloper) {
+            host.enteredDeveloper = true;
+            host.ui.comp('MD_DEVELOPER').emit('action', {});
+        }
+    });
     host.start();
     return host;
 }
@@ -367,7 +373,7 @@ async function run() {
         assert.strictEqual(hu.settings.get(key), next);
     }
     await delay(100);
-    assert.deepStrictEqual(hu.stack, ['MAIN']);
+    assert.deepStrictEqual(hu.stack, ['ROOT', 'MAIN']);
     assert.strictEqual(hu.settings.get('hud'), false);
     assert.strictEqual(hu.settings.get('cluster'), false);
     assert.strictEqual(watches.length, 0);
@@ -375,8 +381,8 @@ async function run() {
     const xml = fs.readFileSync(path.join(built, 'application.xml'), 'utf8');
     const screens = JSON.parse(fs.readFileSync(path.join(built, 'uiDescription.json'))).containers;
     assert(xml.includes('dropDownMenu'));
-    assert.strictEqual(Object.keys(screens).length, 4);
-    const native = Object.values(Object.values(screens)[1].components);
+    assert.strictEqual(Object.keys(screens).length, unit.screens.length);
+    const native = Object.values(Object.values(screens).find(s => s.name === 'POSITION').components);
     for (const id of ['RESET_HUD', 'RESET_CLUSTER']) assert(native.some((c) => c.name === id));
     for (const key of Object.keys(axes)) {
         if (settings.item(key).hidden) continue;
@@ -384,7 +390,7 @@ async function run() {
         assert.strictEqual(component.type, 'dropDownMenu');
         assert.strictEqual(component.rows.length, settings.item(key).steps.length);
     }
-    const rows = Object.values(screens[Object.keys(screens)[0]].components).filter((c) => c.type !== 'title');
+    const rows = Object.values(Object.values(screens).find(s => s.name === 'MAIN').components).filter((c) => c.type !== 'title');
     assert.deepStrictEqual(rows.map((c) => c.name), ['MAIN_GFX']);
     assert.deepStrictEqual(unit.settings.slice(0, 2).map((s) => s.label), ['HUD Display Mode', 'Cluster Drive Mode']);
     function select(key, value) {

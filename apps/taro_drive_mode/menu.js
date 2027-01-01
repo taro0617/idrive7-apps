@@ -94,7 +94,7 @@ module.exports = function menu(ctx, drive) {
     function tbtSheet(fields) {
         const view = Object.create(ctx.settings);
         const ranges = new Map();
-        view.schema = fields.map(s => {
+        view.schema = fields.filter(s => s.key !== 'hudTbtTurnVisible' && s.key !== 'hudTbtNowVisible').map(s => {
             const item = Object.assign({}, s, { hidden: false });
             if (s.key === 'hudBoxTbtPreview' || s.key === 'hudTbtEnabled') item.group = null;
             else if (s.group === 'TBT - Display') item.group = '[H] Display Options';
@@ -210,9 +210,9 @@ module.exports = function menu(ctx, drive) {
         const actions = panels.map((group) => ({ label: group.title, open: () => groupSheet(group) }));
         const sheet = listSheet(settings, 'TARO Settings', {
             first: () => actions,
-            extra: () => developer() ? [
+            extra: () => [
                 { label: 'Debug UI / Logs', open: diagnostics },
-            ] : [],
+            ],
         });
         sheet.onClose = () => { if (sheet.child && sheet.child.onClose) sheet.child.onClose(); };
         if (ctx.sheet && ctx.sheet(sheet)) return;
@@ -244,7 +244,7 @@ module.exports = function menu(ctx, drive) {
             () => ctx.settings.set('signalCapture', !capture(), 'user'), capture() ? 'ON' : 'OFF');
         row(4, 'Developer Mode', 'TARO_DEV',
             () => ctx.settings.set('developerMode', !developer(), 'user'), developer() ? 'ON' : 'OFF');
-        if (developer()) row(5, 'Debug UI / Logs', 'TARO_DEBUG', () => { if (developer()) return ctx.ui.open('CHECK'); });
+        row(5, 'Debug UI / Logs', 'TARO_DEBUG', () => ctx.ui.open('CHECK'));
         return ctx.ui.image('GENERAL_GFX', cv);
     }
     const settingsLoop = ctx.loop('GENERAL', 4, drawSettings);
@@ -321,7 +321,9 @@ module.exports = function menu(ctx, drive) {
     ctx.ui.onVisible((name, shown) => { if (name === 'MAIN' && shown) refresh(); });
     ctx.onLayout(refresh);
     ctx.settings.onChange(refresh);
-    drive.exhaust.changeUI = refresh;
+    drive.exhaust.changeUI = () => {
+        if (ctx.ui.isVisible('MAIN')) refresh();
+    };
     drive.observe((state) => {
         const next = state && state.value;
         if (next !== mode) { mode = next; refresh(); }

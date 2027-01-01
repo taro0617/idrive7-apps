@@ -898,12 +898,13 @@ async function test() {
         assert.strictEqual(background.check.model.vehicle.flap, 'UNKNOWN', 'cold-start OEM opening stays grey');
         assert.strictEqual(background.exhaust.requested, false);
         assert.deepStrictEqual(sent, [], 'a positive sample does not send OPEN');
-        await tick();
-        assert.strictEqual(observations, 2);
-        assert.strictEqual(background.exhaust.lastDrive, false, 'OEM cold-start closure');
         const ui = background.exhaust.changeUI;
         let refreshes = 0;
         background.exhaust.changeUI = () => { refreshes++; };
+        await tick();
+        assert.strictEqual(observations, 2);
+        assert.strictEqual(background.exhaust.lastDrive, false, 'OEM cold-start closure');
+        assert.strictEqual(refreshes, 0, 'a changed OEM sample must not wake CID menus');
         await tick();
         background.exhaust.changeUI = ui;
         assert.strictEqual(refreshes, 0, 'unchanged feedback skips display work');

@@ -1,4 +1,14 @@
-# Drive Mode 0.1.133
+# M Drive+ 0.1.139
+
+## M Drive+ · ID7 메뉴
+
+RPM, 점멸 간격, 최대 차로 수 버튼을 누르면 다음 값이 저장되며 마지막 값 뒤에는 첫 값으로 돌아간다.
+
+첫 화면에서 M Cluster와 M HUD를 전환한다. Shift Light, Exhaust Flap, Speed Camera Warnings, Cluster Settings와 HUD Settings는 기존 저장값을 공유한다. Route Guidance를 켜면 현재 턴과 현재 거리는 유효한 안내 데이터가 있을 때 항상 표시한다. Next Distance는 Next Turn을 켠 뒤 선택한다.
+
+Developer Mode에서 기존 보정 화면을 열고 Settings → Debug UI / Logs로 진입한다. 로그 수집은 별도로 켠다. Developer 화면에서 물리 Back을 누르면 첫 메뉴로 돌아간다.
+
+첫 화면은 오른쪽 미리보기 없이 RHMI 목록만 사용한다.
 
 ## 기어 패널 버튼 수신 확인
 

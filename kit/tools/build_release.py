@@ -18,7 +18,7 @@ APP = 'taro_drive_mode'
 TOOLS = Path(__file__).resolve().parent
 SOURCE = Path(build.APPS) / APP
 LOCK = TOOLS / 'taro_drive_mode.release.json'
-MODULES = ('main', 'camera', 'map_camera', 'binary', 'gear', 'drive_mode', 'check', 'detail', 'gearbox', 'exhaust', 'vehicle', 'subscription', 'cluster_render_client', 'hud', 'layout', 'menu', 'mode', 'panel', 'widget',
+MODULES = ('main', 'camera', 'map_camera', 'binary', 'gear', 'drive_mode', 'check', 'detail', 'gearbox', 'exhaust', 'vehicle', 'subscription', 'cluster_render_client', 'hud', 'layout', 'menu', 'native_menu', 'mode', 'panel', 'widget',
            'services', 'receiver', 'features', 'state', 'navigation', 'outputs', 'camera_query', 'presentation', 'usb_storage', 'flap_controller', 'hud_camera', 'trace', 'calibration', 'preview_fes', 'summary_view', 'tbt_preview', 'tbt_text', 'tbt_lanes',
            'tbt_clock', 'tbt_policy', 'tbt_source', 'tbt_guidance', 'tbt_lane_input', 'tbt_view', 'tbt_state', 'tbt_cache', 'tbt_composite', 'tbt_output')
 

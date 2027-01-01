@@ -1,4 +1,10 @@
-# TARO Drive Mode · ID7 일반 설정과 Developer Mode 화면 전환 검토
+# TARO Drive Mode · ID7 일반 설정과 Developer Mode 화면 전환 구현
+
+0.1.138은 오른쪽 미리보기와 드롭다운을 제외한 단일 RHMI 목록으로 시작한다. 이전 설계는 아래를 참조한다.
+
+0.1.134에서 ROOT와 하위 5개 화면을 ID7 RHMI로 구현했다. [현재 사용법](../apps/taro_drive_mode/README.md)과 [검증 기록](../release/0.1.134.md)을 우선한다. ROOT의 Developer Mode에서 MAIN을 열며 ID7 ParentState로 복귀한다. 체크박스와 선택 목록은 기존 설정 저장소를 공유하고, 오른쪽 그림은 화면의 ContentPreview 한 개를 공유한다.
+
+## 초기 검토 기록
 
 대상은 G02의 HU_MGU ID7과 단일 taro_drive_mode 앱이다. 기준은 로컬 feature/drive-mode, HEAD f85536e3f1 및 0.1.130 작업본이다. 아래 화면명 중 ROOT는 제안이다. 이 문서는 설계 검토이며 앱에 적용된 기능이 아니다.
 

@@ -170,7 +170,9 @@ function background(ctx) {
             sample = null;
         } finally {
             reading = false;
-            if (ready()) displayObservation(sample);
+            // Periodic OEM feedback is a cached observation, not a CID action.
+            // MAIN reads it on entry. Explicit reads and command results still notify the UI.
+            if (ready()) exhaust.lastDrive = typeof sample === 'boolean' ? sample : null;
             if (epoch !== ignitionEpoch) observeFlap();
             else scheduleObservation();
         }
@@ -900,5 +902,6 @@ mgu.run({
         });
         ctx.ui.onVisible((screen, shown) => drive.debug.event('screen', { screen, shown }));
         require('./menu')(ctx, drive);
+        require('./native_menu')(ctx, drive);
     },
 });

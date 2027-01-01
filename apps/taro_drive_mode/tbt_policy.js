@@ -16,7 +16,7 @@ function block(doc, settings, id, prefix, boxWidth) {
     if (r.centerX && option('Center', r.centerX)) x += (boxWidth - width) / 2;
     return {
         x: Math.round(x), y: option('Y', r.y), width, height,
-        visible: option('Visible', r.visible), opacity: option('Opacity', r.opacity)
+        visible: id === 'turnNow' || id === 'distanceNow' || option('Visible', r.visible), opacity: option('Opacity', r.opacity)
     };
 }
 
