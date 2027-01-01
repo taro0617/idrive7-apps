@@ -120,8 +120,8 @@ cmp apps/taro_drive_mode/tbt/preview.json ../resource/tbt/draft_02/tmp/taro_hud_
 | 현재턴·다음턴 | 현재 변환기의 기본 화살표는 `left`와 `right`만 지원한다. 좌우 화살표는 생성기에서 직접 그린다. 웹의 모든 PNG나 BMW 이벤트가 자동 연결되지는 않는다. |
 | 도로 3종 | 아래 표의 PNG를 교체한 뒤 3절을 실행한다. **[H] TBT → [H] Display Options → Preview Road Icon**에서 선택한다. Bench JSON으로 기본 복원한다. 현재턴 블록만 교체하며 터널은 별도 도로 이벤트 시안이다. |
 | 거리 | 거리 샘플을 Bench JSON으로 되돌리면 원래 거리다. 같은 표시값은 재전송하지 않는다. 변경 시 100m 이하는 200ms, 300m 이하는 300ms, 그 밖에는 400ms 간격을 적용한다. 첫 프레임은 즉시 표시한다. |
-| 차로 | `lanes.js`의 laneBounds와 `lanes/Pnn_*.png`가 입력이다. 새 방향 조합은 변환기의 branches와 [tbt_lanes.js](../apps/taro_drive_mode/tbt_lanes.js)를 함께 확인한다. 2단이 실제 보일 때만 1단 윗선이 생긴다. Mock Lane Count 20, Max Lanes 13에서는 생략칸까지 합쳐 13칸이다. |
-| 글꼴 | 거리 D-DIN PRO Light·Regular·Medium(현재 25px, 다음 18px, 단위 15/11px). 원본 글리프를 정수 좌표로 복사하며 폭이나 높이가 부족할 때만 작은 원본을 선택한다. 저장된 크기는 유지한다. 위치 Noto Sans KR Regular·Medium·Bold. 위치 문구는 20px 원본, 글자 사이 1px, 기본 높이 22px을 사용한다. 기존 설정은 Text Size 20을 선택하면 1:1로 출력한다. Korean Sample Text로 한글을 확인한다. 글자 크기는 선택한 굵기의 마스크를 재사용한다. 폰트 자체를 바꿀 때만 [글리프 준비 도구](../kit/tools/prepare_taro_text.py)와 라이선스를 확인한다. |
+| 차로 | `lanes.js`의 laneBounds와 `lanes/Pnn_*.png`가 입력이다. 새 방향 조합은 변환기의 branches와 [tbt_lanes.js](../apps/taro_drive_mode/tbt_lanes.js)를 함께 확인한다. 2단이 보일 때만 1단 위쪽에 2px 구분선을 표시한다. Mock Lane Count 20, Max Lanes 13에서는 생략칸까지 합쳐 13칸이다. |
+| 글꼴 | D-DIN Pro 현재 거리 25px, 다음 거리 18px, 단위 15/11px. 위치는 Noto Sans KR Regular 21px, 자간 1px, 높이 22px이다. [글꼴 이미지 재생성](#tbt-font-build) |
 
 | Draft 02 안의 상대 경로 | 앱 키 | 126×126px 안의 보이는 영역과 좌상단 | 선택값 |
 |---|---|---|---|
@@ -131,7 +131,47 @@ cmp apps/taro_drive_mode/tbt/preview.json ../resource/tbt/draft_02/tmp/taro_hud_
 
 세 파일은 알파가 있는 영역의 픽셀을 보존해 캔버스 가운데 둔다. 앱에서 선택한 표시 영역에 맞춰 출력한다. `next/`와 `extra/` 아래의 다른 PNG까지 자동으로 가져오지는 않는다. 아이콘을 더 추가할 때는 변환기 → [표시 정책](../apps/taro_drive_mode/tbt_policy.js) → [앱 Preview](../apps/taro_drive_mode/tbt_preview.js) → 설정 → 캐시 검증 순으로 확인한다. 현재 고가·지하·터널 전환은 현재턴 한 블록만 다시 그리는 테스트가 있다.
 
+<a id="tbt-font-build"></a>
+
+### HUD TBT 폰트 크기 변경과 이미지 재생성
+
+앱에서 크기를 조절하면 기존 알파 마스크를 재사용한다. **제품 기본 글자 크기를 변경할 때는 원본 글꼴로 마스크를 다시 생성하고, 패키지에서 1:1 출력을 검증한다.** 이미 생성된 이미지의 확대·축소본을 입력으로 쓰지 않는다.
+
+1. [app.json](../apps/taro_drive_mode/app.json)의 `hudTbtStreetSize`, `hudTbtNowSize`, `hudTbtNextDistSize`와 표시 영역 W/H를 확인한다. 저장된 사용자 값은 유지되므로 기본값 비교는 새 BENCH 설정에서 한다. Reset TBT Layout은 저장된 다른 TBT 보정값까지 초기화한다.
+2. [prepare_taro_text.py](../kit/tools/prepare_taro_text.py)의 한글 bake 크기를 Location과 맞춘다. 지금은 21px로 Regular·Medium·Bold를 각각 생성한다. 거리 글꼴은 Light·Regular·Medium 모두 6~30px의 원본을 포함한다. [tbt_text.js](../apps/taro_drive_mode/tbt_text.js)의 기본 숫자 원본 선택 크기는 현재 25px, 다음 18px이며 단위는 각각 60%로 반올림한다. 두 기본 크기를 바꾸면 이 선택 기준과 단위 페이지, 테스트 기대값도 함께 확인한다.
+3. 로컬 원본과 Pillow·FreeType을 사용한다. `DIN_DIR`는 세 OTF가 있는 폴더, `KR_FILE`은 가변 TTF 경로다. [faces.json](../apps/taro_drive_mode/tbt/faces.json)의 파일명과 SHA-256을 대조한다. 저장소 루트에서 실행한다.
+
+```bash
+python3 -m venv /tmp/taro-tbt-fonts
+/tmp/taro-tbt-fonts/bin/python3 -m pip install Pillow==13.0.0
+/tmp/taro-tbt-fonts/bin/python3 kit/tools/prepare_taro_text.py "$DIN_DIR" "$KR_FILE"
+./build.sh
+node kit/tools/test_taro_tbt.js
+./hud_run.sh
+```
+
+4. `apps/taro_drive_mode/tbt/`의 `faces.json`, `din{300,400,500}.json`, `kr{400,500,700}.json`을 한 세트로 확인한다. 기존 크기를 다시 생성하면 파일이 동일할 수 있다. 두 OFL 고지를 유지하고 원본 글꼴과 생성 패키지는 Git에서 제외한다. Kit가 빌드할 때 tbt.pack을 생성한다.
+5. 테스트에서 한글과 두 거리 숫자·단위의 알파값이 원본과 일치하는지 확인한다. 미리보기에서 한글 문구, m·km, 긴 거리, 저장값 복원과 크기 조절을 점검한다. 1:1 복사는 원본 크기와 표시 크기가 같고 W/H 안에 들어갈 때 적용된다. Regular 25px에서 999.9km는 77px, 888.8km는 81px이 필요하다. 기본값 X 239, W 85, H 28이면 숫자와 단위 사이 5px 간격을 유지하고 두 거리 모두 원본 크기로 표시한다. 330px 박스 오른쪽에 6px이 남는다. 위치 문구는 폭이 좁으면 말줄임 처리하고 높이가 부족하면 축소한다.
+
 ## 5. 기준 좌표와 보정
+
+### 앱 기본값 0.1.125
+
+좌표는 TBT 박스 내부 px 기준이다. 위치 텍스트는 우측 끝 X, 차로는 가운데 기준 X 오프셋을 사용한다.
+
+| 블록 | X | Y | W | H | 불투명도 |
+|---|---:|---:|---:|---:|---:|
+| Current Turn | 160 | 45 | 68 | 68 | 65% |
+| Current Distance | 239 | 77 | 85 | 28 | 95% |
+| Next Turn | 229 | 43 | 30 | 30 | 50% |
+| Next Distance | 257 | 43 | 67 | 34 | 78% |
+| Lane Row 1 | 0 | 148 | 330 | 30 | 90% |
+| Lane Row 2 | 0 | 125 | 330 | 25 | 80% |
+| Location | 322 | 3 | 320 | 22 | 90% |
+
+두 차로 모두 Gray 그라데이션 80%, Mint 최우선 화살표 85%다. 우선 화살표는 1단 75%, 2단 85%다. Location은 최대 30자, 거리 글꼴은 D-DIN Pro Regular다. 높이 170px인 박스에서 1단 하단 8px은 표시 범위를 벗어난다. 두 행이 겹치는 2px과 함께 실차 보정 시 점검한다. 두 행을 모두 담으려면 박스 높이가 최소 178px이고, 위아래로 맞닿게 하려면 2단 Y를 123으로 조절한다.
+
+### 원본 프리셋 좌표
 
 `taro_hud_tbt_P_20261230T184951.json`의 좌표다. 스키마 원점은 `box-top-left`, 단위는 px이다. 배경 사진을 회전·보정한 후 남는 사진 여백은 전송 좌표에 포함하지 않는다.
 

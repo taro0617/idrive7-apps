@@ -21,21 +21,21 @@
     "pages": 25
   },
   "kr400": {
-    "size": 20,
+    "size": 21,
     "source": "NotoSansKR[wght].ttf",
     "sha256": "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252",
     "count": 11366,
     "pages": 48
   },
   "kr500": {
-    "size": 20,
+    "size": 21,
     "source": "NotoSansKR[wght].ttf",
     "sha256": "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252",
     "count": 11366,
     "pages": 48
   },
   "kr700": {
-    "size": 20,
+    "size": 21,
     "source": "NotoSansKR[wght].ttf",
     "sha256": "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252",
     "count": 11366,

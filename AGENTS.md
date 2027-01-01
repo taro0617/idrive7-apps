@@ -409,6 +409,7 @@ CLUSTER는 실제 DKOMBI/HUD 출력에 사용하는 cluster-render 구현과 프
 - `oap-sdk/`, `dist/`, preview 출력, 실제 HU 원본, `reference/` 자료, VIN/계정/위치/키/토큰, firmware, 생성 번들, 개인 로그, BENCH `.data`와 로컬 앱 링크는 Git 제외. private origin도 예외가 아니다.
 - `git check-ignore`, `git status --short`, staged diff 및 패키지 내용으로 확인한다. 기존 user 파일을 삭제하거나 임의로 .gitignore 전체 교체하지 않는다.
 - 앱 shipped content 변경 시 app.json.version을 적절히 bump한다. 기존 공개 버전을 재사용하지 않는다. 순수 문서/로컬 테스트 변경은 제품 산출물에 영향이 없으면 bump하지 않는다.
+- TARO 앱의 `app.json.version`을 올릴 때마다 같은 변경에 저장소 루트의 `release/<버전>.md`를 포함한다. 파일명은 새 버전과 일치시킨다. 한 버전당 한 파일에 앱 ID, 이전 버전 대비 주요 변경, 설정·사용법 변경, 테스트 결과와 실차 미검증 항목을 한국어로 간단히 기록한다. 같은 버전의 추가 작업은 해당 파일에 합치고 이전 버전 기록은 보존한다. 실차 로그 원문과 개인 식별 정보는 제외한다.
 - 공통 Runtime/권한/packaging 변경은 영향 앱 및 requires를 확인한다. 기존 에뮬레이터의 문제를 해결하기 위해 전체 앱/빌드 시스템을 재작성하지 않는다.
 - 실차 설치, 시스템 변경, 비공개 remote 설정 변경, 외부 PR/publish는 모두 별도 사용자 승인 후 진행한다.
 

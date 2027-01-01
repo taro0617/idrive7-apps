@@ -50,7 +50,7 @@ def main():
         faces['din'+str(weight)] = bake(src, weight, 'din', list(map(ord, '0123456789.mk')), 25)
     codes = list(range(32, 127)) + list(map(ord, '·–…→ㆍ')) + list(range(0x3131, 0x318f)) + list(range(0xac00, 0xd7a4))
     for weight in KOREAN:
-        faces['kr'+str(weight)] = bake(args.kr, weight, 'kr', codes, 20)
+        faces['kr'+str(weight)] = bake(args.kr, weight, 'kr', codes, 21)
     (TARGET / 'faces.json').write_text(json.dumps(faces, indent=2)+'\n')
     print('Baked:', ', '.join(faces), '·', len(codes), 'Korean/Latin symbols per weight')
 

@@ -148,7 +148,10 @@ class LaneRows {
             if (id === row.lanes.length - 1) line(id + 1, Math.round(x + step));
         });
         if (upperRule) {
-            for (let x = Math.floor(left) - 1; x < iw - left + 1; x++) paint(x, Math.round(top) + 1, divider, 255 * .3);
+            const start = Math.round(top) + 1;
+            for (let y = start; y < start + 2; y++) {
+                for (let x = Math.floor(left) - 1; x < iw - left + 1; x++) paint(x, y, divider, 255 * .3);
+            }
         }
         return { iw, ih, rgba };
     }

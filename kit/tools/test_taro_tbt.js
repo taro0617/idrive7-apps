@@ -12,6 +12,15 @@ const app = require('../../apps/taro_drive_mode/app.json');
 const values = {};
 for (const field of app.settings) values[field.key] = field.default;
 const settings = { get: key => values[key] };
+assert.deepStrictEqual([values.hudTbtFace, values.hudBoxDin, values.hudBoxStreet, values.hudTbtStreetSize,
+    values.hudTbtStreetMax], ['din', '400', 'kr400', 21, 30]);
+for (const [key, expected] of Object.entries({
+    Turn: [160, 45, 68, 68, 65], Now: [239, 77, 85, 28, 95],
+    Arrow: [229, 43, 30, 30, 50], NextDist: [257, 43, 67, 34, 78],
+    Lane1: [0, 148, 330, 30, 90], Lane2: [0, 125, 330, 25, 80], Street: [322, 3, 320, 22, 90],
+})) {
+    assert.deepStrictEqual(['X', 'Y', 'W', 'H', 'Opacity'].map(k => values['hudTbt' + key + k]), expected, key);
+}
 
 assert.deepStrictEqual([0, 100, 101, 300, 301, null].map(interval), [200, 200, 300, 300, 400, 400]);
 const pending = [];
@@ -42,6 +51,7 @@ for (let count = 4; count <= 24; count++) {
 }
 
 const scene = new TbtPreview();
+assert(values.hudTbtNowX + values.hudTbtNowW <= values.hudBoxWidth, 'current distance fits the HUD box');
 const draws = [];
 const draw = scene.draw.bind(scene);
 scene.draw = part => { draws.push(part.id); return draw(part); };
@@ -54,9 +64,22 @@ const render = changes => {
 for (const n of [1, 2]) {
     const key = 'hudTbtLane' + n;
     const defaults = planLayers(scene.doc, scene.state.sample, settings).find(p => p.id === (n === 1 ? 'roadOne' : 'roadTwo'));
+    assert.strictEqual(defaults.payload.rule, n === 1);
+    const plain = Object.assign({}, defaults, { payload: Object.assign({}, defaults.payload, { rule: false }) });
+    const original = scene.draw(plain), withRule = scene.draw(defaults);
+    const changedRows = [];
+    const stride = original.iw * 4;
+    for (let y = 0; y < original.ih; y++) {
+        const start = y * stride;
+        if (!original.rgba.slice(start, start + stride).equals(withRule.rgba.slice(start, start + stride))) changedRows.push(y);
+    }
+    assert.deepStrictEqual(changedRows, n === 1 ? [1, 2] : []);
     const style = defaults.payload.options;
     assert.strictEqual(style.Fill, '#98a2a5');
-    assert.strictEqual(style.FillAlpha, n === 1 ? 70 : 80);
+    assert.strictEqual(style.FillAlpha, 80);
+    assert.strictEqual(style.PriorityAlpha, n === 1 ? 75 : 85);
+    assert.strictEqual(style.InkAlpha, 85);
+    assert.strictEqual(values[key + 'Center'], true);
     assert.strictEqual(style.Ink, '#00ffb0');
     // Inspect the gradient before the arrow, with the actual packed masks.
     const tile = scene.draw(defaults);
@@ -147,9 +170,10 @@ for (const weight of ['kr400', 'kr500', 'kr700']) {
     const keys = Array.from(scene.text.pages.keys());
     assert(keys.length <= 6 && keys.some(k => k.startsWith(weight)));
     assert(keys.every(k => !k.startsWith('kr') || k.startsWith(weight)));
-    const loc = { weight, size: 20, maximum: 30 };
+    const loc = { weight, size: values.hudTbtStreetSize, maximum: 30 };
     const glyph = scene.text.glyph(weight, '가');
-    assert.strictEqual(glyph.size, 20);
+    assert.strictEqual(glyph.size, 21);
+    assert.strictEqual(glyph.size, loc.size);
     const step = glyph.advance + 1;
     const box = { width: step + Math.max(glyph.left + glyph.w, glyph.advance), height: 22 };
     const line = scene.text.street('가가', box, loc);
@@ -169,18 +193,22 @@ for (const weight of ['300', '400', '500']) {
         assert.strictEqual(values['hudTbt' + block + 'Size'], size);
         const box = { width: values['hudTbt' + block + 'W'], height: values['hudTbt' + block + 'H'] };
         const face = 'din' + weight;
-        for (const metres of [800, 88800]) {
+        const cases = [[800, '800', 'm'], [88800, '88.8', 'km']];
+        if (block === 'Now') {
+            cases.push([999900, '999.9', 'km'], [888800, '888.8', 'km'], [444400, '444.4', 'km']);
+        }
+        for (const [metres, digits, suffixText] of cases) {
             const tile = scene.text.distance(metres, box, size, Number(weight), false, 'din');
-            const digits = metres === 800 ? '800' : '88.8';
-            const glyphs = Array.from(digits + (metres === 800 ? 'm' : 'km'), (ch, i) =>
+            const glyphs = Array.from(digits + suffixText, (ch, i) =>
                 scene.text.glyph(face, ch, i < digits.length ? size : unit));
             const top = Math.min(...glyphs.map(g => g.top));
             const bottom = Math.max(...glyphs.map(g => g.top + g.h));
             const y = Math.round((box.height - top - bottom) / 2);
-            const gap = Math.round(size * .2);
             const advance = glyphs.slice(0, digits.length).reduce((a, g) => a + g.advance, 0);
             const reserve = Math.max(advance, 3 * glyphs[0].advance);
             const suffix = glyphs.slice(digits.length).reduce((a, g) => a + g.advance, 0);
+            const gap = Math.round(size * .2);
+            assert(reserve + gap + suffix <= box.width, 'native digits and unit must fit without reducing spacing');
             let x = Math.floor((box.width - reserve - gap - suffix) / 2) + reserve - advance;
             const expected = Buffer.alloc(box.width * box.height);
             glyphs.forEach((g, i) => {

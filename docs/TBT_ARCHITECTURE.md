@@ -69,6 +69,6 @@ HUD Display Mode OFF는 TARO HUD 전체를 해제한다. 다시 켜도 Mock은 �
 
 - 가시 영역 (120,100) 기준 저장 박스 (230,80,330,170). 전송 위치 (350,180). 내부 좌표는 박스 상대값이다. Location X는 우측 끝이다. 차로 Center X가 켜졌을 때 X는 중앙 기준 이동량이다. 저장 원본의 1단 Y 149 + 높이 23 중 마지막 2px은 박스에서 잘린다. 끝까지 보려면 Y 147로 보정한다.
 - 블록 캐시 512 KiB, 최종 330×170 RGBA 224,400 B. 고정 화살표 두 장은 127,008 B, 차로 마스크 14개는 최대 57,344 B다. Kit 팩 인덱스와 JS 객체, 임시 합성 버퍼, 렌더러 복사본은 별도다.
-- Kit 한글 베이커 한도 1024×3072, 공용 폰트 공간 1024×4096 두 열, 분할 높이 최대 512행이다. TBT는 새 GPU 글리프 아틀라스 없이 CPU에서 알파 마스크를 읽는다. binary.js가 Kit 인덱스에 따라 필요한 256코드 단위 페이지만 읽고 파일을 닫는다. 디코딩한 페이지 최대 6개, 이 빌드에서 상위 6페이지 합계 최대 1,745,382 B. 한글 굵기 교체 시 이전 한글 페이지와 글자 타일 참조를 해제한다. 힙 회수 시점은 런타임이 결정한다.
-- kit/tools/prepare_taro_text.py의 입력은 D-DIN-PRO Normal 디렉터리와 Noto Sans KR 가변 TTF다. Light/Regular/Medium 및 Regular/Medium/Bold 마스크와 출처 해시는 tbt/faces.json과 각 가중치 JSON에 저장한다. 두 OFL 문서를 함께 유지한다. 한글 구현은 Redline의 글자 폭 제한과 축소 방식을 참고했다. 글꼴 원본은 [Noto Sans KR](https://github.com/google/fonts/tree/main/ofl/notosanskr)과 로컬 D-DIN-PRO다.
+- Kit 한글 베이커 한도 1024×3072, 공용 폰트 공간 1024×4096 두 열, 분할 높이 최대 512행이다. TBT는 새 GPU 글리프 아틀라스 없이 CPU에서 알파 마스크를 읽는다. binary.js가 Kit 인덱스에 따라 필요한 256코드 단위 페이지만 읽고 파일을 닫는다. 디코딩한 페이지 최대 6개, 이 빌드에서 상위 6페이지 합계 최대 608,547 B. 한글 굵기 교체 시 이전 한글 페이지와 글자 타일 참조를 해제한다. 힙 회수 시점은 런타임이 결정한다.
+- [글꼴 재생성 절차](TBT_BENCH.md#tbt-font-build)를 따른다. kit/tools/prepare_taro_text.py의 입력은 D-DIN-PRO Normal 디렉터리와 Noto Sans KR 가변 TTF다. Light/Regular/Medium 및 Regular/Medium/Bold 마스크와 출처 해시는 tbt/faces.json과 각 가중치 JSON에 저장한다. 두 OFL 문서를 함께 유지한다. 한글 구현은 Redline의 글자 폭 제한과 축소 방식을 참고했다. 글꼴 원본은 [Noto Sans KR](https://github.com/google/fonts/tree/main/ofl/notosanskr)과 로컬 D-DIN-PRO다.
 - kit/tools/prepare_taro_mock.py는 preview.json 폴더와 Draft 02 폴더를 차례로 받아 Mock 화살표와 차로 마스크를 만든다. 앱에는 차량 사진이 들어가지 않는다. 기존 Kit 빌드에서는 준비된 tbt/를 패킹한다.

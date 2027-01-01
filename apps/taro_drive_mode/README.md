@@ -1,4 +1,4 @@
-# Drive Mode 0.1.121
+# Drive Mode 0.1.125
 
 ## 기어 패널 버튼 수신 확인
 
@@ -449,4 +449,4 @@ curl -X POST http://127.0.0.1:18078/drive -H 'Content-Type: application/json' -d
 
 ### HUD TBT 글자 크기
 
-Current Distance와 Next Distance의 Text Height는 각각 10~30px, Location의 Text Size는 8~36px에서 1px씩 조절한다. 기본값은 순서대로 25px, 18px, 20px이다. 거리 숫자와 단위는 함께 조절하고, 위치 문구는 우측 정렬과 긴 이름 말줄임을 유지한다. 표시 영역이 작으면 글자가 들어가도록 축소하므로 더 크게 보려면 W/H도 늘린다.
+Current Distance와 Next Distance의 Text Height는 각각 10~30px, Location의 Text Size는 8~36px에서 1px씩 조절한다. 기본값은 순서대로 25px, 18px, 21px이다. [글꼴 이미지 재생성 및 검증](../../docs/TBT_BENCH.md#tbt-font-build)을 참고한다. 거리 숫자와 단위는 함께 조절하고, 위치 문구는 우측 정렬과 긴 이름 말줄임을 유지한다. 표시 영역이 작으면 글자가 들어가도록 축소하므로 더 크게 보려면 W/H도 늘린다.

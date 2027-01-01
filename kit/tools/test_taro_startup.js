@@ -1000,11 +1000,13 @@ async function test() {
     assert.strictEqual(hudBox(), positioned, 'font changes reuse the same image layer');
     assert.strictEqual(positioned.writes, 2, 'burst of changes uploads one frame');
     assert(positioned.outline.some((b, i) => i < 22 * 330 * 4 && i % 4 === 3 && b > 0));
-    // The next turn and its distance overlap in the layout, so isolate the icon.
+    // Inspect only the next icon, excluding any overlapping distance pixels.
     const arrowAlpha = () => {
         let peak = 0;
-        for (let y = 39; y < 69; y++) {
-            for (let x = 252; x < 282; x++) peak = Math.max(peak, hudBox().outline[(y * 330 + x) * 4 + 3]);
+        const x0 = hu.settings.get('hudTbtArrowX'), y0 = hu.settings.get('hudTbtArrowY');
+        const right = Math.min(x0 + hu.settings.get('hudTbtArrowW'), hu.settings.get('hudTbtNextDistX'));
+        for (let y = y0; y < y0 + hu.settings.get('hudTbtArrowH'); y++) {
+            for (let x = x0; x < right; x++) peak = Math.max(peak, hudBox().outline[(y * 330 + x) * 4 + 3]);
         }
         return peak;
     };
