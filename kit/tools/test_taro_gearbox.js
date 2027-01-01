@@ -348,6 +348,11 @@ async function test() {
             await panel.press();
             renderPanel();
         };
+        await select('Exhaust Flap Enabled');
+        assert.strictEqual(hu.settings.get('exhaustEnabled'), false);
+        await select('Exhaust Flap Enabled');
+        assert.strictEqual(hu.settings.get('exhaustEnabled'), true);
+        assert.strictEqual(hu.settings.get('exhaustFlap'), false);
         await select('Developer Mode');
         assert.strictEqual(hu.settings.get('developerMode'), true);
         assert(!hu.settings.get('signalCapture'));

@@ -1,4 +1,4 @@
-# Drive Mode 0.1.132
+# Drive Mode 0.1.133
 
 ## 기어 패널 버튼 수신 확인
 
@@ -228,6 +228,9 @@ Shift Light 설정은 Bench 재시작 시에도 유지된다. 전용 기본값�
 `./cluster_map_run.sh` → MAP Route Guidance OFF/ON으로 전환한다. Background Enabled 기본 ON, X 60(±200px 범위), Y 10(±100px 범위), Width 1020(544–1632), Height 460(240–720), Opacity 35%(0–100%, 5% 단위). 원본 비율을 유지하며 지정한 너비와 높이에 맞춰 작은 배율을 적용한다. Reset Layout Defaults로 복원한다.
 
 ## Exhaust Flap · 0.1.61
+
+Settings → Exhaust Flap Enabled는 기능 전체 스위치다. 기존 사용 방식 유지를 위해 기본 ON이며, ON 자체는 개방 요청이 아니다. OFF 시 MAIN 조작과 진단 읽기·아이콘 테스트를 차단하고 계기판 아이콘을 숨기며 예약 조회를 취소한다. 진행 중인 읽기의 늦은 결과는 무시한다. 개방 제어 중이면 기존 순정 반환 절차만 수행한다. 다시 켜도 강제 개방은 자동 재개되지 않는다. 아래는 기능 ON 기준이다.
+
 
 로컬 설치본의 MAIN → Exhaust Flap에서 ON으로 개방 제어를 요청하고 OFF로 이 앱의 제어권을 순정 DME에 반환한다. OEM에서는 순정 주행 조건이 플랩 위치를 결정한다. AUTO 옆에 마지막 개방/닫힘 구동 결과나 UNKNOWN을 표시한다. 기계적 각도와 제어권은 구분하며 저장된 ON을 자동 적용하지 않는다. 차량 제어용 OPEN과 OEM만 사용하고 자동 시동/정지 설정은 건드리지 않는다. 배기 관련 파일 로그는 생성하지 않는다.
 

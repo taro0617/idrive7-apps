@@ -365,7 +365,7 @@ class Detail extends ImageLayers {
             addModes(next, this.sprites, this.settings, engine, compact);
             const testing = view.flapPreview === 1 || view.flapPreview === 0.5;
             const alpha = testing ? view.flapPreview : view.flap === 'OPEN' ? 1 : 0.5;
-            if (this.sprites.exhaust) {
+            if (view.flap !== 'DISABLED' && this.sprites.exhaust) {
                 const spec = (axis) => this.settings.get('clusterExhaust' + axis);
                 const icon = this.sprites.exhaust;
                 const w = spec('Width'), h = Math.round(w * icon.ih / icon.iw);

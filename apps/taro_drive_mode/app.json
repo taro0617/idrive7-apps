@@ -2,7 +2,7 @@
   "id": "taro_drive_mode",
   "title": "Drive Mode",
   "vendor": "taro",
-  "version": "0.1.132",
+  "version": "0.1.133",
   "loggingId": "TD01",
   "description": "Driving mode overlays and an optional, vehicle-gated exhaust flap request.",
   "autostart": true,
@@ -204,6 +204,13 @@
         ["TARO/debug/camera", "TARO/debug/camera"],
         ["TARO/debug/system", "TARO/debug/system"]
       ]
+    },
+    {
+      "key": "exhaustEnabled",
+      "label": "Exhaust Flap Enabled",
+      "type": "bool",
+      "hidden": true,
+      "default": true
     },
     {
       "key": "exhaustFlap",

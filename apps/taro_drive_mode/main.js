@@ -145,7 +145,7 @@ function background(ctx) {
         if (exhaust.changeUI) exhaust.changeUI();
     }
     function canObserve() {
-        return nativeSignals && flapLink && flapLink.probe && exhaustLive() && enabled('cluster') &&
+        return enabled('exhaustEnabled') && nativeSignals && flapLink && flapLink.probe && exhaustLive() && enabled('cluster') &&
             !exhaust.requested && !exhaust.owner && !flapLink.claimed;
     }
     function scheduleObservation() {
@@ -188,6 +188,7 @@ function background(ctx) {
         sync();
     }
     function testBlock() {
+        if (!enabled('exhaustEnabled')) return 'EXHAUST DISABLED';
         if (!testing || !checkVisible) return 'TEST SCREEN INACTIVE';
         if (!liveSession() || starting) return 'SESSION NOT READY';
         if (nativeSignals && !ignitionKnownOn) return 'IGNITION NOT CONFIRMED';
@@ -405,7 +406,7 @@ function background(ctx) {
         // The icon reports a verified TARO override. OEM feedback stays in diagnostics.
         const verified = exhaust.requested && exhaust.owner &&
             exhaust.confirmed === 'OPEN' && exhaust.message === 'OPEN';
-        view.flap = verified ? 'OPEN' : 'UNKNOWN';
+        view.flap = !enabled('exhaustEnabled') ? 'DISABLED' : verified ? 'OPEN' : 'UNKNOWN';
         model.vehicle = view;
         const on = outputReady(panel) && enabled('cluster');
         const previous = panel.value;
@@ -598,6 +599,14 @@ function background(ctx) {
         if (key === 'debugFolder' || key === 'debugLevel') return;
         if (key === 'exhaustFlap' && settings.get(key) !== exhaust.requested) {
             return settings.set(key, exhaust.requested, 'app');
+        }
+        if (key === 'exhaustEnabled' || !key) {
+            if (!enabled('exhaustEnabled')) {
+                forgetObservation();
+                clearTests('EXHAUST DISABLED');
+                if (exhaust.requested) exhaust.request(false);
+            } else if (key) observeFlap();
+            if (key) return cluster();
         }
         if (key === 'hudTbtEnabled') return sync();
         if (key && (key.startsWith('hudTbt') || ['hudBoxDin', 'hudBoxStreet', 'hudBoxHangul'].includes(key))) {
@@ -846,6 +855,7 @@ function background(ctx) {
         },
         previewIcon, readFlap, testVisible,
         toggleExhaust() {
+            if (!enabled('exhaustEnabled')) return;
             trace.firstFailure = '';
             history.flap.length = 0;
             if (!exhaust.requested) trace.feedback = '--';

@@ -205,7 +205,7 @@ module.exports = function menu(ctx, drive) {
         // Kit owns touch and the controller only on its first canvas. Keep
         // the native HU state on MAIN while the list and its children are up.
         const settings = Object.create(ctx.settings);
-        settings.schema = ['developerMode', 'signalCapture'].map((key) =>
+        settings.schema = ['exhaustEnabled', 'developerMode', 'signalCapture'].map((key) =>
             Object.assign({}, ctx.settings.item(key), { hidden: false, group: null }));
         const actions = panels.map((group) => ({ label: group.title, open: () => groupSheet(group) }));
         const sheet = listSheet(settings, 'TARO Settings', {
@@ -229,24 +229,27 @@ module.exports = function menu(ctx, drive) {
         settingsDirty = false;
         const cv = ctx.canvas(1600, 520).clear(bg);
         function row(index, label, key, action, value) {
-            const top = 8 + index * 100;
-            cv.text(label, 80, top + 48, 36, white, { literal: true });
-            cv.text(value || '>', 1500, top + 48, 34, ice, { align: 'right', literal: true });
-            cv.line(65, top + 96, 1535, top + 96, 2, '#273443');
-            target(cv, 55, top, 1490, 96, action, key, 10);
+            const top = 8 + index * 84;
+            cv.text(label, 80, top + 40, 36, white, { literal: true });
+            cv.text(value || '>', 1500, top + 40, 34, ice, { align: 'right', literal: true });
+            cv.line(65, top + 80, 1535, top + 80, 2, '#273443');
+            target(cv, 55, top, 1490, 80, action, key, 10);
         }
         row(0, '[C] Settings', 'TARO_MAP', () => openSettings(panels.find((g) => g.id === 'cluster')));
         row(1, '[H] Settings', 'TARO_HUD', () => openSettings(panels.find((g) => g.id === 'hud')));
-        row(2, 'Gearbox Signal Capture', 'TARO_CAPTURE',
+        row(2, 'Exhaust Flap Enabled', 'TARO_FLAP_ENABLE',
+            () => ctx.settings.set('exhaustEnabled', !ctx.settings.get('exhaustEnabled'), 'user'),
+            ctx.settings.get('exhaustEnabled') ? 'ON' : 'OFF');
+        row(3, 'Gearbox Signal Capture', 'TARO_CAPTURE',
             () => ctx.settings.set('signalCapture', !capture(), 'user'), capture() ? 'ON' : 'OFF');
-        row(3, 'Developer Mode', 'TARO_DEV',
+        row(4, 'Developer Mode', 'TARO_DEV',
             () => ctx.settings.set('developerMode', !developer(), 'user'), developer() ? 'ON' : 'OFF');
-        if (developer()) row(4, 'Debug UI / Logs', 'TARO_DEBUG', () => { if (developer()) return ctx.ui.open('CHECK'); });
+        if (developer()) row(5, 'Debug UI / Logs', 'TARO_DEBUG', () => { if (developer()) return ctx.ui.open('CHECK'); });
         return ctx.ui.image('GENERAL_GFX', cv);
     }
     const settingsLoop = ctx.loop('GENERAL', 4, drawSettings);
     ctx.ui.onVisible((page, shown) => { if (page === 'GENERAL' && shown) refreshSettings(); });
-    ctx.settings.onChange((key) => { if (key === 'developerMode' || key === 'signalCapture') refreshSettings(); });
+    ctx.settings.onChange((key) => { if (key === 'developerMode' || key === 'signalCapture' || key === 'exhaustEnabled') refreshSettings(); });
     ctx.onLayout(refreshSettings);
     if (ctx.app) ctx.app.on('shutdown', settingsLoop.stop);
 
@@ -289,17 +292,18 @@ module.exports = function menu(ctx, drive) {
             target(cv, 851, y - 73, 700, 146, () => openSettings(group), item.key + 'Settings', 10);
         });
         cv.line(66, 370, 1550, 370, 2, '#273443');
-        const armed = drive.exhaust.requested;
-        cv.text('Exhaust Flap', 77, 448, 36, white, { literal: true });
+        const flapEnabled = ctx.settings.get('exhaustEnabled') === true;
+        const armed = flapEnabled && drive.exhaust.requested;
+        cv.text('Exhaust Flap', 77, 448, 36, flapEnabled ? white : '#8e99a2', { literal: true });
         cv.roundRect(377, 417, 130, 61, 12, armed ? ice : '#273443');
         const observed = drive.exhaust.lastDrive;
         const automatic = !armed && (drive.exhaust.message === 'OFF' || drive.exhaust.sampling);
-        const status = drive.exhaust.sampling ? 'READING' : automatic ?
+        const status = !flapEnabled ? 'DISABLED' : drive.exhaust.sampling ? 'READING' : automatic ?
             (observed === true ? 'LAST: OPEN DRIVE' : observed === false ? 'LAST: CLOSE DRIVE' : 'UNKNOWN') :
             drive.exhaust.message;
-        cv.text(armed ? 'ON' : automatic ? 'AUTO' : 'OFF', 442, 448, 34, armed ? bg : white, { align: 'center', literal: true });
+        cv.text(armed ? 'ON' : flapEnabled && automatic ? 'AUTO' : 'OFF', 442, 448, 34, armed ? bg : white, { align: 'center', literal: true });
         cv.text(status, 538, 448, 22, ice, { literal: true });
-        target(cv, 55, 383, 742, 124, () => drive.toggleExhaust(), 'exhaustFlap', 10);
+        if (flapEnabled) target(cv, 55, 383, 742, 124, () => drive.toggleExhaust(), 'exhaustFlap', 10);
         cv.roundRect(1290, 398, 260, 96, 18, '#173448');
         cv.text('Settings', 1420, 447, 36, ice, { align: 'center', literal: true });
         target(cv, 1270, 380, 300, 132, generalSettings, 'check', 10);

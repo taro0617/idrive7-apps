@@ -734,6 +734,10 @@ function render() {
     assert(widget.detail.active.has('exhaust'));
     eq(rect('exhaust').opacity, 0.5);
     const afterExhaust = calls.length;
+    flap('DISABLED');
+    assert(!widget.detail.active.has('exhaust') && !widget.detail.active.has('flapTest'));
+    flap('UNKNOWN');
+    assert(widget.detail.active.has('exhaust'));
     eq(calls.slice(priorUploads).filter(([, x, y, size]) => x === 690 && y === 395 && size === 84 * 72 * 4).length, 1);
     flap('OPEN');
     assert(widget.detail.active.has('exhaust'), JSON.stringify([widget.value, widget.detail.flap, !!widget.detail.sprites.exhaust, Array.from(widget.detail.active).map((k) => [k, rect(k).x, rect(k).w])]));
