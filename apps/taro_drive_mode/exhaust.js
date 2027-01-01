@@ -24,9 +24,13 @@ function vehicleLink(ctx, sessionLive, debug) {
     const target = 0x12;
     let diag, lost, conflict = false, waiting = null;
     let claimed = false, matched = false, profile = null, generation = 0;
+    // Share identification and read format only, never a sample or control authority.
+    let identification = null;
+    function clearIdentification() { identification = null; }
     let unsupportedRead = false;
     const live = () => !!diag && diag.available && !diag.parked() && !conflict;
     function forget() {
+        clearIdentification();
         generation++;
         profile = null;
         claimed = matched = false;
@@ -119,6 +123,7 @@ function vehicleLink(ctx, sessionLive, debug) {
                 diag = new Diag(ctx.signals, { info() {}, warn() {}, error() {}, debug() {} });
                 diag.quiet = true;
                 diag.on('available', (ok) => {
+                    if (!ok) clearIdentification();
                     if (!ok && (waiting || matched || claimed)) forget();
                 });
                 diag.on('frame', (f) => {
@@ -145,6 +150,7 @@ function vehicleLink(ctx, sessionLive, debug) {
                 diag.available ? 'LINK AVAILABLE' : 'LINK UNAVAILABLE' });
             return diag.available && !conflict;
         },
+        clearIdentification,
         async probe(ready, forControl, onFeedback) {
             if (claimed || waiting) return 'BUSY';
             if (conflict) return 'OTHER OWNER?';
@@ -152,25 +158,33 @@ function vehicleLink(ctx, sessionLive, debug) {
             profile = null;
             const epoch = generation;
             const allowed = () => epoch === generation && ready() && sessionLive() && !claimed;
+            const cached = live() ? identification : null;
+            // A failed or cancelled read must force a fresh identification next time.
+            clearIdentification();
             if (!allowed() || !await this.connect() || !allowed()) return 'LINK UNAVAILABLE';
-            if (debug) debug.event('exhaust.stage', { stage: 'DME ID' });
-            const id = await read(0xF150);
-            if (!allowed() || !id || id.length !== 3 || id.every(v => !v) || id.every(v => v === 255)) return 'ID NOT RECEIVED';
-            const index = id.toString('hex').toUpperCase();
-            if (require('./kit/twin_dme').TWIN.includes(index)) return 'DUAL DME UNSUPPORTED';
-            // The compatible feedback format is determined by a valid sample.
-            // A software version string is not evidence of flap support.
+            let index, family;
+            if (cached) {
+                index = cached.index;
+                family = cached.family;
+            } else {
+                if (debug) debug.event('exhaust.stage', { stage: 'DME ID' });
+                const id = await read(0xF150);
+                if (!allowed() || !id || id.length !== 3 || id.every(v => !v) || id.every(v => v === 255)) return 'ID NOT RECEIVED';
+                index = id.toString('hex').toUpperCase();
+                if (require('./kit/twin_dme').TWIN.includes(index)) return 'DUAL DME UNSUPPORTED';
+                family = driveOutput;
+            }
             if (!allowed() || !live()) return 'CANCELLED';
-            let family = driveOutput;
             if (debug) debug.event('exhaust.stage', { stage: forControl ? 'SAMPLE BEFORE CONTROL' : 'READ FLAP FEEDBACK' });
             let value = await feedback(family);
-            if (value === null && unsupportedRead && allowed()) {
+            if (!cached && value === null && unsupportedRead && allowed()) {
                 family = positionSensor;
                 value = await feedback(family);
             }
             if (!allowed() || !live()) return 'CANCELLED';
             if (value === null) return unsupportedRead ? 'UNSUPPORTED' : 'NO DME REPLY';
             if (!forControl) {
+                identification = { index, family };
                 if (onFeedback) {
                     // Neither an intermediate output nor an uncalibrated position proves closure.
                     const closeDrive = family === driveOutput && Math.abs(value - 90) <= 5;
@@ -184,6 +198,7 @@ function vehicleLink(ctx, sessionLive, debug) {
                 if (!demand || demand.length !== 2 || demand.readUInt16BE(0) > 10000) return 'UNSUPPORTED';
                 // A valid 10% OEM demand does not identify the diagnostic owner.
             }
+            identification = { index, family };
             profile = family;
             matched = true;
             return true;

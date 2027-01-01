@@ -301,7 +301,7 @@ module.exports = function menu(ctx, drive) {
         const status = !flapEnabled ? 'DISABLED' : drive.exhaust.sampling ? 'READING' : automatic ?
             (observed === true ? 'LAST: OPEN DRIVE' : observed === false ? 'LAST: CLOSE DRIVE' : 'UNKNOWN') :
             drive.exhaust.message;
-        cv.text(armed ? 'ON' : flapEnabled && automatic ? 'AUTO' : 'OFF', 442, 448, 34, armed ? bg : white, { align: 'center', literal: true });
+        cv.text(armed ? 'ON' : flapEnabled ? 'AUTO' : 'OFF', 442, 448, 34, armed ? bg : white, { align: 'center', literal: true });
         cv.text(status, 538, 448, 22, ice, { literal: true });
         if (flapEnabled) target(cv, 55, 383, 742, 124, () => drive.toggleExhaust(), 'exhaustFlap', 10);
         cv.roundRect(1290, 398, 260, 96, 18, '#173448');

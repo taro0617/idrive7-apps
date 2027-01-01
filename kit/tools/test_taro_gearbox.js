@@ -330,6 +330,14 @@ async function test() {
     }
     try {
         assert.deepStrictEqual(hu.stack, ['ROOT']);
+        const entries = require('../../apps/taro_drive_mode/app.json').screens[0].items;
+        for (const screen of entries.filter(i => i[0] === 'button' && i[3].open !== 'MAIN')) {
+            hu.ui.comp(screen[1]).emit('action', {});
+            await pause(100);
+            assert.deepStrictEqual(hu.stack, ['ROOT', screen[3].open]);
+            await hu.ui.close(screen[3].open);
+            assert.deepStrictEqual(hu.stack, ['ROOT']);
+        }
         hu.ui.comp('MD_DEVELOPER').emit('action', {});
         await shot('entry');
         UsbDebug.prototype.bind = bind;

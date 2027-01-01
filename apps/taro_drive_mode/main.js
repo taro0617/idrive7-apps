@@ -23,6 +23,7 @@ function background(ctx) {
     }
     const { UsbDebug, USB_LOGGING } = require('./usb_debug');
     const debug = new UsbDebug();
+    const hmiTrace = require('./rhmi_trace')(ctx, debug);
     const { AppLog } = require('./app_log');
     debug.appLog = new AppLog(ctx.dataDir, ctx.spec.id, ctx.signals);
     debug.appMode = !USB_LOGGING;
@@ -110,7 +111,7 @@ function background(ctx) {
     try { flapLink = linkFor(ctx, exhaustLive, debug); }
     catch (_) { trace.firstFailure = 'ADAPTER INIT ERROR'; flapLink = null; }
     const linkIssue = !flapLink && (history.flap.length ? history.flap[0].message : trace.firstFailure || 'NO NATIVE LINK');
-    const OEM_SAMPLE_MS = 10000;
+    const OEM_SAMPLE_MS = 2000;
     let observationTimer = null, ignitionEpoch = 0;
     const exhaust = new Exhaust(flapLink, () => {
         exhaust.lastDrive = null;
@@ -125,7 +126,6 @@ function background(ctx) {
         else scheduleObservation();
         if (settings.get('exhaustFlap') !== exhaust.requested) settings.set('exhaustFlap', exhaust.requested, 'app');
         line('flap', 'switch ' + (settings.get('exhaustFlap') ? 'ON' : 'OFF') + ' / ' + exhaust.confirmed);
-        if (exhaust.changeUI) exhaust.changeUI();
         cluster();
     });
     exhaust.lastDrive = null;
@@ -136,6 +136,7 @@ function background(ctx) {
     }
     function forgetObservation() {
         cancelObservation();
+        if (flapLink && flapLink.clearIdentification) flapLink.clearIdentification();
         exhaust.lastDrive = null;
     }
     function displayObservation(value) {
@@ -149,7 +150,7 @@ function background(ctx) {
             !exhaust.requested && !exhaust.owner && !flapLink.claimed;
     }
     function scheduleObservation() {
-        if (!canObserve() || observationTimer !== null || reading) return;
+        if (!canObserve() || observationTimer !== null) return;
         const epoch = ignitionEpoch;
         observationTimer = setTimeout(() => {
             if (epoch !== ignitionEpoch) return;
@@ -158,11 +159,14 @@ function background(ctx) {
         }, OEM_SAMPLE_MS);
     }
     async function observeFlap() {
-        if (!canObserve() || observationTimer !== null || reading) return;
-        if (exhaust.pending || preview) return scheduleObservation();
+        if (!canObserve() || observationTimer !== null) return;
+        // Arm the next slot before awaiting I/O. Missed slots are never replayed.
+        scheduleObservation();
+        if (reading || exhaust.pending || preview) return;
         const epoch = ignitionEpoch;
         const ready = () => epoch === ignitionEpoch && canObserve() && !exhaust.pending;
         reading = true;
+        const cycle = hmiTrace.sample();
         let sample = null;
         try {
             await flapLink.probe(ready, false, value => { sample = value; });
@@ -170,11 +174,11 @@ function background(ctx) {
             sample = null;
         } finally {
             reading = false;
+            if (cycle) cycle(ready(), sample);
             // Periodic OEM feedback is a cached observation, not a CID action.
             // MAIN reads it on entry. Explicit reads and command results still notify the UI.
             if (ready()) exhaust.lastDrive = typeof sample === 'boolean' ? sample : null;
             if (epoch !== ignitionEpoch) observeFlap();
-            else scheduleObservation();
         }
     }
     // Preview is separate from the confirmed control status and expires
@@ -564,6 +568,7 @@ function background(ctx) {
         guidance.clear();
         output.stop();
         debug.probes.enable(false);
+        hmiTrace.stop();
         debug.stop();
         clearTests();
         exhaust.reset();
@@ -742,6 +747,7 @@ function background(ctx) {
         }, { strict: true }));
     }
     debug.snapshot = () => {
+        hmiTrace.snapshot();
         debug.event('hud.view', { view: model.hudView || 'Unknown', code: model.hudCode, source: 'snapshot',
             follow: enabled('hudMOnly'), effective: hudMode() });
         debug.event('app.session', { live: liveSession(), mode: model.driveMode && model.driveMode.name,
@@ -844,7 +850,7 @@ function background(ctx) {
             if (!visible) diag.resume();
             else updateCheck(snapshot(model, model.driveMode));
         },
-        exhaust,
+        hmiTrace, exhaust,
         flapTest() {
             const reason = readBlock();
             return {
@@ -892,6 +898,7 @@ mgu.run({
     background,
     start(ctx) {
         const drive = ctx.background || background(ctx);
+        drive.hmiTrace.attach(ctx.ui);
         // Observe page presses only. False preserves Kit target handling and
         // controller presses still have their own target rectangle and ID.
         if (ctx.ui.onTouch) ctx.ui.onTouch((phase, x, y) => {

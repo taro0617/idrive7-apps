@@ -4,7 +4,7 @@
 // remain in the same application and share the same Kit Settings instance.
 module.exports = function nativeMenu(ctx, drive) {
     const ui = ctx.ui, settings = ctx.settings;
-    const pages = ctx.spec.screens.filter(s => s.name === 'ROOT');
+    const pages = ctx.spec.screens.filter(s => s.kind === 'list');
     if (!pages.length) return;
     const rows = new Map();
     let active = null, stopped = false, queued = false;
@@ -31,10 +31,8 @@ module.exports = function nativeMenu(ctx, drive) {
         if (item.flap) {
             const flap = drive.exhaust;
             if (!allowed(row.name)) return false;
-            // These choices show the accepted request. Feedback is separate.
-            if (item.flap === 'open') return flap.requested;
-            return !flap.requested && !flap.owner &&
-                (flap.confirmed === 'OEM' || (!flap.pending && flap.message === 'OFF'));
+            // Selected mode is independent of the ECU's hand-back acknowledgement.
+            return item.flap === 'open' ? flap.requested : !flap.requested;
         }
         const v = settings.get(item.key);
         if (row.name === 'H_NEXT') return v && settings.get('hudTbtArrowVisible');
@@ -51,6 +49,15 @@ module.exports = function nativeMenu(ctx, drive) {
             row.enabled = enabled;
             ui.enabled(name, enabled);
         }
+        if (row.binding.flap === 'auto') {
+            const status = drive.exhaust.message;
+            const label = !now || !status || status === 'OFF' || drive.exhaust.confirmed === 'OEM' ?
+                row.label : row.label + '  ' + (status === 'RETURNING' ? 'RETURNING' : 'UNCONFIRMED');
+            if (force || row.title !== label) {
+                row.title = label;
+                ui.text(name, label);
+            }
+        }
         if (!force && row.last === now) return;
         row.last = now;
         if (row.binding.values) {
@@ -63,17 +70,23 @@ module.exports = function nativeMenu(ctx, drive) {
         queued = true;
         Promise.resolve().then(() => {
             queued = false;
-            if (!stopped && active) rows.get(active).forEach(row => update(row, false));
+            if (!stopped && active && active !== 'FLAP') rows.get(active).forEach(row => update(row, false));
         }).catch(e => ctx.log.warn('RHMI menu refresh: ' + e.message));
     }
     const user = (key, v) => {
         if (settings.get(key) !== v) settings.set(key, v, 'user');
     };
-    function activate(page, row) {
+    function activate(page, row, event) {
         if (stopped || active !== page.name || (ui.hasFocus && !ui.hasFocus(page.name))) return;
         const item = row.binding;
         if (!allowed(row.name)) return update(row, true);
-        if (item.open) return ui.open(item.open);
+        if (item.open) {
+            // Some ID7 controllers also deliver scroll/edit actions on a menu row.
+            const action = event && event.subType;
+            if (action !== undefined && ([4, 5, 6, 8, 10].includes(Number(action)) ||
+                /^(increase|decrease|toggleedit|currentvalue|abort|scroll)$/i.test(String(action).replace(/[ _-]/g, '')))) return;
+            return ui.open(item.open);
+        }
         if (item.flap) {
             const asked = item.flap === 'open';
             if (asked !== drive.exhaust.requested) drive.toggleExhaust();
@@ -93,6 +106,10 @@ module.exports = function nativeMenu(ctx, drive) {
         if (row.name === 'H_NEXT' && on) user('hudTbtArrowVisible', true);
         if (row.name === 'H_DISTANCE' && on) user('hudTbtNextMode', 'both');
         user(item.key, on);
+        if (item.key === 'exhaustEnabled') {
+            rows.get(page.name).forEach(peer => update(peer, true));
+            return;
+        }
         update(row, true);
     }
     function show(name) {
@@ -110,7 +127,7 @@ module.exports = function nativeMenu(ctx, drive) {
             if (!entry[3]) return;
             const row = { label: entry[2], name: entry[1], binding: entry[3] };
             group.push(row);
-            ui.onClick(row.name, () => activate(page, row));
+            ui.onClick(row.name, event => activate(page, row, event));
         });
     });
     function visibility(name, shown) {
@@ -122,15 +139,13 @@ module.exports = function nativeMenu(ctx, drive) {
     }
     ui.onVisible(visibility);
     ctx.spec.screens.forEach(s => { if (ui.isVisible(s.name)) visibility(s.name, true); });
-    settings.onChange(refresh);
-    const previous = drive.exhaust.changeUI;
-    drive.exhaust.changeUI = () => {
-        if (previous) previous();
-        if (active) refresh();
-    };
+    // FLAP takes a snapshot on entry. Only local clicks update its controls.
+    settings.onChange(key => {
+        if (active === 'FLAP' || key === 'exhaustEnabled' || key === 'exhaustFlap') return;
+        refresh();
+    });
     if (ctx.app) ctx.app.on('shutdown', () => {
         stopped = true;
         active = null;
-        drive.exhaust.changeUI = previous;
     });
 };

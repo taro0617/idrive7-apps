@@ -255,9 +255,10 @@ async function test() {
         menu(ctx, driver);
     };
     const sent = [];
-    let observations = 0, holdSample = null;
+    let observations = 0, holdSample = null, invalidations = 0;
     flap.linkFor = (ctx, guard) => ({
         onLoss() {},
+        clearIdentification() { invalidations++; },
         async probe(ready, forControl, sample) {
             assert.strictEqual(forControl, false, 'ignition may only read');
             assert(ready());
@@ -878,7 +879,7 @@ async function test() {
     const timers = new Set(), cancelTimer = global.clearTimeout;
     try {
         global.setTimeout = (fn, ms, ...args) => {
-            if (ms !== 10000 || fn.toString().indexOf('observeFlap') < 0) return schedule(fn, ms, ...args);
+            if (ms !== 2000 || fn.toString().indexOf('observeFlap') < 0) return schedule(fn, ms, ...args);
             timers.add(fn);
             return fn;
         };
@@ -928,27 +929,37 @@ async function test() {
         await settle();
         condition(10);
         assert.strictEqual(observations, 4);
-        assert.strictEqual(timers.size, 0, 'no concurrent timer during a slow read');
+        await tick();
+        await tick();
+        assert.strictEqual(observations, 4, 'skip both busy slots, no second probe');
+        assert.strictEqual(timers.size, 1, 'keep only the next slot');
+        release();
+        await settle();
+        assert.strictEqual(observations, 4, 'no catch-up when the slow read returns');
+        holdSample = new Promise(resolve => { release = resolve; });
+        await tick();
+        assert.strictEqual(observations, 5, 'next free slot resumes exactly once');
         hu.settings.set('exhaustEnabled', false);
         release();
         await settle();
         holdSample = null;
+        assert(invalidations > 0, 'session cleanup clears identification');
         assert.strictEqual(background.exhaust.lastDrive, null, 'ignore late result after OFF');
         assert.strictEqual(timers.size, 0);
         hu.settings.set('exhaustEnabled', true);
         await settle();
-        assert.strictEqual(observations, 5);
+        assert.strictEqual(observations, 6);
         assert.strictEqual(timers.size, 1);
         const stale = timers.values().next().value;
         hu.settings.set('cluster', false);
         assert.strictEqual(timers.size, 0);
         stale();
-        assert.strictEqual(observations, 5);
+        assert.strictEqual(observations, 6);
         hu.settings.set('cluster', true);
         await settle();
-        assert.strictEqual(observations, 6);
+        assert.strictEqual(observations, 7);
         assert.strictEqual(timers.size, 1);
-        console.log('PASS OEM 10 s observation, cold-start closure, no writes, cluster OFF and restart');
+        console.log('PASS OEM 2 s observation, busy slots skipped, cold-start closure, no writes, cluster OFF and restart');
     } finally {
         global.setTimeout = schedule;
         global.clearTimeout = cancelTimer;
