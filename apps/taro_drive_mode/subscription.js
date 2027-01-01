@@ -5,6 +5,7 @@
 function attach(signals, diag, definition, instance) {
     const { id, iface, fields } = definition;
     const records = diag.model[id].fields;
+    let probes = null;
     let closed = false, proxy = null, retry = null, epoch = 0, online = null;
     let startup = null, previouslyOnline = false;
     const report = (message) => {
@@ -29,6 +30,7 @@ function attach(signals, diag, definition, instance) {
     }
     const links = definition.routeState && diag.navLinks;
     function down(p) {
+        if (probes && p === proxy) { probes.detach(); probes = null; }
         if (links) return links.release(p);
         if (p && p.shutdown) Promise.resolve().then(() => p.shutdown()).catch(() => {});
     }
@@ -169,6 +171,7 @@ function attach(signals, diag, definition, instance) {
     function available(up) {
         if (closed || online === up) return;
         online = up;
+        if (probes) probes.available(up);
         if (up) previouslyOnline = true;
         report(up ? 'online' : 'offline');
         cancelReads();
@@ -281,6 +284,7 @@ function attach(signals, diag, definition, instance) {
             // may publish its initial field value before subscribe resolves.
             await subscribe(0);
             if (closed) return;
+            if (diag.debug && diag.debug.probes) probes = diag.debug.probes.bind(id, p, cfg, online);
             try {
                 await signals.onAvailable(p, (up) => { if (proxy === p) available(up); });
             } catch (err) {

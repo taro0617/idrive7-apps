@@ -2,6 +2,7 @@
 
 // Only project known signal fields. Never serialize an SDK struct, an
 // exception, a diagnostic packet, a route, or a renderer pixel buffer.
+const probe = require('./drive_probe');
 const { member, decode } = require('./mode');
 const { program, logic } = require('./gearbox');
 const { names, readSpeed, cameraIcon } = require('./camera');
@@ -49,6 +50,22 @@ function buttonFields(id, field) {
     return null;
 }
 
+function filtered(id, field, v, raw) {
+    let sample;
+    if (field === names.dart) sample = cameraRow(v);
+    else if (id === 'CP' || id === 'AA') sample = typeof v === 'boolean' ? v : null;
+    else if (id === 'NAV') sample = fields(v, /^(name|value)$/, 2);
+    else if (id === 'VIEW') {
+        const hud = require('./hud_view');
+        sample = { code: hud.selection(v), selector: fields(v && v[hud.member], /^(name|value)$/, 2) };
+    }
+    else if (id === 'SPEED') sample = v && scalar(v[names.speedAttr]);
+    else if (id === 'RPM') sample = v && scalar(v.actualValueRPMEngineCrankshaft);
+    else if (id === 'PT' && !raw) sample = fields(v, /^dummy[1-8]$/, 1);
+    else sample = fields(v, vehicleFields, 4);
+    return sample;
+}
+
 function received(d, id, field, v, source, valid, eventId, iface, rxAt) {
     if (!d.ready || (d.level === 'ERROR' && valid !== false)) return;
     try {
@@ -64,21 +81,12 @@ function received(d, id, field, v, source, valid, eventId, iface, rxAt) {
             const row = { id, iface, field, source, eventId, rxAt, raw: values };
             if (source === 'snapshot') row.cached = true;
             // Identical notifications are evidence too. Do not coalesce or infer presses.
+            if (raw && d.probes) d.probes.measure(row);
             d.event('button.signal', row);
             return;
         }
-        if (field === names.dart) sample = cameraRow(v);
-        else if (id === 'CP' || id === 'AA') sample = typeof v === 'boolean' ? v : null;
-        else if (id === 'NAV') sample = fields(v, /^(name|value)$/, 2);
-        else if (id === 'VIEW') {
-            const hud = require('./hud_view');
-            sample = { code: hud.selection(v), selector: fields(v && v[hud.member], /^(name|value)$/, 2) };
-        }
-        else if (id === 'FES') sample = fields(v, /^(?:actual|status|mode|value|name|engine|chassis|control|display|steering|suspension)\w*$/i, 4);
-        else if (id === 'SPEED') sample = v && scalar(v[names.speedAttr]);
-        else if (id === 'RPM') sample = v && scalar(v.actualValueRPMEngineCrankshaft);
-        else if (id === 'PT' && !raw) sample = fields(v, /^dummy[1-8]$/, 1);
-        else sample = fields(v, vehicleFields, 4);
+        sample = raw && probe.supports(id, field) ?
+            probe.project(field, v, scalar) : filtered(id, field, v, raw);
         const data = { id, field, raw: sample };
         if (iface) data.iface = iface;
         if (source === 'snapshot') data.cached = true;
@@ -87,7 +95,11 @@ function received(d, id, field, v, source, valid, eventId, iface, rxAt) {
             data.valid = valid;
             if (source === 'Notification' && Number.isInteger(eventId)) data.eventId = eventId;
         }
-        if (id === 'FES') {
+        if (raw && d.probes) {
+            data.rxAt = rxAt;
+            d.probes.measure(data);
+        }
+        if (id === 'FES' && (field === probe.route.observedField || v && v[member] !== undefined)) {
             const parsed = decode(v && v[member]);
             data.mode = parsed.name;
             data.code = parsed.code;

@@ -626,3 +626,21 @@ MAP은 명시적으로 수신된 0m를 바의 최대 길이로 표시한다. 안
 - **CATALOG_CONFIRMED** — `de.bmw.infotainment.DataCommunication.openPortList`의 getter와 배열 형식은 G02 로컬 카탈로그에서 확인했다. 앱은 선택적 읽기만 선언한다. 공유 시작 시 1회 검사하고 같은 TCP 수신 포트의 일치 여부만 표시한다. 타 앱 주소·포트 목록은 기록하거나 휴대폰으로 보내지 않는다.
 - **UNVERIFIED** — 대상 HU에서의 서비스 제공·접근 권한, SDK의 union 표현, 차량 Wi-Fi 정책과의 관계. 일치 여부만으로 실제 접근 허용·거부를 판정하지 않는다. 포트 변경·방화벽 제어 요청은 구현하지 않는다.
 - [앱 동작과 정차 확인 순서](../apps/taro_drive_mode/USB_DEBUG.md#휴대폰-연결-진단). [한국형 Redline 공개 공유 구조](https://github.com/jaimeen77-cmyk/apps/blob/9145804e4a97351371476cf649f80fdce4128f98/native/redline-lead/share.js)에서 QR 공유와 다운로드를 분리하는 흐름만 참고했다. TARO 서버·페이지는 독립 구현이다.
+
+### TARO 0.1.126 · RAW 모드 변경 관찰
+
+CATALOG_CONFIRMED · 로컬 HU 정의와 앱의 읽기 권한 대조. 차량에서의 알림 지원과 버튼 매핑은 UNVERIFIED. 이벤트 ID와 실제 연결 결과는 설치된 Kit 설정에서 probe.status로 기록한다. rs는 초기 조회 및 알림, s는 알림 전용이다. 원본 구조체 중 drive_probe.js 허용 목록의 필드만 보관한다. 무응답 및 미채움 값은 조작을 의미하지 않는다.
+
+| 소스 | Interface | Instance | 필드와 권한 |
+|---|---|---|---|
+| FES | de.bmw.infotainment.drivingexcitement.FES | 1 | statusFESDisplay (rs), statusFESDriveDynamics (rs), statusFESDriveStrategy (rs), statusFESInterior (rs) |
+| MD | de.bmw.infotainment.misc.MDrive | 1 | controlDisplayMSystemsMDrive (rs), statusMConfigurationMDrive (rs), statusMSystem (rs) |
+| MYCAR | de.bmw.infotainment.controlelements.MyCarButton | 1 | operationMyCarButton (s) |
+| FRONT | de.bmw.infotainment.controlelements.FrontCCU | 1 | statusPushButtonsState (rs) |
+| ECO | de.bmw.infotainment.drivingexcitement.Efficiencytainment | 1 | backchannelDrivingmodeDxp (s), operationPushButtonDSC (s) |
+| MSA | de.bmw.infotainment.vehicle.CDS2 | 1 | statusPushButtonMSA2 (rs) |
+| MODES | de.bmw.infotainment.fesmodeavailability.FesModeAvailability | 1 | fesModeAvailabilities (rs) |
+| CID | de.bmw.infotainment.hmi.hmicontext.HMIContext | HMI_CID | currentActiveApplication (rs), currentGraphicalContext (rs) |
+| CID2 | de.bmw.infotainment.hmi.hmicontext2.HMIContext2 | 1 | currentGraphicalContext (rs) |
+
+[참고 앱의 호출 경로](AUTO_DRIVE_MODE_AND_BUTTONS.md) · [실차 수집 절차](../apps/taro_drive_mode/USB_DEBUG.md#button-probe)

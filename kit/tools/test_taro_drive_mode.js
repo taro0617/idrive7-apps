@@ -53,13 +53,19 @@ function enums() {
     [undefined, null, false, {}, [], [4], 0, 61, 62, 63, 11, 2.1, NaN, Infinity, '', 'SPORT_OTHER', 'BOOSTED', 'toString'].forEach((x) => {
         assert.strictEqual(decode(x).value, null);
     });
-    assert.deepStrictEqual(unit.signals[iface], { [field]: 'rs' });
+    const probes = require(path.join(js, 'drive_probe')).sources;
+    const fes = { [field]: 'rs' };
+    probes.find(s => s.id === 'FES').fields.forEach(k => { fes[k] = 'rs'; });
+    assert.deepStrictEqual(unit.signals[iface], fes);
+    for (const spec of probes) {
+        for (const name of spec.fields) assert(['rs', 's'].includes(unit.signals[spec.iface][name]));
+    }
     for (const def of require(path.join(js, 'services')).services) {
         const spec = unit.signals[def.iface];
         assert(spec._optional);
-        const keys = def.id === 'MD' ? def.fields.concat('statusActivationMIKO', 'operationModeButtons') : def.fields;
+        const keys = def.id === 'MD' ? def.fields.concat('statusActivationMIKO', 'operationModeButtons', probes.find(s => s.id === 'MD').fields) : def.fields;
         assert.deepStrictEqual(Object.keys(spec).filter((k) => !k.startsWith('_')), keys);
-        assert.deepStrictEqual(keys.map((k) => spec[k]), def.id === 'PT' ? ['s'] : ['s', 'rs', 'rs', 's']);
+        assert.deepStrictEqual(keys.map((k) => spec[k]), def.id === 'PT' ? ['s'] : ['s', 'rs', 'rs', 's', 'rs', 'rs', 'rs']);
     }
     console.log('enum, raw, malformed, read-only FES and gearbox bindings OK');
 }

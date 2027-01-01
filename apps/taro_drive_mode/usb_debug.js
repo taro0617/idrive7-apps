@@ -58,7 +58,11 @@ class UsbDebug {
     configure(on, level, folder) {
         if (this.stopping) return;
         if (this.appMode) {
-            if (levels.includes(level)) this.level = level;
+            if (levels.includes(level) && level !== this.level) {
+                if (this.ready && this.captureChanged) this.captureChanged(false);
+                this.level = level;
+                if (this.ready && this.captureChanged) this.captureChanged();
+            }
             return;
         }
         if (!folders.includes(folder) || !levels.includes(level)) {

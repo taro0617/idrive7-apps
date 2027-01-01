@@ -114,6 +114,7 @@ class AppLog {
                 if (this.stream !== out || this.closing) return;
                 this.closing = true;
                 log.ready = log.enabled = false;
+                if (log.captureChanged) log.captureChanged(false);
                 log.last.clear();
                 this.closeFile().catch(e => { err = err || e; }).then(() => {
                     this.stream = null;
@@ -129,6 +130,7 @@ class AppLog {
             log.session++;
             log.last.clear();
             log.event('app.capture', { level: log.level, limit: LIMIT, files: COUNT });
+            if (log.captureChanged) log.captureChanged();
             if (log.snapshot) { try { log.snapshot(); } catch (_) { log.lost++; } }
         } catch (e) { this.status = e.code || e.message; }
         finally {
@@ -146,6 +148,7 @@ class AppLog {
     }
 
     finish(log) {
+        if (log.captureChanged && log.ready) log.captureChanged(false);
         log.ready = log.enabled = false;
         log.last.clear();
         if (this.stream && this.status === 'RECORDING') {

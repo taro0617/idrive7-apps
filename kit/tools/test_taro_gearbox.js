@@ -461,6 +461,7 @@ async function test() {
         await readSamples();
         assert(samples.some(r => r.topic === 'drive.mode' && r.data.to === 'ADAPTIVE'));
         assert(samples.filter(r => r.topic === 'signal' && r.data.id === 'FES' && r.data.code === 10).length >= 2);
+        assert(samples.filter(r => r.topic === 'signal' && r.data.id === 'FES' && r.data.raw[member] === 10).length >= 2);
         const signals = samples.filter(r => r.topic === 'button.signal').map(r => r.data);
         assert(signals.some(s => s.cached && s.raw[key9] === 3 && s.source === 'snapshot'));
         const pressed = signals.filter(s => s.field === miko && s.source === 'Notification');

@@ -2,7 +2,7 @@
   "id": "taro_drive_mode",
   "title": "Drive Mode",
   "vendor": "taro",
-  "version": "0.1.125",
+  "version": "0.1.126",
   "loggingId": "TD01",
   "description": "Driving mode overlays and an optional, vehicle-gated exhaust flap request.",
   "autostart": true,
@@ -10,6 +10,33 @@
     "ID7"
   ],
   "signals": {
+    "de.bmw.infotainment.hmi.hmicontext2.HMIContext2": {
+      "currentGraphicalContext": "rs",
+      "_optional": "Read-only mode and button diagnostics during RAW recording"
+    },
+    "de.bmw.infotainment.hmi.hmicontext.HMIContext": {
+      "currentActiveApplication": "rs",
+      "currentGraphicalContext": "rs",
+      "_instances": "HMI_CID",
+      "_optional": "Read-only mode and button diagnostics during RAW recording"
+    },
+    "de.bmw.infotainment.fesmodeavailability.FesModeAvailability": {
+      "fesModeAvailabilities": "rs",
+      "_optional": "Read-only mode and button diagnostics during RAW recording"
+    },
+    "de.bmw.infotainment.vehicle.CDS2": {
+      "statusPushButtonMSA2": "rs",
+      "_optional": "Read-only mode and button diagnostics during RAW recording"
+    },
+    "de.bmw.infotainment.drivingexcitement.Efficiencytainment": {
+      "backchannelDrivingmodeDxp": "s",
+      "operationPushButtonDSC": "s",
+      "_optional": "Read-only mode and button diagnostics during RAW recording"
+    },
+    "de.bmw.infotainment.controlelements.FrontCCU": {
+      "statusPushButtonsState": "rs",
+      "_optional": "Read-only mode and button diagnostics during RAW recording"
+    },
     "de.bmw.infotainment.DataCommunication": {
       "openPortList": "r",
       "_optional": "Read-only diagnostic for a temporary app log sharing session"
@@ -43,7 +70,11 @@
       "_optional": "Read-only ignition and shutdown edges for overlay startup"
     },
     "de.bmw.infotainment.drivingexcitement.FES": {
-      "statusFESVehicleDynamicSwitchHMI": "rs"
+      "statusFESVehicleDynamicSwitchHMI": "rs",
+      "statusFESDisplay": "rs",
+      "statusFESDriveDynamics": "rs",
+      "statusFESDriveStrategy": "rs",
+      "statusFESInterior": "rs"
     },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
       "_optional": "Exhaust Flap only, subject to vehicle approval",
@@ -64,10 +95,14 @@
       "controlDisplayMSystems": "rs",
       "statusActivationMIKO": "rs",
       "operationModeButtons": "s",
+      "controlDisplayMSystemsMDrive": "rs",
+      "statusMConfigurationMDrive": "rs",
+      "statusMSystem": "rs",
       "_optional": "Read-only Drivelogic, M systems and button diagnostics"
     },
     "de.bmw.infotainment.controlelements.MyCarButton": {
       "operationModeButtons": "s",
+      "operationMyCarButton": "s",
       "_optional": "Read-only mode button comparison during signal capture"
     },
     "de.bmw.infrastructure.VehicleInformation": {

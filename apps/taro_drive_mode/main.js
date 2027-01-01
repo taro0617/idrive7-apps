@@ -66,6 +66,7 @@ function background(ctx) {
     hud.debug = hud.strip.debug = debug;
     panel.debug = panel.detail.debug = debug;
     hud.audit = panel.audit = line;
+    debug.probes = require('./drive_probe').capture(ctx.signals, debug, events.received);
     const specs = definitions();
     const registryOwner = registry(specs, speedInput, names.dart, (source) =>
         source.id === 'FES' && !nativeSignals ? require('./preview_fes').previewFes(ctx, model, fes) :
@@ -505,6 +506,19 @@ function background(ctx) {
         sync();
     }
 
+    let outputDemand = null;
+    function reconcileCapture(demand, recording) {
+        outputDemand = demand;
+        const raw = !!(nativeSignals && liveSession() && !starting && recording !== false && debug.ready && debug.level === 'RAW');
+        debug.probes.enable(raw);
+        const extra = raw ? { FES: true, MD: true, MYCAR: true } : null;
+        registryOwner.reconcile(extra ? Object.assign({}, demand, extra) : demand);
+    }
+    debug.captureChanged = (recording) => {
+        if (outputDemand && !stopped) reconcileCapture(outputDemand, recording);
+        else debug.probes.enable(false);
+    };
+
     function sync() {
         const live = liveSession();
         if (!live || starting || hudMode() !== 'basic' || !enabled('developerMode')) navCut = false;
@@ -531,7 +545,7 @@ function background(ctx) {
         } else {
             guidance.sync(model);
         }
-        registryOwner.reconcile(demand);
+        reconcileCapture(demand);
         output.cancel();
         paint();
         cluster();
@@ -546,6 +560,7 @@ function background(ctx) {
         guidance.enabled = guidance.active = false;
         guidance.clear();
         output.stop();
+        debug.probes.enable(false);
         debug.stop();
         clearTests();
         exhaust.reset();

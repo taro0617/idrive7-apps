@@ -17,6 +17,15 @@
 button.signal은 NORMAL·RAW 모두 동일 값의 반복 알림을 보존한다. source가 Getter이면 조회 응답, snapshot이면 기록 시작 시 저장한 이전 수신 표본이다. rxAt은 원래 수신 시각(ms)이다. Notification은 초기 알림일 수도 있으므로 누른 횟수와 구별한다. 세 필드는 표시나 제어 입력에 사용하지 않는다. G02에서 각 버튼이 어느 필드에 연결되는지는 미검증이다.
 
 
+### 버튼과 MGU 모드 변경 비교
+
+RAW 녹화 중에는 공용 FES, MD, MYCAR 연결을 재사용한다. Gearbox Signal Capture는 기어 신호까지 함께 대조할 때 켠다. 정차 상태에서 무조작 5초 → BTN_9 반복 → Adaptive 반복 → 물리 버튼으로 모드 변경 → MGU 메뉴에서 같은 모드 변경 순으로 구분하고 각 조작의 시각과 횟수를 적는다. 중간에 3초 이상 간격을 둔다. Debug OFF로 녹화를 끝내고 App Logs에서 공유한다.
+
+- probe.route는 참고 앱의 FES 요청 대상이다. requestObserved=false, caller=Unknown이다. 순정 MGU의 발신자나 실제 요청 인자는 TARO의 읽기 구독에서 보이지 않는다.
+- probe.status에서 필드별 지원, 등록, 연결 및 조회 실패를 확인한다. signal과 button.signal의 Notification을 monotonicMs와 sequence 순으로 비교한다. snapshot과 Getter는 클릭으로 세지 않는다. CID 화면 ID만으로 조작 원인을 확정할 수 없다.
+- FRONT, MYCAR, MD의 버튼 및 M 설정, ECO·MSA 버튼 후보, CID·CID2 화면 식별자, 모드 가용성, FES 표시·동역학·전략·실내 상태와 drive.mode를 함께 본다. 응답이 없는 필드를 미누름으로 해석하지 않는다.
+- probe.summary는 필드별 알림 수(events), 이전 알림과 값이 달라진 수(changes), 조회 응답 수(getters)를 분리한다. probe.end에서 유실 건수를 확인한다. 동일 알림이 여러 번 올 수 있으며 물리 버튼 한 번당 한 건이라는 보장은 없다.
+
 ## App Logs · Redline QR
 
 MGU Store 한국형 소스에서 HUD Redline 앞차 도우미(redline-lead)를 별도로 설치한다. Debug OFF 후 App Logs → Redline QR → Start sharing을 누른다. 같은 사설 Wi-Fi에서 QR을 열고 신고 파일 받기를 눌러 ZIP 안의 report.txt(JSONL)를 저장한다. Redline의 공유 기능은 인증 없는 HTTP로 같은 네트워크에 공개된다. 다운로드 후 Stop sharing을 누른다. 최대 120초이며 Redline의 다른 공유와 동시에 사용할 수 없다.
