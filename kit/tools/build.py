@@ -269,6 +269,7 @@ def build_ui(spec, language='en', hmi='ID7'):
         c = {'type': ctype, 'name': name}
         pj = {}
         if 2 in p: pj['Visible'] = {'value': p[2], 'type': 'UInt'}
+        if 4 in p: pj['Preview'] = {'value': p[4], 'type': 'UInt'}
         if 3 in p: pj['Focusable'] = {'value': p[3], 'type': 'UInt'}
         if pj: c['properties'] = pj
         if rows is not None: c['rows'] = rows
@@ -380,6 +381,12 @@ def build_ui(spec, language='en', hmi='ID7'):
             groups.append(('List', items))
         else:   # list / menu: components from "items" (a menu adds the settings after them)
             items = []
+            # ID7: rows share a single right pane. Unbound rows have no preview.
+            def has_preview(item):
+                return len(item) > 3 and isinstance(item[3], dict) and item[3].get('preview')
+
+            # Reserve the same two IDs on ID8 without emitting the ID7 widget.
+            preview_id = nid() if any(map(has_preview, scr.get('items', []))) else None
             for it in scr.get('items', []):
                 kindi, name = it[0], it[1]
                 label = it[2] if len(it) > 2 else ''
@@ -391,7 +398,14 @@ def build_ui(spec, language='en', hmi='ID7'):
                     rows = [{}]
                 else:
                     rows = [text_row(name, label)] if label else [{'Text': {'value': '', 'type': 'Text'}}]
-                items.append(comp(kindi, name, rows=rows))
+                props = {3: 3, 4: preview_id} if not id8 and has_preview(it) else None
+                items.append(comp(kindi, name, rows=rows, extra_props=props))
+            if preview_id and id8:
+                nid()  # ContentPreview group
+            elif preview_id:
+                groups.append(('ContentPreview', [(preview_id,
+                    [f'            <component id="{preview_id}" type="preview" widget="LT_PreviewTable_1Graphic_1Text"/>'],
+                    {'type': 'preview', 'name': scr['name'] + '_PREVIEW', 'rows': [{}]})]))
             if kind == 'menu' and scr.get('settings'):
                 settings_items(items)
             groups.append(('List', items))
@@ -408,7 +422,7 @@ def build_ui(spec, language='en', hmi='ID7'):
         for gname, items in groups:
             gid = nid()
             x.append(f'        <layoutGroup id="{gid}" name="{gname}">')
-            if gname != 'Titlebar':
+            if gname not in ('Titlebar', 'ContentPreview'):
                 x.append('            <property id="3" value="1"/>')
             for (ccid, cx, cc) in items:
                 x += cx

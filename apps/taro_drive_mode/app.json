@@ -1,8 +1,8 @@
 {
   "id": "taro_drive_mode",
-  "title": "M Drive+",
+  "title": "M Drive",
   "vendor": "taro",
-  "version": "0.1.145",
+  "version": "0.1.148",
   "loggingId": "TD01",
   "description": "Driving mode overlays and an optional, vehicle-gated exhaust flap request.",
   "autostart": true,
@@ -138,19 +138,19 @@
     {
       "name": "ROOT",
       "kind": "list",
-      "title": "M Drive+",
+      "title": "M Drive",
       "items": [
-        ["header","GROUP_CONFIG","Config"],
-        ["checkbox","MD_CLUSTER","M Cluster",{"key":"cluster"}],
-        ["checkbox","MD_HUD","M HUD",{"key":"hud"}],
+        ["header","GROUP_CONFIG","M Drive Configuration"],
+        ["checkbox","MD_CLUSTER","M Cluster",{"key":"cluster","preview":"rhmi_right/rhmi_cluster.png"}],
+        ["checkbox","MD_HUD","M HUD",{"key":"hud","preview":"rhmi_right/rhmi_hud.png"}],
         ["header","GROUP_FUNCTION","Function"],
-        ["button","MD_SHIFT","Shift Light",{"open":"SHIFT"}],
-        ["button","MD_FLAP","Exhaust Flap",{"open":"FLAP"}],
-        ["button","MD_GUIDANCE","HUD Route Guidance",{"open":"HUD_GUIDANCE"}],
-        ["button","MD_CAMERA","Speed Camera Warnings",{"open":"CAMERA"}],
+        ["button","MD_SHIFT","Shift Light",{"open":"SHIFT","preview":"rhmi_right/rhmi_mdrive.png"}],
+        ["button","MD_FLAP","Exhaust Flap",{"open":"FLAP","preview":"rhmi_right/rhmi_mdrive.png"}],
+        ["button","MD_GUIDANCE","HUD Route Guidance",{"open":"HUD_GUIDANCE","preview":"rhmi_right/rhmi_mdrive.png"}],
+        ["button","MD_CAMERA","Speed Camera Warnings",{"open":"CAMERA","preview":"rhmi_right/rhmi_mdrive.png"}],
         ["header","GROUP_SETTINGS","Settings"],
-        ["button","MD_CLUSTER_SETTINGS","Cluster",{"open":"CLUSTER_SETTINGS"}],
-        ["button","MD_HUD_SETTINGS","HUD",{"open":"HUD_SETTINGS"}],
+        ["button","MD_CLUSTER_SETTINGS","Cluster",{"open":"CLUSTER_SETTINGS","preview":"rhmi_right/rhmi_cluster.png"}],
+        ["button","MD_HUD_SETTINGS","HUD",{"open":"HUD_SETTINGS","preview":"rhmi_right/rhmi_hud.png"}],
         ["button","MD_DEVELOPER","Developer Mode",{"open":"MAIN"}]
       ]
     },
@@ -193,7 +193,7 @@
     {
       "name": "SHIFT",
       "kind": "list",
-      "title": "Shift Light",
+      "title": "M Drive",
       "items": [
         ["checkbox","SL_CLUSTER","Cluster",{"key":"clusterShiftEnabled"}],
         ["checkbox","SL_HUD","HUD",{"key":"hudShiftEnabled"}],
@@ -209,7 +209,7 @@
     {
       "name": "FLAP",
       "kind": "list",
-      "title": "Exhaust Flap",
+      "title": "M Drive",
       "items": [
         ["checkbox","FLAP_ENABLE","Exhaust Flap",{"key":"exhaustEnabled"}],
         ["checkbox","FLAP_OPEN","OPEN",{"flap":"open"}],
@@ -219,7 +219,7 @@
     {
       "name": "HUD_GUIDANCE",
       "kind": "list",
-      "title": "HUD Route Guidance",
+      "title": "M Drive",
       "items": [
         ["checkbox","H_GUIDANCE","Route Guidance",{"key":"hudTbtEnabled"}],
         ["checkbox","H_NEXT","Next Turn",{"key":"hudTbtNext"}],
@@ -233,7 +233,7 @@
     {
       "name": "CAMERA",
       "kind": "list",
-      "title": "Speed Camera Warnings",
+      "title": "M Drive",
       "items": [
         ["checkbox","CAM_CLUSTER","Cluster",{"key":"clusterCameraEnabled"}],
         ["checkbox","CAM_HUD","HUD",{"key":"hudCameraEnabled"}]
@@ -242,7 +242,7 @@
     {
       "name": "CLUSTER_SETTINGS",
       "kind": "list",
-      "title": "Cluster Settings",
+      "title": "M Drive",
       "items": [
         ["checkbox","MAP_CENTER","Center Widget",{"key":"clusterDetail"}],
         ["checkbox","MAP_BACKGROUND","Background",{"key":"clusterBackgroundEnabled"}],
@@ -253,7 +253,7 @@
     {
       "name": "HUD_SETTINGS",
       "kind": "list",
-      "title": "HUD Settings",
+      "title": "M Drive",
       "items": [
         ["checkbox","H_M_ONLY","M View Only",{"key":"hudMOnly"}],
         ["checkbox","H_MODE","Drive Mode",{"key":"hudModeEnabled"}],

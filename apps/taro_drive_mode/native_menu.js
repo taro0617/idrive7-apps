@@ -49,15 +49,6 @@ module.exports = function nativeMenu(ctx, drive) {
             row.enabled = enabled;
             ui.enabled(name, enabled);
         }
-        if (row.binding.flap === 'auto') {
-            const status = drive.exhaust.message;
-            const label = !now || !status || status === 'OFF' || drive.exhaust.confirmed === 'OEM' ?
-                row.label : row.label + '  ' + (status === 'RETURNING' ? 'RETURNING' : 'UNCONFIRMED');
-            if (force || row.title !== label) {
-                row.title = label;
-                ui.text(name, label);
-            }
-        }
         if (!force && row.last === now) return;
         row.last = now;
         if (row.binding.values) {
@@ -112,12 +103,34 @@ module.exports = function nativeMenu(ctx, drive) {
         }
         update(row, true);
     }
+    // ID7 selects the pane via the focused row's Preview property. The Kit
+    // serializes image uploads and retains only the latest pending frame.
+    let readPreview, currentImage;
+    function preview(file) {
+        if (stopped || active !== 'ROOT' || ui.id8 || !ui.image || file === currentImage) return;
+        currentImage = file;
+        if (!file) return;
+        try {
+            if (!readPreview) readPreview = require('./binary')('assets');
+            ui.image('ROOT_PREVIEW', readPreview(file), 'Illustration').then(sent => {
+                if (sent === false && currentImage === file) currentImage = null;
+            }).catch(err => {
+                if (currentImage === file) currentImage = null;
+                ctx.log.warn('Menu preview: ' + err.message);
+            });
+        } catch (err) {
+            currentImage = null;
+            ctx.log.warn('Menu preview: ' + err.message);
+        }
+    }
     function show(name) {
         if (name === active || stopped) return;
         active = name;
+        currentImage = null;
         if (!name) return;
         const group = rows.get(name);
         group.forEach(row => update(row, true));
+        if (group.length && group[0].binding.preview) preview(group[0].binding.preview);
     }
     const visible = [];
     pages.forEach(page => {
@@ -127,6 +140,12 @@ module.exports = function nativeMenu(ctx, drive) {
             if (!entry[3]) return;
             const row = { label: entry[2], name: entry[1], binding: entry[3] };
             group.push(row);
+            if (page.name === 'ROOT' && !ui.id8 && ui.comp) {
+                const component = ui.comp(row.name);
+                if (component && component.on) component.on('focus', event => {
+                    if (event && event.value === true) preview(row.binding.preview);
+                });
+            }
             ui.onClick(row.name, event => activate(page, row, event));
         });
     });
@@ -146,6 +165,7 @@ module.exports = function nativeMenu(ctx, drive) {
     });
     if (ctx.app) ctx.app.on('shutdown', () => {
         stopped = true;
+        readPreview = null;
         active = null;
     });
 };

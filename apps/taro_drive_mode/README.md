@@ -1,10 +1,10 @@
-# M Drive+ 0.1.145
+# M Drive 0.1.148
 
 ## 앱 구동 팝업 확인
 
 App Logs에서 NORMAL로 기록한다. app.lifecycle의 snapshot은 현재 프로세스의 초기화 요약이다. 같은 run에서 다시 로그를 켜도 재시작으로 해석하지 않는다. rhmi.stack은 MGU 화면 스택 알림이고 repeated는 앞 알림과 ROOT_APP 포함 여부가 같은지 나타낸다. rhmi.report의 method와 phase는 표시 상태 전송 호출과 로컬 Promise 완료 여부다. rhmi.entry는 진입 요청, rhmi.open은 실제 화면 열기 API 호출이다. screen과 rhmi.focus는 화면 표시 및 포커스 변경이다. exhaust.auto의 begin/end는 실제 AUTO 조회 구간이다. 추적은 기존 앱 로그를 사용하며 진단 요청을 추가하지 않는다.
 
-## M Drive+ · ID7 메뉴
+## M Drive · ID7 메뉴
 
 Config에서 M Cluster와 M HUD를 전환한다. Function에는 Shift Light, Exhaust Flap, HUD Route Guidance, Speed Camera Warnings 순으로 하위 메뉴를 둔다. Settings에서 Cluster와 HUD 설정, Developer Mode를 연다. Back으로 첫 화면에 복귀한다. 배기 화면 진입 시 최신 상태를 읽고 클릭 시 선택 표시만 바꾼다. OPEN/AUTO 응답은 메뉴를 갱신하지 않는다. 진입 동작으로 진단 요청을 보내지 않는다.
 
@@ -14,7 +14,7 @@ RPM, 점멸 간격, 최대 차로 수 버튼을 누르면 다음 값이 저장�
 
 Developer Mode에서 기존 보정 화면을 열고 Settings → Debug UI / Logs로 진입한다. 로그 수집은 별도로 켠다. Developer 화면에서 물리 Back을 누르면 첫 메뉴로 돌아간다.
 
-첫 화면은 오른쪽 미리보기 없이 RHMI 목록만 사용한다.
+ID7 첫 화면의 오른쪽 설명은 assets/rhmi_right의 PNG를 사용한다. Cluster와 HUD는 각 전용 이미지, Function은 M Drive 이미지를 공유한다. Developer Mode와 하위 화면에는 미리보기를 연결하지 않는다.
 
 ## 기어 패널 버튼 수신 확인
 
@@ -254,7 +254,7 @@ CHECK → Exhaust → Test → READ DME는 기어 위치와 무관하게 읽기�
 
 ### 배기 플랩 조회 주기와 계기판 아이콘
 
-AUTO 체크는 요청 모드다. 제어권 반환 대기 중에는 RETURNING, 실패·무응답 시에는 UNCONFIRMED를 함께 표시한다.
+AUTO 체크는 요청 모드다. 전환 중이거나 실패·무응답인 경우에도 메뉴명은 AUTO로 고정한다.
 
 AUTO와 수동 조회, OPEN 전 확인은 같은 시동·진단 연결에서 유효 응답으로 확인한 DME 식별자와 피드백 형식만 공유한다. 피드백 수치는 매번 다시 읽는다. 시동 변경, 관측 중단, 연결 유실 또는 관측 오류 후에는 재식별한다. OPEN의 현재 요청값·제어 가능 여부 확인과 OEM 반환 절차는 별도다.
 

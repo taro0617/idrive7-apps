@@ -30,6 +30,7 @@ def stage(root):
     for name in ['app.json', 'LICENSE', 'NOTICE', 'icon.png'] + [m + '.js' for m in MODULES]:
         shutil.copyfile(SOURCE / name, app / name)
     shutil.copytree(SOURCE / 'tbt', app / 'tbt', ignore=shutil.ignore_patterns('draft02.json'))
+    shutil.copytree(SOURCE / 'assets/rhmi_right', assets / 'rhmi_right')
     spec = json.loads((app / 'app.json').read_bytes())
     if spec['id'] != APP or spec.get('assets') or spec.get('startWidget'):
         raise ValueError('Review release inputs for this manifest')

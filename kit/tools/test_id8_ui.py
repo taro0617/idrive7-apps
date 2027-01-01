@@ -32,7 +32,11 @@ for path in sorted(glob.glob(os.path.join(build.APPS, '*', 'app.json'))):
     ok(ids8 == ids7, app + ': same state ids')
     names7 = {c['name'] for cont in ui7['containers'].values() for c in cont['components'].values()}
     names8 = {c['name'] for cont in ui8['containers'].values() for c in cont['components'].values()}
-    ok(names8 == names7 | {build.HMI8_MARK}, app + ': same component names (and the iDrive 8 mark): %s' % (names7 ^ names8))
+    previews = {c['name'] for cont in ui7['containers'].values() for c in cont['components'].values()
+                if c['type'] == 'preview'}
+    ok(names8 == (names7 - previews) | {build.HMI8_MARK}, app + ': same controls except ID7 previews and ID8 mark')
+    ok(not any(c.get('properties', {}).get('Preview') for cont in ui8['containers'].values()
+               for c in cont['components'].values()), app + ': no dangling preview references on ID8')
     widgets = set(re.findall(r'widget="([^"]+)"', xml8))
     ok(widgets <= ALLOWED, app + ': only known Hmi8 widgets: %s' % (widgets - ALLOWED))
     ok('<property id="9"' not in xml8 and not any('properties' in c and 'ParentState' in c['properties'] for c in ui8['containers'].values()),
