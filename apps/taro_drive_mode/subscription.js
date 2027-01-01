@@ -17,6 +17,7 @@ function attach(signals, diag, definition, instance) {
     function supported(method) {
         return !!method && (typeof method !== 'object' || method.id !== 0);
     }
+    const events = require('./debug_events');
     const tasks = fields.map(() => ({ revision: 0, timer: null, installed: false, handler: 0 }));
 
     function later(fn, attempt) {
@@ -47,7 +48,7 @@ function attach(signals, diag, definition, instance) {
     const isRoute = (i) => definition.routeState === fields[i] || (id === 'NAV' && fields[i] === 'guidanceState');
     function recover(i) {
         const job = tasks[i], f = records[i], p = proxy, session = epoch;
-        if (isRoute(i)) return;
+        if (isRoute(i) || tasks[i].probe) return;
         if (closed || !online || !job.installed || job.timer || job.seen === session || job.busy || job.pending === session) return;
         const attempt = job.attempt || 0;
         if (attempt >= 9) {
@@ -90,9 +91,20 @@ function attach(signals, diag, definition, instance) {
 
     function deliver(i, value) {
         const job = tasks[i], f = records[i];
+        if (job.probe) {
+            // No powertrain validation, retry loop, render or vehicle action for button samples.
+            job.seen = epoch;
+            f.live = true;
+            f.sample = value;
+            f.rxAt = Date.now();
+            if (diag.debug && diag.debug.ready) {
+                events.received(diag.debug, id, fields[i], value, f.sync, true, f.event, iface, f.rxAt);
+            }
+            return;
+        }
         const valid = !job.tracked || (definition.validSample || definition.usable)(value, i, f.schema);
         if (diag.debug && diag.debug.ready) {
-            require('./debug_events').received(diag.debug, id, fields[i], value, f.sync, valid, f.event, iface);
+            events.received(diag.debug, id, fields[i], value, f.sync, valid, f.event, iface);
         }
         if (valid) {
             clearTimeout(job.timer);
@@ -136,7 +148,7 @@ function attach(signals, diag, definition, instance) {
             if (!current()) return recover(i);
             if (diag.debug) diag.debug.event('getter.failed', { id, field: fields[i], attempt: attempt + 1,
                 timeout: /timed? ?out/i.test(String(err)) }, 'error');
-            if (isRoute(i)) {
+            if (isRoute(i) || job.probe) {
                 f.sync = 'Getter failed / await notification';
                 report(fields[i] + ' initial read failed; wait for event');
                 return;
@@ -243,6 +255,8 @@ function attach(signals, diag, definition, instance) {
         fields.forEach((name, i) => {
             const f = cfg.fields && cfg.fields[name], record = records[i];
             const event = (f && f.event) || (cfg.events && cfg.events[name]);
+            tasks[i].probe = !!events.buttonFields(id, name);
+            record.iface = iface;
             record.name = name;
             record.event = event && event.id;
             record.notify = supported(event);

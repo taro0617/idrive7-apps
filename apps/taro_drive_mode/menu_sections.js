@@ -4,9 +4,12 @@
 module.exports = function sections(schema, target) {
     const hud = target === 'hud';
     const prefix = hud ? '[H] ' : '[C] ';
+    // Gear axes have sheetSteps even when the entire feature menu is parked.
+    const gearMenu = hud && schema.some(s => s.key === 'hudGearEnabled' && !s.hidden);
     const buckets = new Map();
     for (const item of schema) {
         const k = item.key;
+        if (item.group === 'Gear Display' && !gearMenu) continue;
         const shared = /^clusterShift(Test|Auto|Manual|P|Start|Red|Flash|Interval)$/.test(k);
         if (!k.startsWith(target) && !shared) continue;
         if (k === 'clusterX' || k === 'clusterY' || /^clusterCamera.*Height$/.test(k)) continue;

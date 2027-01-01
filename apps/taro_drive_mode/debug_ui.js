@@ -1,9 +1,9 @@
 'use strict';
 
-const { folders, levels } = require('./usb_debug');
+const { folders, levels, USB_LOGGING } = require('./usb_debug');
 const { LIMIT, COUNT } = require('./app_log');
 
-function draw(cv, settings, log, refresh, backToMain, showCheck, present) {
+function draw(cv, settings, log, refresh, backToMain, showCheck, present, header, files) {
     cv.clear('#0a1019');
     const blue = '#60d6ff', white = '#f3f5fc';
     function label(s, x, y, color) {
@@ -24,8 +24,8 @@ function draw(cv, settings, log, refresh, backToMain, showCheck, present) {
         const local = log.appLog;
         const link = local.transfer;
         const busy = local.pending || local.stream || link;
-        label('TARO   /   APP LOG', 56, 49, blue);
         if (link) {
+            label('TARO   /   APP LOG', 56, 49, blue);
             if (link.code) {
                 const q = link.code, step = Math.floor(391 / (q.size + 8));
                 cv.fillRect(56, 75, (q.size + 8) * step, (q.size + 8) * step, '#ffffff');
@@ -51,15 +51,16 @@ function draw(cv, settings, log, refresh, backToMain, showCheck, present) {
             button('AppStopQr', 'Stop sharing', 550, 410, () => local.hide());
             return present(cv);
         }
-        label(local.status, 650, 49, blue);
-        label(log.level, 1320, 49);
-        label(local.files.length + ' / ' + COUNT + ' files   (1 MB each)', 56, 126);
-        label((local.size / LIMIT).toFixed(2) + ' / ' + COUNT + ' MB', 600, 126);
+        header();
+        label(local.status, 56, 150, blue);
+        if (!busy && local.files.length) button('AppFiles', 'Files', 1310, 224, files, false, 133);
+        label(local.files.length + ' / ' + COUNT + ' files   (1 MB each)', 56, 198);
+        label((local.size / LIMIT).toFixed(2) + ' / ' + COUNT + ' MB', 600, 198);
         const w = Math.floor(1470 * Math.min(1, local.size / (LIMIT * COUNT)));
-        cv.fillRect(56, 166, 1470, 8, '#27384c');
-        if (w) cv.fillRect(56, 166, w, 8, blue);
-        label('Written / Lost', 56, 228);
-        label(log.written + ' / ' + log.lost, 600, 228);
+        cv.fillRect(56, 222, 1470, 8, '#27384c');
+        if (w) cv.fillRect(56, 222, w, 8, blue);
+        label('Written / Lost', 56, 262);
+        label(log.written + ' / ' + log.lost, 600, 262);
         if (local.reportPart != null && !busy && !log.enabled && local.size) {
             const groups = require('./log_redline').parts(local.files);
             label('Redline ZIP: anyone on the network can download for up to 120 s.', 56, 306);
@@ -92,12 +93,13 @@ function draw(cv, settings, log, refresh, backToMain, showCheck, present) {
         label(log.enabled ? 'Auto-rotate: oldest log replaced at 10 files. Stop to share or delete.' :
             'Share on trusted Wi-Fi only. HTTP is unencrypted.', 56, 316);
         button('AppBack', 'Back', 50, 200, backToMain);
-        button('AppCheck', 'CHECK', 270, 180, showCheck);
+        button('AppCheck', 'Summary', 270, 180, showCheck);
         if (local.dir && !local.pending && (!local.stream || log.enabled)) {
             button('AppPower', log.enabled ? 'Debug ON' : 'Debug OFF', 470, 260, () => log.toggle(), log.enabled);
         }
+        if (log.enabled) label('Level / ' + log.level, 760, 466, blue);
         if (!busy) {
-            button('AppUsb', 'USB', 1320, 230, () => log.selectApp(false), false, 10);
+            if (USB_LOGGING) button('AppUsb', 'USB', 1320, 230, () => log.selectApp(false), false, 10);
             button('AppLevel', 'Level / ' + log.level, 750, 280, () =>
                 settings.set('debugLevel', levels[(levels.indexOf(log.level) + 1) % levels.length], 'user'));
             if (local.size && !log.enabled) {

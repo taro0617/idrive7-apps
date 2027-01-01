@@ -114,6 +114,7 @@ function createApp() {
                         if (this.deferRoute) return new Promise((resolve) => { this.late = resolve; });
                         return Promise.resolve('INACTIVE');
                     }
+                    if (name === 'statusActivationMIKO') return Promise.resolve({ statusFunctionButton9MIKO: 3 });
                     if (this.id === 'MD') return Promise.resolve({ controlDisplayEngineMode: 'SPORT' });
                     return Promise.resolve(false);
                 },
@@ -337,7 +338,7 @@ async function test() {
     await delay(540);
     const vi = only('VI'), md = only('MD');
     assert.deepStrictEqual(vi.reads, []);
-    assert.deepStrictEqual(md.reads, ['controlDisplayMSystems']);
+    assert.deepStrictEqual(md.reads, ['controlDisplayMSystems', 'statusActivationMIKO']);
     const has = (width, height) => Array.from(map.layers.values()).some((l) =>
         l.visible !== false && l.iw === width && l.ih === height);
     assert(has(98, 78), 'real initial P notification not retained');
@@ -739,7 +740,7 @@ async function test() {
     assert(has(98, 78) && overlay(34).length === 3);
     changeProgram('DUNKELSCHALTUNG', '_2');
     assert.strictEqual(vi.count, 2);
-    assert.strictEqual(md.count, 2);
+    assert.strictEqual(md.count, 4);
     hu.settings.set('hudDriveLogicX', -140);
     hu.settings.set('hudDriveLogicY', 0);
     hu.settings.set('hudCameraEnabled', true);
@@ -894,6 +895,7 @@ async function test() {
         await settle();
         assert.strictEqual(observations, 1);
         assert.strictEqual(background.exhaust.lastDrive, true);
+        assert.strictEqual(background.check.model.vehicle.flap, 'UNKNOWN', 'cold-start OEM opening stays grey');
         assert.strictEqual(background.exhaust.requested, false);
         assert.deepStrictEqual(sent, [], 'a positive sample does not send OPEN');
         await tick();
@@ -1259,11 +1261,14 @@ async function test() {
     background.toggleExhaust();
     await settle();
     assert.strictEqual(background.exhaust.confirmed, 'OPEN');
+    assert.strictEqual(background.check.model.vehicle.flap, 'OPEN', 'verified override is white');
     assert.deepStrictEqual(sent, ['OPEN']);
     assert(background.flapHistory().some((row) => row[1].includes('switch ON')));
     background.toggleExhaust();
+    assert.strictEqual(background.check.model.vehicle.flap, 'UNKNOWN', 'grey before OEM reply');
     await settle();
     assert.strictEqual(background.exhaust.confirmed, 'OEM');
+    assert.strictEqual(background.check.model.vehicle.flap, 'UNKNOWN', 'OEM stays grey');
     assert(background.flapHistory()[4][1].includes('OEM ACK'));
     assert.deepStrictEqual(sent.splice(0), ['OPEN', 'OEM']);
     console.log('PASS OEM hand-back in D without selector movement');
@@ -1278,6 +1283,7 @@ async function test() {
     assert.deepStrictEqual(sent, ['OPEN', 'OEM']);
     assert.strictEqual(hu.settings.get('exhaustFlap'), false);
     assert.strictEqual(background.exhaust.confirmed, 'UNKNOWN');
+    assert.strictEqual(background.check.model.vehicle.flap, 'UNKNOWN', 'no white icon after ignition loss');
     assert(clients.every((r) => r.closed && !r.layers.size));
     assert(peers.every((p) => p.closed));
     power(99);

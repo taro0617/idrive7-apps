@@ -33,7 +33,7 @@ G02 사용자 관측에서 D와 M 모두 _1·_2·_3을 수신했다. 순정 BC·
 
 축소 Engine만 사용하는 경우에는 안내 여부와 무관하게 축소 설정을 따른다. 안내 상태 미수신·계산 중에는 유효한 표시 데이터가 도착하는 대로 상세 레이아웃을 사용한다. 상세 표시를 선택한 동안에는 COMPACT에서도 구독을 유지한다. HUD P/R/N은 VI를, HUD Drive Logic은 VI와 MD를 기존 MAP·Shift Light 구독과 공유한다. HUD 단독도 안내 양보를 위해 NAV를 공유한다. PT는 CHECK에서만 사용한다. 기존 clusterMap, clusterX/Y 저장값은 숨기고 panel은 열지 않는다.
 
-**CHECK → Summary → Next**에서 BMW 순정 guidanceState만 확인한다. INACTIVE(0)는 Idle, ACTIVE(2)는 Active이며 미수신·계산 중·알 수 없는 값은 Unknown이다. 스마트폰 투영 경로가 순정 안내를 바꾸지 않는 경우 상세 표시가 유지될 수 있다.
+**CHECK → Signals → Gearbox → Next**에서 BMW 순정 guidanceState만 확인한다. INACTIVE(0)는 Idle, ACTIVE(2)는 Active이며 미수신·계산 중·알 수 없는 값은 Unknown이다. 스마트폰 투영 경로가 순정 안내를 바꾸지 않는 경우 상세 표시가 유지될 수 있다.
 
 ## 읽기 전용 입력
 
@@ -95,7 +95,7 @@ feed '{"NAV":{"guidanceState":"INACTIVE"}}'
 
 ### MAP BENCH 조작
 
-Vehicle signals에서 Reset Layout Defaults를 누르면 숫자 설정(계기판·HUD 위치, 크기, 간격)이 앱 기본값으로 저장된다. 출력 스위치와 신호 선택은 유지한다. [Gear X Offset](GEAR.md)의 세 축은 각각 -3, -5, 0으로 돌아간다. 하단 바와 일반 모드의 세 열은 고정 배치다. Compact Mode와 아이콘 간격 설정은 유지한다.
+Vehicle signals에서 Reset Layout Defaults를 누르면 숫자 설정(계기판·HUD 위치, 크기, 간격)이 앱 기본값으로 저장된다. 출력 스위치와 신호 선택은 유지한다. 숨긴 설정 22개는 초기화 대상에서 제외한다. [목록과 복구 방법](README.md#parked-settings)을 참조한다. 하단 바와 일반 모드의 세 열은 고정 배치다. Compact Mode와 아이콘 간격 설정은 유지한다.
 
 <a id="gear-source"></a>
 
@@ -118,6 +118,6 @@ BENCH의 Gear Program → Auto D / Auto D + Paddle Manual / Manual D / Sport S. 
 
 ### 실차 비교용 기록
 
-실차 비교 시 [CHECK → DEBUG](USB_DEBUG.md)에서 USB를 확인하고 RAW를 켠다. VI·MD·PT의 기존 구독에서 signal과 gear.decoded, gear.wait/cancel/stable, hud.letter를 동일한 monotonicMs 기준으로 비교한다. 시작 시 캐시된 표본은 cached로 구분한다. CHECK의 FREEZE는 기록을 멈추지 않는다. 상세 기어 기록은 USB로만 전달한다.
+실차 비교 시 [CHECK → App Logs](USB_DEBUG.md)에서 RAW를 선택하고 Debug ON을 누른다. VI·MD·PT의 기존 구독에서 signal과 gear.decoded, gear.wait/cancel/stable, hud.letter를 동일한 monotonicMs 기준으로 비교한다. 시작 시 캐시된 표본은 cached로 구분한다. CHECK의 FREEZE는 기록을 멈추지 않는다. 상세 기어 기록은 USB로만 전달한다.
 
 기존 수신 기록 중 자동 D → 패들 수동 → 자동 복귀, 패들로 직접 D 복귀, D → 기어봉 M/S → 수동 → D, S 중 수동 전환의 구간별 시각과 관련 행을 대조한다. 단수가 같은 구간도 포함한다. 기어봉과 프로그램을 분리할 수 없으면 대상 HU의 일부 필드 정의(이름·enum·getter/notifier·instance)부터 확인한다. 실차 지원 판정은 두 종류의 원본과 복귀 관측 후에만 한다.

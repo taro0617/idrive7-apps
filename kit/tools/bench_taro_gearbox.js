@@ -122,14 +122,7 @@ function driveControls(sections, target) {
     let layoutSettings = [];
     // Remove a key here to restore its row. Keep the complete value map
     // and the app schema intact, including the saved offsets.
-    const hiddenPositions = new Set([
-        'clusterX', 'clusterY', 'clusterIconTextGap',
-        'clusterCompactTextX', 'clusterCompactTextY',
-        'clusterCompactBlockX', 'clusterCompactBlockY',
-        'clusterBlockOverlap', 'clusterBlockWidth', 'clusterExhaustWidth',
-        'clusterCompactModeX', 'clusterCompactModeY',
-        'clusterExhaustX', 'clusterExhaustY',
-    ]);
+    const hiddenPositions = new Set(['clusterX', 'clusterY', 'clusterExhaustWidth', 'clusterExhaustX', 'clusterExhaustY']);
     const expanded = new Set();
     const groups = new Map();
     function panel(box, name, label) {
@@ -282,6 +275,15 @@ function driveControls(sections, target) {
 }
 
 function mapPage(html, target) {
+    if (target === 'panel') {
+        // The stock panel has a flat list. Leave its other controls intact.
+        const schema = require('../../apps/taro_drive_mode/app.json').settings;
+        const keys = schema.filter(s => s.hidden &&
+            (['Drive Mode Spacing', 'Drive Mode Position', 'Gear X Offset', 'Gear Display'].includes(s.group) ||
+                /^(cluster|hud)Shift(X|Y|Scale)$/.test(s.key))).map(s => s.key);
+        return html.replace('m.schema.forEach((s) => {',
+            'm.schema.filter(s => !' + JSON.stringify(keys) + '.includes(s.key)).forEach((s) => {');
+    }
     const marker = 'function pushSignals()';
     if (!html.includes(marker) || !html.includes('values: values()') || !html.includes('m.schema.forEach((s) => {')) {
         throw new Error('BENCH Vehicle signals hook changed');
@@ -330,10 +332,24 @@ function mapPage(html, target) {
 // Only the existing BENCH child for this app gets the adapter. No native builds,
 // shared Kit changes, listening ports, files or fallback samples.
 const entry = process.argv[1];
+// Older BENCH Kit generates native text for hidden rows. Project the HMI
+// only, retaining the complete settings manifest for run-app and the panels.
+if (entry && path.basename(entry) === 'server.js' && process.argv[2] === 'taro_drive_mode') {
+    const cp = require('child_process');
+    const execute = cp.execFileSync;
+    const builder = path.resolve(path.dirname(entry), '../kit/tools/build.py');
+    cp.execFileSync = function (exe, args, opts) {
+        if (exe === 'python3' && args && args[0] === builder && args[1] === 'taro_drive_mode') {
+            return execute(exe, [path.join(__dirname, 'bench_taro_ui.py')].concat(args), opts);
+        }
+        return execute.apply(this, arguments);
+    };
+}
+
 // Scope the page extension to this server process and its exact HTML file.
 // Leave the adjacent BENCH checkout and the shipped app untouched.
 if (entry && path.basename(entry) === 'server.js' && process.argv[2] === 'taro_drive_mode' &&
-    ['map', 'hud'].includes(process.env.BENCH_TARGET)) {
+    ['map', 'hud', 'panel'].includes(process.env.BENCH_TARGET)) {
     const fs = require('fs');
     const page = path.resolve(path.dirname(entry), 'page.html');
     const open = fs.createReadStream;
@@ -344,7 +360,7 @@ if (entry && path.basename(entry) === 'server.js' && process.argv[2] === 'taro_d
     };
 }
 
-if (entry && path.basename(entry) === 'run-app.js' && path.basename(process.argv[2] || '') === 'taro_drive_mode') {
+if (process.env.BENCH_TARGET !== 'panel' && entry && path.basename(entry) === 'run-app.js' && path.basename(process.argv[2] || '') === 'taro_drive_mode') {
     const stub = require(path.resolve(path.dirname(entry), '../kit/tools/hu-stub'));
     const create = stub.headUnit;
     stub.headUnit = function (stage, opts) {
@@ -352,13 +368,9 @@ if (entry && path.basename(entry) === 'run-app.js' && path.basename(process.argv
         // Expose the exact BASE helper on this child only, never edit its Kit.
         const Car = require(path.join(stage, 'source/javascript/kit/car'));
         if (!Car.gearOf) Car.gearOf = require('../../kit/runtime/car').gearOf;
-        // Start MAP tuning from the app defaults, preserving other BENCH preferences.
+        // Never replace saved calibration values for parked rows on restart.
         const manifest = require('../../apps/taro_drive_mode/app.json');
-        const keys = new Set([
-            'clusterX', 'clusterY', 'clusterIconTextGap', 'clusterBlockOverlap', 'clusterExhaustX',
-            'clusterExhaustY', 'clusterExhaustWidth', 'clusterBlockWidth', 'clusterCompactTextX',
-            'clusterCompactTextY',
-        ]);
+        const keys = new Set(['clusterX', 'clusterY', 'clusterExhaustX', 'clusterExhaustY', 'clusterExhaustWidth']);
         const sets = Object.assign({}, opts.sets);
         for (const item of manifest.settings) {
             if (keys.has(item.key) || item.group === 'Background') sets[item.key] = item.default;

@@ -2,6 +2,10 @@
 
 const { usb, folders, levels, failure } = require('./usb_storage');
 
+// The vehicle UI records only to App Logs. Keep the former USB writer,
+// folder and file browser dormant for a future explicit restoration.
+const USB_LOGGING = false;
+
 function stamp(ms) {
     return new Date(ms).toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '_');
 }
@@ -114,6 +118,7 @@ class UsbDebug {
     }
 
     async selectApp(appMode) {
+        if (!USB_LOGGING && !appMode) return;
         if (!this.appLog || this.enabled || this.stopping ||
             this.appLog.pending || this.appLog.stream || this.appLog.transfer) return;
         if (appMode && (this.busy || this.fd !== undefined)) {
@@ -139,6 +144,7 @@ class UsbDebug {
         this.visible = open;
         if (this.appMode) {
             if (open && !this.enabled) this.appLog.inspect();
+            this.schedule(0);
             return;
         }
         if (!open) this.files = null;
@@ -170,7 +176,9 @@ class UsbDebug {
 
     schedule(ms) {
         clearTimeout(this.timer);
-        if (this.appMode || this.stopping || this.busy || (!this.enabled && !this.visible && this.fd === undefined)) return;
+        this.timer = null;
+        if (this.stopping || this.busy) return;
+        if (this.appMode ? !this.visible : (!this.enabled && !this.visible && this.fd === undefined)) return;
         this.timer = setTimeout(() => this.tick(), ms);
         if (this.timer.unref) this.timer.unref();
     }
@@ -181,8 +189,26 @@ class UsbDebug {
         if (fd !== undefined) await this.io.close(fd);
     }
 
+    // Mount discovery only. Never inspect folders or test writes in App Logs.
+    async checkConnection() {
+        if (!this.visible || this.busy || this.stopping) return;
+        this.busy = true;
+        try {
+            let uncertain = false;
+            const device = await this.io.detect(p => { uncertain = p.stage !== 'scan'; });
+            this.access = device ? (device.writable ? 'Connected' : 'Read only') :
+                (uncertain ? 'Unknown' : 'Not detected');
+        } catch (_) {
+            this.access = 'Unknown';
+        } finally {
+            this.busy = false;
+            this.schedule(2000);
+        }
+    }
+
     async tick() {
-        if (this.appMode || this.busy || this.stopping) return;
+        if (this.appMode) return this.checkConnection();
+        if (this.busy || this.stopping) return;
         clearTimeout(this.timer);
         this.busy = true;
         const version = this.generation;
@@ -302,6 +328,7 @@ class UsbDebug {
     stop() {
         if (this.stopping) return;
         this.stopping = true;
+        clearTimeout(this.timer);
         this.event('app.stop', {});
         if (this.appLog) this.appLog.hide();
         if (this.appMode) {
@@ -311,7 +338,6 @@ class UsbDebug {
         this.visible = false;
         this.files = null;
         this.enabled = false;
-        clearTimeout(this.timer);
         if (this.busy) return this.reset();
         // Best effort at orderly shutdown; never drain to another mount.
         const fd = this.fd;
@@ -331,4 +357,4 @@ class UsbDebug {
     }
 }
 
-module.exports = { UsbDebug, folders, levels, usb };
+module.exports = { UsbDebug, USB_LOGGING, folders, levels, usb };

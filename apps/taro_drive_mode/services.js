@@ -16,6 +16,7 @@ const lanes = 'currentLaneGuiding', provider = 'guidingProvider';
 const hudSelection = require('./hud_view');
 const sources = [
     { id: 'FES', iface, fields: [field], usable: (v) => decode(v && v[member]).quality === 'valid' },
+    { id: 'MYCAR', iface: 'de.bmw.infotainment.controlelements.MyCarButton', fields: ['operationModeButtons'] },
     { id: 'VIEW', iface: 'de.bmw.infotainment.KombiIF', fields: ['statusHUDSelection'],
         validSample: (v) => hudSelection.view(hudSelection.selection(v)) !== 'Unknown' },
     { id: 'VI', validSample: validGear, iface: 'de.bmw.infrastructure.VehicleInformation', fields: ['statusGearboxDrive', 'DataPowerTrain2'] },
@@ -33,7 +34,11 @@ const sources = [
 
 function definitions() {
     return sources.concat(services.map((s) => s.id === 'MD' ?
-        Object.assign({}, s, { validSample: validMDrive }) : s), { id: 'RPM', validSample: (v) => readRpm(v) !== null, iface: 'de.bmw.infotainment.vehicle.CDS', fields: ['statusEngineSpeed2'] });
+        Object.assign({}, s, {
+            // Keep the two gearbox diagnostic slots and share their existing proxy.
+            fields: s.fields.concat('statusActivationMIKO', 'operationModeButtons'),
+            validSample: validMDrive,
+        }) : s), { id: 'RPM', validSample: (v) => readRpm(v) !== null, iface: 'de.bmw.infotainment.vehicle.CDS', fields: ['statusEngineSpeed2'] });
 }
 
 // A source has a single owner even when several displays consume it.

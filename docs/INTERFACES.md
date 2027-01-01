@@ -161,6 +161,8 @@ show INTERFACE MEMBER --depth 1은 필드 타입 또는 요청·응답의 직접
 | `statusMDriveTwo` | rs | StatusMDriveTwoWrapper |
 | `statusMSystem` | rs | StatusMSystemWrapper |
 
+**MIKO / 주행 모드 버튼 · CATALOG_CONFIRMED** · 인스턴스 1. MDrive의 `statusActivationMIKO`는 Getter 8, Notifier 32776, 그룹 1이며 `statusFunctionButton{2,3,4,5,9}MIKO`를 포함한다. `operationModeButtons`는 MDrive 32783, MyCarButton 32770, 각각 그룹 1, notifier 전용이다. MIKO와 Mode 버튼은 누름 enum이 다르다. Adaptive는 FES 주행 모드로 별도 비교한다. G02 물리 키별 대응과 실수신은 UNVERIFIED. [버튼 수신 로그 및 매핑 검증](../apps/taro_drive_mode/USB_DEBUG.md#button-probe).
+
 #### `de.bmw.infotainment.navigation.guiding.Guidance` · 64282 v7.8
 
 | Field | 접근 | 타입 |

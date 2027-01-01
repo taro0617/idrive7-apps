@@ -57,8 +57,9 @@ function enums() {
     for (const def of require(path.join(js, 'services')).services) {
         const spec = unit.signals[def.iface];
         assert(spec._optional);
-        assert.deepStrictEqual(Object.keys(spec).filter((k) => !k.startsWith('_')), def.fields);
-        assert.deepStrictEqual(def.fields.map((k) => spec[k]), def.id === 'PT' ? ['s'] : ['s', 'rs']);
+        const keys = def.id === 'MD' ? def.fields.concat('statusActivationMIKO', 'operationModeButtons') : def.fields;
+        assert.deepStrictEqual(Object.keys(spec).filter((k) => !k.startsWith('_')), keys);
+        assert.deepStrictEqual(keys.map((k) => spec[k]), def.id === 'PT' ? ['s'] : ['s', 'rs', 'rs', 's']);
     }
     console.log('enum, raw, malformed, read-only FES and gearbox bindings OK');
 }
@@ -510,7 +511,7 @@ async function run() {
     // overlay sockets and renderer frame count must survive all diagnostic actions.
     const layerCount = frames, oldPanel = layers.get('map'), oldHud = layers.get('hud');
     await hu.ui.open('CHECK');
-    for (const key of ['Freeze', 'Clear', 'Back']) {
+    for (const key of ['Signals', 'Freeze', 'Clear', 'Back']) {
         await delay(200);
         const target = hu.display.pageTargets.find((t) => t.key === key);
         assert(target, key);
@@ -696,20 +697,23 @@ async function run() {
     }
     hu.settings.set('hudX', 80, 'app');
     hu.settings.set('hudY', 200, 'app');
-    for (const [title, prefix] of [['Drive Logic', 'hudDriveLogic'], ['Gear Display', 'hudGear']]) {
-        await hu.display.pageTargets.find((t) => t.key === 'hudSettings').run();
-        sheet.focus = sheet.rows().findIndex((r) => r.label === '[H] ' + title);
-        assert(sheet.focus >= 0);
-        sheet.choose();
+    await hu.display.pageTargets.find((t) => t.key === 'hudSettings').run();
+    assert(!sheet.rows().some(r => r.label === '[H] Gear Display'));
+    // Hidden calibration keys still work through the settings store.
+    hu.settings.set('hudGearX', -165, 'app');
+    hu.settings.set('hudGearY', 17, 'app');
+    {
+        const prefix = 'hudDriveLogic';
+        feature('[H] Drive Logic');
         shot(prefix);
-        assert.strictEqual(sheet.rows().length, prefix === 'hudDriveLogic' ? 5 : 4);
+        assert.strictEqual(sheet.rows().length, 5);
         for (const [axis, value] of [['X', -23], ['Y', 17]]) {
             const id = prefix + axis;
             const spec = activeSpec.settings.find((s) => s.key === id);
             sheet.focus = sheet.rows().findIndex((r) => r.label === shortLabel(spec));
             assert(sheet.focus >= 0);
             sheet.choose();
-            const initial = prefix === 'hudGear' ? (axis === 'Y' ? 25 : -115) : (axis === 'Y' ? 26 : -140);
+            const initial = axis === 'Y' ? 26 : -140;
             assert.strictEqual(sheet.open.steps[sheet.sub], initial);
             sheet.move(9);
             assert.strictEqual(sheet.open.steps[sheet.sub], initial + 1);
@@ -755,23 +759,10 @@ async function run() {
         assert.strictEqual(hu.settings.get('clusterShiftP'), true);
         sheet.focus = 0;
         shot(target + '-light');
-        for (const name of ['Y', 'Scale']) {
-            const key = target + 'Shift' + name;
-            const spec = activeSpec.settings.find((s) => s.key === key);
-            sheet.focus = labels.indexOf(shortLabel(spec));
-            assert(sheet.focus >= 0);
-            sheet.choose();
-            sheet.sub = sheet.rows().length - 1;
-            sheet.controller = true;
-            shot(target + '-light-' + name);
-            sheet.choose();
-            const max = target === 'cluster' ? { Scale: 200, Y: 130 } : { Scale: 100, Y: 57 };
-            assert.strictEqual(hu.settings.get(key), max[name]);
-            sheet.choose();
-            sheet.sub = sheet.open.steps.indexOf(spec.default);
-            sheet.choose();
-            assert.strictEqual(hu.settings.get(key), spec.default);
-            sheet.controller = false;
+        for (const axis of ['X', 'Y', 'Scale']) {
+            const key = target + 'Shift' + axis;
+            assert(!labels.includes(shortLabel(settings.item(key))), key);
+            assert.strictEqual(hu.settings.get(key), settings.item(key).default);
         }
     }
     console.log('PASS MAP/HUD shared Shift Light menu, independent preview, P switch default off');
@@ -794,25 +785,15 @@ async function run() {
     for (const label of ['Gear Position', 'Gear Spacing', 'Reset Gear Position', 'Reset Gear Spacing', 'Reset Drive Mode Position']) {
         assert(!position.includes(label), label);
     }
-    sheet.focus = position.indexOf('[C] Drive Mode Position');
-    assert(sheet.focus >= 0);
-    sheet.choose();
-    assert.strictEqual(sheet.rows().length, 2);
-    shot('compact-position');
-    await hu.display.pageTargets.find((t) => t.key === 'clusterSettings').run();
-    sheet.focus = sheet.rows().findIndex((r) => r.label === '[C] Gear X Offset');
-    assert(sheet.focus >= 0);
-    sheet.choose();
-    shot('gear-x-offset');
-    assert.deepStrictEqual(sheet.rows().map((r) => r.label), trims.map(shortLabel));
-    for (const field of trims) {
-        sheet.focus = sheet.rows().findIndex((r) => r.label === shortLabel(field));
-        sheet.choose();
-        assert.strictEqual(sheet.open.steps[sheet.sub], field.default);
-        sheet.move(-9);
-        assert.strictEqual(sheet.open.steps[sheet.sub], field.default - 1);
-        sheet.choose();
-        assert.strictEqual(hu.settings.get(field.key), field.default - 1);
+    for (const title of ['[C] Drive Mode Position', '[C] Gear X Offset', '[C] Drive Mode Spacing', 'Reset Drive Mode Spacing'])
+        assert(!position.includes(title), title);
+    assert(!native.some(c => c.name === 'RESET_MODE_SPACING'));
+    const parked = compact.concat(trims, tuning, unit.settings.filter(s =>
+        s.group === 'Gear Display' || /^(cluster|hud)Shift(X|Y|Scale)$/.test(s.key)));
+    assert.strictEqual(parked.length, 22);
+    for (const field of parked) {
+        assert(settings.item(field.key).hidden, field.key);
+        assert(!native.some(c => c.name === 'SET_' + field.key.toUpperCase()), field.key);
     }
     for (const target of ['hud', 'cluster']) {
         await hu.display.pageTargets.find((t) => t.key === target + 'Settings').run();
@@ -892,26 +873,26 @@ async function run() {
     assert.strictEqual(watches[1].stops, 1);
     for (const [i, k] of keys.entries()) assert.strictEqual(hu.settings.get(k), centres[i] - 50);
     for (const item of tuning) assert.strictEqual(hu.settings.get(item.key), hu.settings.item(item.key).steps.slice(-1)[0]);
-    await reset('MODE_SPACING');
-    for (const item of tuning.filter(s => s.group === 'Drive Mode Spacing')) {
-        assert.strictEqual(hu.settings.get(item.key), item.default);
-    }
-    for (const item of tuning) assert.strictEqual(hu.settings.get(item.key), hu.settings.item(item.key).default);
-    for (const [i, k] of keys.entries()) assert.strictEqual(hu.settings.get(k), centres[i] - 50);
     assert.strictEqual(hu.settings.get('clusterIcon'), false);
     assert.deepStrictEqual(values(), [750, 675, 80, 200]);
+    const stored = parked.map(s => hu.settings.get(s.key));
     await reset('CLUSTER');
-    for (const [i, k] of keys.entries()) assert.strictEqual(hu.settings.get(k), centres[i]);
+    assert.deepStrictEqual(parked.map(s => hu.settings.get(s.key)), stored);
     assert.strictEqual(hu.settings.get('clusterIcon'), true);
     assert.deepStrictEqual(values(), [703, 672, 80, 200]);
     select('clusterX', 700);
     select('clusterY', 625);
     await reset('HUD');
+    assert.deepStrictEqual(parked.map(s => hu.settings.get(s.key)), stored);
+    console.log('PASS 22 parked settings persist across restart and panel resets, no native rows');
     assert.deepStrictEqual(values(), [700, 625, 58, 228]);
     for (const key of ['hudDriveLogicX', 'hudDriveLogicY', 'hudCameraX', 'hudCameraY']) {
         assert.strictEqual(hu.settings.get(key), confirmed[key], 'HUD reset ' + key);
     }
     console.log('PASS HUD defaults and reset: mode (58,228), DL (-140,26), camera (2,253)');
+    // This renderer fixture checks factory bounds. Panel resets leave the
+    // parked tuning intact, so restore the test inputs explicitly.
+    for (const field of parked) hu.settings.set(field.key, field.default, 'app');
     assert(hu.settings.get('hud') && hu.settings.get('cluster'));
     watches[2].send({ [member]: 'COMFORT' });
     await expect('hud,map');

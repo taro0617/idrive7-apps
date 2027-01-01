@@ -8,7 +8,7 @@ HUD Settings → Reset to Default와 새 설정에서 모드 (58,228), Drive Log
 
 # Drive Mode 0.1.70 · 순정 HUD 우선과 로컬 CHECK
 
-- 두 출력 스위치를 모두 끄고 완전 재시작한 경우와 실행 중 둘 다 끈 경우에 CHECK → TRACE의 HUD·MAP closed, Route off 및 Camera off를 확인한다. Debug OFF에서도 확인한다.
+- 두 출력 스위치를 모두 끄고 완전 재시작한 경우와 실행 중 둘 다 끈 경우에 CHECK → Signals → TRACE의 HUD·MAP closed, Route off 및 Camera off를 확인한다. Debug OFF에서도 확인한다.
 - 안전하게 정차한 상태에서 순정과 CarPlay 각각 경로 없음 → 안내 시작 → 취소를 대조한다. TRACE 첫 페이지와 Next의 HUD·NAV·MAP 시각, 순정 HUD 화살표와 잔여 거리, 안내 종료 후 레이아웃을 함께 기록한다. 실제 안내 없이 Active가 수신되면 수신원과 Getter/Notification을 보존한다. CarPlay가 BMW 경로 필드를 바꾸지 않는 경우는 별도 기록한다. Android Auto는 확인 대기다.
 - DEBUG의 경로·단계·코드, Written 증가와 USB 재연결을 [USB 절차](USB_DEBUG.md)로 확인한다. 앱 시작 전 삽입과 실행 중 재삽입을 각각 기록한다.
 - FLAP LOG는 기존 사용자 입력에 대한 결과만 읽는다. 링크·시동·서비스·첫 문제·응답·샘플과 OEM 응답을 대조한다. OFF나 제어 ACK로 실제 개도와 자동 복귀를 확정하지 않는다.
@@ -28,7 +28,7 @@ Debug OFF에서 USB 없음, 읽기 전용, 권한 거부, 쓰기 가능 전환 �
 
 # Drive Mode 0.1.66 · CHECK / Files
 
-Kit CID에서 Summary, Powertrain, MDrive, History, FLAP TEST, DEBUG, Files에 각각 들어가 화면 Back 후 MAIN만 남는지 확인한다. Powertrain과 MDrive는 Next → Freeze 이후에도 검사한다. 기록 중 Files에서 REC와 크기 증가를 확인하고 Debug OFF 뒤 다시 읽는다. 재진입 시 Summary 첫 페이지와 구독 해제·USB ON 유지를 점검한다.
+Kit CID에서 Summary, Signals의 각 하위 탭, Exhaust의 History와 Test, App Logs와 Files, USB를 열고 Back으로 복귀한다. 상세 신호는 Next → Freeze 후 화면이 유지되는지 확인한다. 기록 중 탭 이동 후에도 REC가 유지되고 닫으면 USB 감지 타이머가 정리돼야 한다. 기록 중지 후 Files에서 파일명과 크기를 확인하고 USB 탭에는 연결 상태만 표시되는지 확인한다.
 
 # Drive Mode 0.1.65 · USB
 

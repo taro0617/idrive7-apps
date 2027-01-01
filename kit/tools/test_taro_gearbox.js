@@ -53,6 +53,13 @@ async function benchNavigation() {
             for (const entry of panel.fields) settingKeys.push(entry.key);
         }
         assert.strictEqual(new Set(settingKeys).size, settingKeys.length);
+        const parked = spec.settings.filter(s => ['Drive Mode Spacing', 'Gear X Offset', 'Drive Mode Position', 'Gear Display'].includes(s.group) ||
+            /^(cluster|hud)Shift(X|Y|Scale)$/.test(s.key));
+        assert.strictEqual(parked.length, 22);
+        for (const item of parked) assert(!settingKeys.includes(item.key), item.key);
+        const light = panels.find(panel => panel.title.endsWith('Shift Light'));
+        assert(light && light.fields.length === 10);
+        assert(light.fields.some(s => s.key === targetKey + 'ShiftPreview'));
         assert.strictEqual(settingKeys.includes('hudTbtEnabled'), !map);
         if (!map) assert.deepStrictEqual(panels[1].fields.slice(0, 2).map(f => f.key),
             ['hudTbtEnabled', 'hudBoxTbtPreview']);
@@ -78,8 +85,10 @@ async function benchNavigation() {
             hudTbtLane1Ink: '#00ffb0', hudTbtLane2Ink: '#00ffb0',
         };
         for (const key of Object.keys(laneDefaults)) savedLayout[key] = '#ffffff';
+        for (const field of parked) savedLayout[field.key] = field.type === 'bool' ? !field.default : field.default + 1;
         populate(spec.settings);
         await fields['taro-reset'].onclick();
+        for (const field of parked) assert(!(field.key in resets), field.key);
         assert.deepStrictEqual(resets, map ? {} : laneDefaults);
         const route = fields[map ? 'taro-route' : 'taro-hud-tbt'];
         const id = 'NAV';
@@ -271,21 +280,28 @@ async function test() {
         model = diag.model;
         return diag;
     };
-    // Use the production recorder and CHECK page with a memory-only stick.
+    // Real app-private log stream. The only allowed USB call is detection.
     const { UsbDebug } = require(path.join(js, 'usb_debug'));
     const bind = UsbDebug.prototype.bind;
-    let recorder;
+    const data = path.join(dir, 'data');
+    fs.mkdirSync(data, { mode: 0o700 });
+    hu.ctx.dataDir = data;
+    let recorder, device = { root: '/media/usb0', id: '52', writable: false };
     const samples = [];
+    async function readSamples() {
+        await pause(60);
+        const lines = recorder.appLog.files.map(row => fs.readFileSync(row.file, 'utf8')).join('');
+        samples.length = 0;
+        for (const line of lines.trim().split('\n')) if (line) samples.push(JSON.parse(line));
+    }
     UsbDebug.prototype.bind = function (settings, spec) {
         recorder = this;
-        this.io = {
-            detect: async () => ({ root: '/media/usb0', id: '52', writable: true }),
-            verifyAccess: async () => {},
-            list: async () => ({ rows: [{ name: recorder.filename, size: recorder.size },
-                { name: 'taro_debug_20261220_010203.jsonl', size: 1280721 }], page: 0, pages: 1 }),
-            create: async () => 13, close: async () => {},
-            write: async (fd, buf) => samples.push(...buf.toString().trim().split('\n').map(JSON.parse)),
-        };
+        this.io = new Proxy({ detect: async () => device }, {
+            get(io, name) {
+                assert.strictEqual(name, 'detect', 'unexpected USB operation: ' + name);
+                return io[name];
+            }
+        });
         bind.call(this, settings, spec);
     };
     const checkFile = require.resolve(path.join(js, 'check'));
@@ -343,15 +359,20 @@ async function test() {
             assert(hitbox, 'Kit sheet touch target ' + key);
             await hitbox.act();
         }
-        await tapControl('UsbDebug');
+        await tapControl('AppLogs');
         assert(recorder.visible);
-        await tapControl('DebugFiles');
-        assert(recorder.files, 'Files opens even with recording off');
-        await tapControl('FilesDebug');
-        assert(!recorder.files);
-        await tapControl('DebugCheck');
-        await tapControl('UsbDebug');
-        await tapControl('DebugBack');
+        await pause(35); // App log scan and mount discovery are asynchronous.
+        assert(recorder.appMode && !recorder.enabled);
+        assert.strictEqual(recorder.access, 'Read only');
+        const controls = renderPanel().map(item => item.key);
+        assert(controls.includes('AppPower') && controls.includes('AppLevel'));
+        for (const key of ['AppUsb', 'DebugPath', 'DebugFiles', 'DebugPower']) assert(!controls.includes(key), key);
+        await tapControl('AppCheck');
+        assert(recorder.visible);
+        await tapControl('USB');
+        assert(!renderPanel().some(item => /^App(Power|Share|Files|Delete)|^Debug/.test(item.key)));
+        await tapControl('AppLogs');
+        await tapControl('AppBack');
         assert(!panel.child && !recorder.visible);
         await select('Debug UI / Logs');
         await panel.back();
@@ -364,7 +385,7 @@ async function test() {
         await select('Developer Mode');
         assert.strictEqual(hu.settings.get('developerMode'), false);
         hu.ctx.sheet = savedSheet;
-        console.log('PASS Kit MAIN settings, Developer switch, TRACE, USB, touch Back, controller Back, dismiss');
+        console.log('PASS Kit MAIN settings, Developer switch, TRACE, App Logs, touch Back, controller Back, dismiss');
         await hit('check');
         assert.strictEqual(hu.stack[hu.stack.length - 1], 'GENERAL');
         assert.strictEqual(hu.settings.get('developerMode'), false);
@@ -382,33 +403,46 @@ async function test() {
         assert.strictEqual(bench.subscriptions.length, 0, 'CHECK is passive');
         hu.settings.set('signalCapture', true);
         await pause(120);
-        const extras = require(path.join(js, 'services')).sources.slice(1).filter((s) => s.id === 'VI' || s.id === 'VIEW');
-        const expected = extras.reduce((all, s) => all.concat(s.fields), [secure, gear, ctrl]);
+        const extras = require(path.join(js, 'services')).sources.slice(1).filter((s) => s.id === 'VI' || s.id === 'VIEW' || s.id === 'MYCAR');
+        const expected = extras.reduce((all, s) => all.concat(s.fields), [secure, gear, ctrl, 'statusActivationMIKO', 'operationModeButtons']);
         assert.deepStrictEqual(bench.subscriptions.slice().sort(), expected.sort());
         await shot('waiting');
         assert(!bench.subscriptions.includes('guidanceState'));
+        await hit('Signals');
         await hit('TRACE');
         await shot('trace');
         await hit('Next');
         await shot('trace-events');
+        await hit('Exhaust');
+        await shot('exhaust-status');
         await hit('FlapLog');
         await shot('flap-log');
-        await hit('Summary');
+        await hit('Signals');
         assert.deepStrictEqual(bench.subscriptions.slice().sort(), expected.sort());
-        await hit('UsbDebug');
-        await shot('usb-off');
-        assert.equal(recorder.access, 'Writable');
+        await hit('AppLogs');
+        await shot('app-logs-readonly');
+        assert.strictEqual(recorder.access, 'Read only');
         assert(!recorder.ready && !recorder.enabled && !samples.length);
-        await hit('DebugLevel');
-        await hit('DebugPath');
-        await hit('DebugPower');
-        await shot('usb-on');
-        assert(recorder.ready, recorder.state);
-        assert.equal(recorder.access, 'Writable');
-        await hit('DebugFiles');
-        await shot('usb-files');
-        assert.strictEqual(recorder.files.rows.length, 2);
-        await hit('FilesDebug');
+        const originalFolder = hu.settings.get('debugFolder');
+        const miko = 'statusActivationMIKO';
+        const modes = 'operationModeButtons';
+        const key9 = 'statusFunctionButton9MIKO';
+        bench.inject({ MD: { [miko]: { [key9]: 3 } } });
+        await hit('AppLevel');
+        await hit('AppPower');
+        await shot('app-logs-recording');
+        assert(recorder.ready, recorder.appLog.status);
+        assert.strictEqual(recorder.access, 'Read only');
+        assert(recorder.appLog.files.length && recorder.appLog.files.every(row => path.dirname(row.file) === data));
+        device = null;
+        await recorder.tick();
+        assert.strictEqual(recorder.access, 'Not detected');
+        device = { root: '/media/usb0', id: '53', writable: true };
+        await recorder.tick();
+        assert.strictEqual(recorder.access, 'Connected');
+        assert(recorder.ready && recorder.appMode);
+        await recorder.selectApp(false);
+        assert(recorder.appMode);
         const selector = require(path.join(js, 'hud_view')).member;
         bench.inject({ VIEW: { statusHUDSelection: { [selector]: 1 } } });
         hu.feed(iface, field, { [member]: 1 });
@@ -416,7 +450,26 @@ async function test() {
         hu.feed(iface, field, { [member]: 3 });
         bench.inject({ MD: { [gear]: mdrive('M_MINUS_PROGRAMM', '_1') } });
         bench.inject({ MD: { [gear]: mdrive('M_MINUS_PROGRAMM', '_2') } });
-        await recorder.tick();
+        const historyCount = drive.check.model.count;
+        for (const value of [0, 1, 1, 0]) bench.inject({ MD: { [miko]: {
+            [key9]: value, statusFunctionButton5MIKO: { name: 'MOCK', value: 2 }, secret: 'private',
+        } } });
+        const buttons = { [modes]: { operationModeButton1: 2, operationModeButton3: 0, operationHazardSwitchButton: 1 } };
+        bench.inject({ MD: buttons, MYCAR: buttons });
+        assert.strictEqual(drive.check.model.count, historyCount, 'button probes must bypass gear history');
+        for (let i = 0; i < 2; i++) hu.feed(iface, field, { [member]: 10 });
+        await readSamples();
+        assert(samples.some(r => r.topic === 'drive.mode' && r.data.to === 'ADAPTIVE'));
+        assert(samples.filter(r => r.topic === 'signal' && r.data.id === 'FES' && r.data.code === 10).length >= 2);
+        const signals = samples.filter(r => r.topic === 'button.signal').map(r => r.data);
+        assert(signals.some(s => s.cached && s.raw[key9] === 3 && s.source === 'snapshot'));
+        const pressed = signals.filter(s => s.field === miko && s.source === 'Notification');
+        assert.deepStrictEqual(pressed.map(s => s.raw[key9]), [0, 1, 1, 0]);
+        assert(pressed.every(s => s.rxAt && !s.raw.secret && s.raw.statusFunctionButton5MIKO.value === 2));
+        assert.deepStrictEqual(signals.filter(s => s.field === modes && !s.cached)
+            .map(s => s.id).sort(), ['MD', 'MYCAR']);
+        assert(signals.every(s => !s.raw.operationHazardSwitchButton));
+        console.log('PASS button capture: snapshot, repeated MIKO signals, both mode services, no gear changes');
         assert(samples.some(r => r.topic === 'drive.mode' && r.data.code === 3 && r.data.from && r.data.from !== r.data.to));
         assert(samples.some(r => r.topic === 'drive.logic' && r.data.from === '_1' && r.data.to === '_2'));
         assert(samples.some(r => r.topic === 'hud.view' && r.data.before === 'Standard' && r.data.view === 'M'));
@@ -425,17 +478,20 @@ async function test() {
         assert(!samples.some((r) => r.topic === 'snapshot.error'));
         assert(!samples.some((r) => /exhaust.request/.test(r.topic)));
         assert.strictEqual(hu.settings.get('debugLevel'), 'RAW');
-        assert.strictEqual(hu.settings.get('debugFolder'), 'TARO/debug/gear');
+        assert.strictEqual(hu.settings.get('debugFolder'), originalFolder);
         assert.strictEqual(watch, 1);
-        await hit('DebugPower');
+        await hit('AppPower');
+        await shot('app-logs-share');
+        await hit('AppFiles');
+        await shot('app-files');
+        await hit('AppReturn');
         assert(!recorder.ready);
-        await hit('DebugFiles');
-        await shot('usb-files-off');
-        await hit('FilesRefresh');
-        assert(!recorder.ready);
-        await hit('FilesDebug');
-        await hit('DebugCheck');
-        await shot('usb-return');
+        for (const key of ['AppRedline', 'AppShare', 'AppDelete'])
+            assert(hu.display.pageTargets.some(t => t.key === key), key);
+        await hit('AppCheck');
+        assert(recorder.visible);
+        await shot('app-logs-return');
+        await hit('Exhaust');
         await hit('FlapTest');
         await shot('flap-no-park');
         assert.strictEqual(drive.flapTest().preview, 0);
@@ -471,10 +527,10 @@ async function test() {
         await pause(15);
         await pause(20);
         assertEqual(summary().mode, 'Paddle');
-        await hit('UsbDebug');
-        await hit('DebugPower');
+        await hit('AppLogs');
+        await hit('AppPower');
         await pause(250);
-        await hit('DebugCheck');
+        await hit('AppCheck');
         assert(recorder.ready);
         const latestGate = () => samples
             .filter((e) => e.topic === 'signal' && e.data.id === 'VI' && e.data.raw && e.data.raw.mockLever);
@@ -484,14 +540,14 @@ async function test() {
         await pause(15);
         await pause(20);
         assertEqual(summary().mode, 'M');
-        await recorder.tick();
+        await readSamples();
         const gates = latestGate();
         assert(gates.some((e) => e.data.raw.mockLever === 'D'));
         assert(gates.some((e) => e.data.raw.mockLever === 'MS'));
         assertEqual(trace.length, 0, 'no detailed signal copy in system log');
-        await hit('UsbDebug');
-        await hit('DebugPower');
-        await hit('DebugCheck');
+        await hit('AppLogs');
+        await hit('AppPower');
+        await hit('AppCheck');
         changeGate('D', 4);
         await pause(15);
         await pause(20);
@@ -508,12 +564,13 @@ async function test() {
         await pause(15);
         await pause(20);
         assertEqual(summary().mode, 'M');
+        await hit('Signals');
         await shot('detail-summary');
         await hit('Next');
         await shot('detail-sync');
         await hit('Next');
         await shot('detail-route');
-        await hit('Summary');
+        await hit('Signals');
         await hit('Clear');
         hu.feed(iface, field, { [member]: 4 });
         bench.inject({ PT: { [secure]: power(blank, 'D') }, MD: { [gear]: mdrive(blank, invalid) } });
@@ -533,7 +590,7 @@ async function test() {
         await shot('mdrive');
         await hit('Next');
         await shot('control');
-        await hit('Summary');
+        await hit('Signals');
         await hit('Freeze');
         await shot('frozen');
         const before = draws;
@@ -548,7 +605,7 @@ async function test() {
         await shot('held-history');
         await hit('Freeze');
         await shot('live-history');
-        await hit('Summary');
+        await hit('Signals');
         await shot('stale');
         await hit('MDrive');
         bench.inject({ MD: { online: false } });
@@ -573,40 +630,46 @@ async function test() {
         await pause(140);
         assert.strictEqual(bench.peers.size, 2 + extras.length, 'capture must survive page navigation');
         assertEqual(watch, 1);
-        const groups = ['TRACE', 'Summary', 'Powertrain', 'MDrive', 'History', 'FlapTest', 'UsbDebug'];
+        const groups = ['USB', 'Exhaust', 'Signals', 'TRACE', 'Summary', 'Powertrain', 'MDrive', 'History', 'FlapTest', 'AppLogs'];
         for (const group of groups) {
+            if (['Powertrain', 'MDrive', 'History', 'TRACE'].includes(group)) await hit('Signals');
+            if (group === 'FlapTest') await hit('Exhaust');
             await hit(group);
             if (group === 'Powertrain' || group === 'MDrive') {
                 await hit('Next');
                 await hit('Freeze');
             }
-            if (group === 'UsbDebug') await hit('DebugPower');
+            if (group === 'AppLogs') await hit('AppPower');
             await shot('back-' + group);
-            await hit(group === 'UsbDebug' ? 'DebugBack' : 'Back');
+            await hit(group === 'AppLogs' ? 'AppBack' : 'Back');
             assert.deepStrictEqual(hu.stack, ['MAIN'], group + ' Back -> MAIN');
             assert(!hu.ctx.ui.isVisible('CHECK'));
             assert.strictEqual(bench.peers.size, 2 + extras.length, 'capture must survive page navigation');
             assert(!recorder.visible);
-            if (group === 'UsbDebug') assert(recorder.enabled);
+            if (group === 'AppLogs') assert(recorder.enabled);
             console.log('PASS Back -> MAIN / ' + group);
             await hu.ui.open('CHECK');
             await pause(150);
-            assert(hu.display.pageTargets.some((t) => t.key === 'FlapTest'), 'live summary on re-entry');
+            assert(hu.display.pageTargets.some((t) => t.key === 'Detail0'), 'live summary on re-entry');
             assert(!hu.display.pageTargets.some((t) => t.key === 'Prev'), 'first page on re-entry');
         }
         await shot('reopen-summary');
-        await hit('UsbDebug');
-        await hit('DebugFiles');
-        await hit('FilesBack');
+        await hit('AppLogs');
+        await hit('AppCheck');
+        assert(recorder.enabled && recorder.appMode && recorder.visible);
+        await hit('AppLogs');
+        await hit('AppPower');
+        await hit('AppBack');
         assert.deepStrictEqual(hu.stack, ['MAIN']);
-        assert(!recorder.files && !recorder.visible && recorder.enabled);
+        assert(!recorder.files && !recorder.visible && !recorder.enabled);
         assert.strictEqual(bench.peers.size, 2 + extras.length, 'capture must survive page navigation');
-        console.log('PASS Back -> MAIN / USB Files while recording');
+        console.log('PASS app-only capture, read-only USB, disconnect, reconnect, QR and Back');
         hu.settings.set('signalCapture', false);
         await pause(90);
         assert.strictEqual(bench.peers.size, 0, 'close after explicit stop');
         await hu.ui.open('CHECK');
         await pause(180);
+        await hit('Signals');
         await hit('TRACE');
         assert(!hu.display.pageTargets.some((target) => target.key === 'NavCompare'));
         hu.settings.set('clusterDetail', true);
@@ -614,7 +677,8 @@ async function test() {
         hu.settings.set('hud', 'basic');
         // Exercise MAP previews only after MAP is enabled. Keep the earlier
         // CHECK-only subscription and reconnect assertions independent.
-        await hit('Summary');
+        await hit('Signals');
+        await hit('Exhaust');
         await hit('FlapTest');
         await hit('FlapFull');
         assert.strictEqual(drive.flapTest().preview, 1, '100% without a P sample');
@@ -635,6 +699,7 @@ async function test() {
         await hit('FlapFull');
         await hit('FlapExit');
         assert.strictEqual(drive.flapTest().preview, 0);
+        await hit('Signals');
         await hit('TRACE');
         console.log('PASS both MAP preview intensities without P, selector change, hide and exit');
         await shot('nav-a');

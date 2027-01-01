@@ -1,13 +1,13 @@
 # CHECK · Gearbox / Drivelogic
 
-G02의 D/M 양쪽에서 MD의 _1, _2, _3이 확인됐다. PT는 No sample이었다. [0.1.8 표시 조건과 동기화](DETAIL.md)를 함께 본다. Summary 2–3페이지에서 안내 원본과 초기 읽기 상태를 점검한다.
+G02의 D/M 양쪽에서 MD의 _1, _2, _3이 확인됐다. PT는 No sample이었다. [0.1.8 표시 조건과 동기화](DETAIL.md)를 함께 본다. Gearbox 2–3페이지에서 안내 원본과 초기 읽기 상태를 점검한다.
 
 ## 정차 촬영
 
 1. 평지에 정차하고 주차 브레이크를 적용한다. 사진 담당자가 있을 때만 조작한다. 정차 시 차량이 거부하는 모드는 건너뛴다. 출발이나 안전장치 해제로 신호를 유도하지 않는다.
-2. **Drive Mode → Settings → Developer Mode ON → Debug UI / Logs → Summary**. 계기판/HUD 스위치는 그대로 둔다. 두 출력이 모두 OFF여도 CHECK에서는 FES를 읽는다. Powertrain과 MDrive 첫 페이지에서 Online·Subscribed·수신 횟수를 먼저 확인한다. `ID ?`는 이 환경의 생성 파일에서 해당 이벤트 번호를 읽지 못했다는 의미다.
-3. P에서 **CLEAR**로 이력과 카운터를 리셋한다. 마지막 원본과 연결 상태는 유지된다. 각 조작 뒤 Summary의 PT/MD 수신 횟수·시각이 갱신되는지 확인하고, **FREEZE**로 해당 순간을 고정한다. 차량에서 선택한 표시 단계가 사진에 들어오도록 함께 기록한다.
-4. Summary, Powertrain, MDrive, History의 모든 페이지를 **Next / Prev**로 넘겨 사진을 찍는다. **RESUME**으로 복귀한 뒤 다음 조작을 한다. 고정 중에도 신호 수신과 20건 기록은 계속된다. 오래 대기하면 가장 오래된 변경부터 밀려난다.
+2. **Drive Mode → Settings → Developer Mode ON → Debug UI / Logs → Signals → Gearbox**. 계기판/HUD 스위치는 그대로 둔다. 두 출력이 모두 OFF여도 CHECK에서는 FES를 읽는다. Powertrain과 MDrive 첫 페이지에서 Online·Subscribed·수신 횟수를 먼저 확인한다. `ID ?`는 이 환경의 생성 파일에서 해당 이벤트 번호를 읽지 못했다는 의미다.
+3. P에서 **CLEAR**로 이력과 카운터를 리셋한다. 마지막 원본과 연결 상태는 유지된다. 각 조작 뒤 Gearbox의 PT/MD 수신 횟수·시각이 갱신되는지 확인하고, **FREEZE**로 해당 순간을 고정한다. 차량에서 선택한 표시 단계가 사진에 들어오도록 함께 기록한다.
+4. Gearbox, Powertrain, MDrive, History의 모든 페이지를 **Next / Prev**로 넘겨 사진을 찍는다. **RESUME**으로 복귀한 뒤 다음 조작을 한다. 고정 중에도 신호 수신과 20건 기록은 계속된다. 오래 대기하면 가장 오래된 변경부터 밀려난다.
 5. 안전하게 P로 복귀한 뒤 마지막 사진을 찍고 Back으로 나온다. CHECK를 닫으면 다른 소비자가 없는 구독만 정리된다. 마지막 원본은 재진입 시 새 수신 전까지 과거값이다. 종료하면 메모리 기록은 사라진다. 차량에 파일을 쓰거나 외부로 전송하는 진단 기능은 없다.
 
 | 순서 | 실제 선택 | 시각 / # | PT dummy2 / 4 | MD program | DL 원본과 타입 | 판정·다른 표시 |
@@ -28,7 +28,7 @@ D1…M3는 운전자가 확인한 모드와 DL 단계에 붙이는 시험표 라
 
 | 페이지 | 표시 |
 |---|---|
-| Summary | 기존 FES 판정, PT 위치와 프로그램, MD 프로그램, DL 원본과 품질, 최근 변경 시각 및 출처, 수신 시각과 나이 |
+| Gearbox | 기존 FES 판정, PT 위치와 프로그램, MD 프로그램, DL 원본과 품질, 최근 변경 시각 및 출처, 수신 시각과 나이 |
 | Powertrain | instance 1, 서비스 가용성·알림 등록·생성된 event.id, 수신 수와 변경 수, 수신·변경 시각, dummy1…8 |
 | MDrive | MD·CTRL 독립 등록 상태와 이벤트 번호·카운터·시각. 프로그램·DL 및 controlDisplayMSystems 전체 값. 구조체 필드는 이름 순으로 표시한다. |
 | History | 최신순 20건. 일련번호·로컬 시각·변경 출처와 당시 FES / PT 프로그램 / 위치 / MD 프로그램 / DL. 별표는 해당 출처의 누락·연결 해제·오래된 값 표시다. 같은 행의 값도 별개 통지의 최근 표본이다. |

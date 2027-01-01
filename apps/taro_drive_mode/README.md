@@ -1,11 +1,40 @@
-# Drive Mode 0.1.116
+# Drive Mode 0.1.121
+
+## 기어 패널 버튼 수신 확인
+
+Settings → Developer Mode ON → Gearbox Signal Capture ON → Debug UI / Logs → App Logs에서 RAW를 선택하고 Debug ON을 누른다. [9번 버튼과 Adaptive·Setup 비교 절차](USB_DEBUG.md#button-probe)를 참고한다. 신호 확인은 읽기 전용이다.
+
+
+<a id="parked-settings"></a>
+
+## 0.1.117 · MGU와 BENCH 메뉴 숨김 및 복구
+
+이후 안정화된 항목도 같은 규칙으로 관리한다. MGU와 BENCH의 메뉴·초기화 대상에서만 빼고 설정 정의, 기본값, 기존 저장값과 동작 코드를 보존한다. 숨기는 항목과 복원에 필요한 예외를 아래 목록에 기록하고 BENCH 문자열 수를 다시 확인한다.
+
+표시 목록에서만 설정 22개와 전용 초기화 버튼 1개를 제외했다. 아래 항목의 이전 버전 조정 설명은 복구 시 참고한다. 앱은 기존 설정 키·범위·기본값·저장값과 렌더링 코드를 계속 사용한다. 패널별 Reset to Default와 BENCH Reset Layout Defaults는 이 항목을 덮어쓰지 않는다. HUD Gear Display의 기존 ON/OFF 값도 그대로 적용된다.
+
+| 대상 | 숨긴 설정 | 개수 |
+|---|---|---:|
+| [C] Drive Mode Spacing | Icon to Text, Compact Text X/Y, Compact Block X/Y, Block Overlap, Block Width | 7 |
+| [C] Gear X Offset | Gear Number X, Gear Mode X, Drive Logic X | 3 |
+| [C] Drive Mode Position | Compact Mode X/Y | 2 |
+| [H] Gear Display | P/R/N Enable, Preview, X/Y | 4 |
+| [C] / [H] Shift Light | 각 화면의 Position X, Position Y, Scale (%) | 3 + 3 |
+
+### 복구 순서
+
+1. [app.json](app.json)에서 원하는 그룹이나 키의 `hidden: true`를 해제한다. Shift Light는 `clusterShiftX/Y/Scale`과 `hudShiftX/Y/Scale`만 해당한다. Gear Display를 복구할 때는 `hudGearEnabled`, `hudGearPreview`만 해제한다. `hudGearX/Y`는 기존대로 hidden과 sheetSteps를 유지한다. Enable 행을 복구하면 두 좌표도 설정 목록에 함께 나타난다.
+2. Drive Mode Spacing을 복구할 때만 POSITION 화면의 items 맨 앞에 `["button", "RESET_MODE_SPACING", "Reset Drive Mode Spacing"]`을 복원한다. 전용 초기화 처리는 [menu.js](menu.js)에 남아 있다.
+3. 앱 버전을 올리고 저장소 루트에서 `./build.sh`를 실행한다. MGU, `./cluster_map_run.sh`, `./hud_run.sh`에서 각각 메뉴와 기존 저장값을 확인한다. [공통 메뉴](menu_sections.js)에서 두 화면의 항목을 구성한다. 노출 범위를 의도적으로 바꾸면 설정 숨김 회귀 테스트의 대상 목록도 맞춘다.
+
+기존 BENCH Kit는 hidden 행에도 RHMI 문자열을 만든다. TARO 전용 [BENCH 어댑터](../../kit/tools/bench_taro_gearbox.js)와 [화면 필터](../../kit/tools/bench_taro_ui.py)는 메뉴 생성 시에만 hidden 행을 제외하고 실행용 설정 스키마 전체를 보존한다. 계기판 패널은 `./cluster_run.sh`, MAP과 HUD는 위의 실행 스크립트를 사용한다. 1,024개 한도는 유지한다.
 
 ## BMW HUD 자동 전환
 
 Settings → [H] Settings → M View Only (기본 OFF). HUD Display Mode를 ON 또는 Normal으로 설정한 뒤 사용한다.
 ON이면 확인된 M 보기에서만 선택한 TARO HUD 기능을 표시한다. 일반 보기, 신호 미확인, 연결 단절 시 자체 HUD 연결을 해제한다.
 기능 OFF는 기존 수동 모드로 복귀한다. Display Mode OFF는 항상 우선한다. MAP과 순정 HUD 설정은 독립적이다.
-CHECK의 TRACE에서 BMW HUD / TARO를 확인한다. [실차 확인 절차](USB_DEBUG.md#hud-view).
+CHECK → Signals → TRACE에서 BMW HUD / TARO를 확인한다. [실차 확인 절차](USB_DEBUG.md#hud-view).
 
 
 [TBT 벤치 실행 · JSON 반영 · 다음 세션 인수인계](../../docs/TBT_BENCH.md)
@@ -17,7 +46,7 @@ CHECK의 TRACE에서 BMW HUD / TARO를 확인한다. [실차 확인 절차](USB_
 메인 → **[H] Settings → [H] Display Mode → ON** 후 **[H] TBT → TBT ON / OFF (Live)** 를 켠다. 기본 OFF이며 설정을 저장한다. Box는 위치만 확인하는 기능이다. 정차 Mock과 Live는 별도로 조작한다.
 
 - BMW 순정, CarPlay, Android Auto 중 실제 경로 안내가 활성이고 유효한 회전이 있어야 출력한다. 연결만으로 사용 중인 경로를 만들지 않는다. 순정 안내와 휴대폰 안내에서 실제 제공되는 회전과 차선은 차량별 확인이 필요하다.
-- 설정 → Developer Mode → Debug UI / Logs → TRACE의 **TBT Live / last RX**를 확인한다. List는 안내 목록, Dart는 BMW 현재 안내다. 마지막 RX는 카메라와 공유하는 Dart 수신 시각이다. 순정 안내 활성 중 정차하면 같은 Dart가 다시 오지 않아도 보존한다. 종료, 앱·HUD·Live OFF, 서비스 단절 시 이전 방향을 지운다.
+- 설정 → Developer Mode → Debug UI / Logs → Signals → TRACE의 **TBT Live / last RX**를 확인한다. List는 안내 목록, Dart는 BMW 현재 안내다. 마지막 RX는 카메라와 공유하는 Dart 수신 시각이다. 순정 안내 활성 중 정차하면 같은 Dart가 다시 오지 않아도 보존한다. 종료, 앱·HUD·Live OFF, 서비스 단절 시 이전 방향을 지운다.
 - 연속 회전은 두 지점 사이가 150m 이내이고 이전 회전의 재전송이 아닐 때 표시한다. 반올림된 안내 거리만 있으면 다음 방향만 표시한다. 정확한 간격을 확인할 수 있어야 다음 거리도 표시한다. 현재 편집기의 날짜·거리·도로명 샘플은 Live와 공유하지 않는다.
 - HUD BENCH의 BMW Guidance 입력은 두 줄 차로도 주입한다. TRACE의 **TBT lanes / RX**는 활성 출처, 제공자, 가용성, 동기화, 수신 시각과 행별 차선 수를 표시한다. 순정 복귀는 HUD 전체 OFF로 비교한다. 실제 회전교차로·추천 차선·투영 경로·순정 화면과의 공존은 미검증이다.
 
@@ -43,9 +72,17 @@ CHECK의 TRACE에서 BMW HUD / TARO를 확인한다. [실차 확인 절차](USB_
 
 앱 메인 오른쪽 아래 Settings → Developer Mode를 켠 뒤 같은 목록의 Debug UI / Logs를 선택한다. MAIN 위에서 Kit 설정 목록을 열어 터치와 iDrive 입력을 유지한다. 별도 렌더러를 사용할 수 없으면 GENERAL을 사용한다.
 
-- **TRACE**가 먼저 열린다. 내비 상태, HUD와 MAP 출력, 마지막 이벤트는 Next로 넘겨서 확인한다. USB 기록은 켜지지 않는다.
-- **DEBUG**(저장 중 REC, 오류 시 USB !)에서 USB 경로와 쓰기 상태를 확인한다. Files는 파일명과 크기를 보여 준다. JSONL 원문은 USB의 선택한 폴더에서 확인한다. 기본 폴더는 TARO/debug다.
-- Back은 진단에서 설정으로 돌아간다. Done으로 메인에 복귀한다. Gearbox Signal Capture와 USB Debug는 각각 독립적이다.
+Debug UI / Logs 진입 시 Summary가 열린다. 상단 탭에서 기록 상태와 USB 연결 상태를 확인할 수 있다.
+
+| 탭 | 기능 |
+|---|---|
+| Summary | 주행 모드, 기어, HUD, MAP, 배기 및 앱 로그 요약. 항목 선택 시 상세 화면 이동. 기록 시작·중지 |
+| Signals | Gearbox, Powertrain, MDrive, History의 Freeze·Clear와 TRACE의 내비·렌더러 상태 확인 |
+| Exhaust | Status, History, Test. READ DME는 Test에서 직접 선택한다. |
+| App Logs | 기록 레벨, 파일 수·크기, Files 목록, 기록 중지 후 QR 공유와 삭제 |
+| USB | 연결 상태만 표시. 읽기 전용 장치도 표시한다. |
+
+화면을 이동해도 사용자가 켠 기록과 Gearbox Signal Capture는 각자 유지된다. App Logs를 떠나면 공유를 종료한다. Back은 진단에서 설정으로 돌아가며 Done은 메인으로 복귀한다.
 
 ## 순정 안내와 CHECK 진단
 
@@ -54,12 +91,12 @@ Settings는 MAIN과 같은 Kit canvas에서 열리고 Back으로 돌아간다. D
 Speed Camera는 BMW Guidance의 카메라 알림과 GuidanceEventList의 차량 기준 전방 목록을 사용한다. 경로가 없어도 설정이 켜진 화면에 데이터를 공급한다. 이동 중 빈 목록 이후에도 차속 알림으로 재조회한다. 연속 요청 실패 세 번 후에는 30초가 지난 뒤 다음 양수 차속 표본에서 재연결한다. 거리·제한속도가 유효하지 않으면 실차값을 만들지 않는다. 모의 Preview는 실차 수신 확인에서 제외한다.
 
 
-앱은 저장된 HUD·계기판 스위치를 읽고 백그라운드에서 필요한 출력만 시작한다. CHECK → TRACE는 USB 없이도 열린다. TARO의 HUD 연결·레이어·해제 요청, MAP 배치와 경로 이벤트는 Next로 확인한다. TRACE는 TARO가 기록한 상태만 보여 준다. 순정 HUD의 화살표와 남은 거리는 실제 HUD에서 확인한다.
+앱은 저장된 HUD·계기판 스위치를 읽고 백그라운드에서 필요한 출력만 시작한다. CHECK → Signals → TRACE는 USB 없이도 열린다. TARO의 HUD 연결·레이어·해제 요청, MAP 배치와 경로 이벤트는 Next로 확인한다. TRACE는 TARO가 기록한 상태만 보여 준다. 순정 HUD의 화살표와 남은 거리는 실제 HUD에서 확인한다.
 
 ### 실차 비교용 NAV RX A/B
 
 1. 정차 상태에서 순정 안내가 보이는 목적지로 경로를 유지한다. MAIN의 HUD를 Normal로 선택하고 순정 안내와 TARO가 함께 보이는지 먼저 본다. 조수석 동승자가 촬영하거나 P에서 확인한다.
-2. Settings → Developer Mode ON → Debug UI / Logs → TRACE 첫 쪽에서 A NORMAL과 HUD / MAP을 확인한다. A가 no route feeds / no local handles면 이미 모든 TARO 내비 읽기가 해제된 상태다. 비교를 위해 새 서비스를 켜지 않는다.
+2. Settings → Developer Mode ON → Debug UI / Logs → Signals → TRACE 첫 쪽에서 A NORMAL과 HUD / MAP을 확인한다. A가 no route feeds / no local handles면 이미 모든 TARO 내비 읽기가 해제된 상태다. 비교를 위해 새 서비스를 켜지 않는다.
 3. Cut NAV RX를 누른다. B NAV CUT / no route feeds / no local handles가 될 때까지 기다린다. handles 또는 pending이 남거나 RELEASE ERROR이면 해제 성공으로 보지 않는다. 이 버튼은 TARO가 쓰는 경로와 카메라 소스만 끈다. 안내 자체와 ECU에는 명령을 보내지 않는다. 미수신 정책상 MAP은 안내 전 배치로 돌아가고 카메라 실시간 경고는 중지된다. TEST 전에 카메라 Preview는 꺼 둔다.
 4. 동일 화면에서 Restore NAV로 원래 기능 수요를 복구한다. 기존 HUD 연결과 모드·단계, 카메라 스위치 및 저장값은 건드리지 않는다. CID 화면을 나가도 비교 상태는 유지된다. HUD 모드를 바꾸거나 개발자 모드를 끄거나 앱을 재시작·절전하면 해제가 풀린다. USB 기록이 필요 없다.
 5. 실제 경로 유지 상태에서 순정 안내와 TRACE를 A→B→A 순서로 비교한다. 마지막으로 HUD OFF 결과를 본다. TEST의 local handles는 Kit 호출의 종료 결과까지만 의미하며, 순정 화면의 물리적 표시·다른 앱의 소유 상태는 판정하지 않는다.
@@ -80,15 +117,15 @@ MAP 상세 화면에서 Auto Compact on Guidance와 Compact Engine이 모두 켜
 
 MAIN → Settings에서 순정 RHMI 메뉴를 연다. Cluster Settings와 HUD Settings의 첫 항목은 해당 출력 스위치다. 최초 이관 때 각 보정 좌표를 중심으로 1픽셀씩 ±50을 제공한다. 저장 후 재시작해도 중심은 유지된다. Reset은 설치 시 확보한 기준으로 돌아간다. 저장 위치가 화면 가장자리에 있으면 실제 출력은 기존 대상의 안전 범위에서 제한된다.
 
-Developer Mode를 켜면 Debug UI로 CHECK에 진입한다. Gearbox Signal Capture는 별도의 수집 스위치다. 켠 채로 페이지를 나가면 수집이 유지된다. 필요할 때만 켜고 수집을 마치면 끈다. USB 녹화는 별도 스위치이며 앱에서 자동으로 켜지지 않는다.
+Developer Mode를 켜면 Debug UI로 CHECK에 진입한다. Gearbox Signal Capture는 별도의 수집 스위치다. 켠 채로 페이지를 나가면 수집이 유지된다. 필요할 때만 켜고 수집을 마치면 끈다. 앱 로그 기록은 App Logs에서 별도로 켜며 시작 시 기본 OFF다.
 
-CHECK → TRACE → FLAP LOG는 기존 동작 시점과 오류, 제어 응답, 피드백을 보여 준다. 페이지를 열어도 진단 요청이 발생하지 않는다. OEM ACK는 ECU의 제어권 반환 응답이다. 실제 이동량은 미확인이다. [검증 절차](VALIDATION.md)
+CHECK → Exhaust → History는 기존 동작 시점과 오류, 제어 응답, 피드백을 보여 준다. 페이지를 열어도 진단 요청이 발생하지 않는다. OEM ACK는 ECU의 제어권 반환 응답이다. 실제 이동량은 미확인이다. [검증 절차](VALIDATION.md)
 
-## USB Debug
+## App Logs · USB 연결 상태
 
-USB 없이 기록하려면 DEBUG → App Logs에서 Debug ON을 선택한다. 1MB씩 최대 10개를 유지한다. Debug OFF 후 Redline QR → Start sharing으로 별도 설치한 redline-lead의 ZIP 공유를 사용한다. 기존 Share QR → 휴대폰 Download logs로 gzip 파일을 받고 Delete로 지운다. [저장 경로와 다운로드 절차](USB_DEBUG.md)를 참고한다.
+앱에 기록하려면 App Logs에서 Debug ON을 선택한다. 1MB씩 최대 10개를 유지한다. Debug OFF 후 Redline QR → Start sharing으로 별도 설치한 redline-lead의 ZIP 공유를 사용한다. 기존 Share QR → 휴대폰 Download logs로 gzip 파일을 받고 Delete로 지운다. [저장 경로와 다운로드 절차](USB_DEBUG.md)를 참고한다.
 
-MAIN → Settings → Developer Mode ON → Debug UI / Logs → DEBUG에서 검증된 USB 경로와 쓰기 상태를 확인한다. Debug는 실행할 때마다 OFF로 시작한다. Level과 Folder를 선택하고 ON으로 전환한 뒤 Logging 및 Written 증가를 확인한다. [수집 범위, JSONL 분석과 분리 절차](USB_DEBUG.md).
+MAIN → Settings → Developer Mode ON → Debug UI / Logs → App Logs로 들어가 기록 상태와 USB 연결을 확인한다. 로그 기록은 실행 시 OFF이며 USB와 독립적이다. [기록·QR 공유 및 USB 메뉴 복구](USB_DEBUG.md).
 
 `taro_drive_mode`는 iDrive 7의 읽기 전용 주행 모드 앱이다. 최초 설정은 둘 다 OFF다.
 
@@ -103,7 +140,7 @@ Runtime이 체크박스 두 개를 저장한다. 앱을 다시 시작하면 설�
 
 HUD Settings에서 HUD Display Mode는 OFF / ON / Normal을 유지한다. Gear Display → HUD P/R/N Enable, HUD Drive Mode Enable, HUD Drive Logic Enable, HUD Speed Camera Enable 및 HUD Shift Light는 각자 독립적이다. Drive Mode는 기존 사용자 표시를 유지하기 위해 기본 ON이다. COMFORT는 그 안의 별도 옵션이다.
 
-기능 OFF는 해당 Preview를 종료하고 숨겨 둔 레이어까지 drop한다. 다른 출력은 같은 연결을 계속 쓰고 마지막 출력이 사라지면 HUD 연결도 닫는다. CHECK → TRACE의 HUD 행에는 요청 중인 기능과 등록된 이미지 수(refs)가 표시된다. 이는 차량의 실제 슬롯 수와 다르다.
+기능 OFF는 해당 Preview를 종료하고 숨겨 둔 레이어까지 drop한다. 다른 출력은 같은 연결을 계속 쓰고 마지막 출력이 사라지면 HUD 연결도 닫는다. CHECK → Signals → TRACE의 HUD 행에는 요청 중인 기능과 등록된 이미지 수(refs)가 표시된다. 이는 차량의 실제 슬롯 수와 다르다.
 
 정차 상태에서 순정 안내를 유지하고 Shift Light까지 모두 끄고 Preview를 해제한다. TRACE의 closed / empty를 확인한 뒤 한 번에 한 기능만 켰다가 끈다. 각 전환에서 렌더러의 해제 지연을 고려해 5초 이상 기다린다. 켰을 때 실제 이미지가 있어야 비교할 수 있다. P/R/N과 DL은 확인된 P에서 각 Preview를 사용하고 카메라는 Force Preview로 확인한다. 순정 안내가 사라지면 마스터를 끈다.
 
@@ -141,7 +178,7 @@ HUD와 MAP은 같은 [VI/MD 스냅샷](vehicle.js), [P/R/N 타일 및 단계 밝
 ## Speed Camera
 
 - BENCH → Speed Camera → Speed + Signal로 신호·과속 복합 단속 표지를 확인한다. MAP과 HUD에서 각각 카메라를 활성화하고 두 Force Preview는 끈다. 경고 점멸은 기존 +4km/h와 500ms 주기를 공유한다. MAP은 원본 배경 기준 X 246, Y 25에 28×12 표시를 두 색상에 한 번씩 합성한다. HUD는 51×53 전용 배경을 사용한다.
-- 실차에서는 Settings → Developer Mode → Debug UI / Logs → Summary에서 Last camera icon ID를 확인한다. 현재 세션의 마지막 유효한 카메라 이벤트에서 확인한 리소스 ID다. 일반 단속과 복합 단속을 각각 대조하기 전에는 실차 복합 단속 ID 목록을 비워 둔다. 같은 ID가 두 유형에 사용되면 추가 신호 확인이 필요하다. 경로, URL, 아이콘 픽셀이나 지도 타일을 수집하지 않는다.
+- 실차에서는 Settings → Developer Mode → Debug UI / Logs → Signals → Gearbox에서 Last camera icon ID를 확인한다. 현재 세션의 마지막 유효한 카메라 이벤트에서 확인한 리소스 ID다. 일반 단속과 복합 단속을 각각 대조하기 전에는 실차 복합 단속 ID 목록을 비워 둔다. 같은 ID가 두 유형에 사용되면 추가 신호 확인이 필요하다. 경로, URL, 아이콘 픽셀이나 지도 타일을 수집하지 않는다.
 
 - 출력할 계기판 또는 HUD의 메인 스위치를 켠 뒤 각 Settings → Speed Camera에서 해당 화면을 활성화한다. Speed Camera 기본값은 계기판 ON, HUD OFF다. MAP은 600m 이내에서 제한속도 +4km/h부터 정상(흰색)과 경고(빨간색)를 500ms 간격으로 전환한다. HUD는 51×53 원본 크기로 1~600m에서 표시하고 +4km/h부터 500ms마다 기본/경고 색상을 교대한다. 5~160km/h의 5단위 셀만 사용한다.
 - Cluster Settings → Speed Camera → MAP Scale (%)의 기본값 100은 전체 표지와 거리, 아이콘, 진행 바를 300×62 원본 좌표에 1:1로 합성한다. 이전에 저장한 배율은 이 항목에서 100으로 맞춘다.
@@ -194,29 +231,21 @@ Shift Light 설정은 Bench 재시작 시에도 유지된다. 전용 기본값�
 
 로컬 설치본의 MAIN → Exhaust Flap에서 ON으로 개방 제어를 요청하고 OFF로 이 앱의 제어권을 순정 DME에 반환한다. OEM에서는 순정 주행 조건이 플랩 위치를 결정한다. AUTO 옆에 마지막 개방/닫힘 구동 결과나 UNKNOWN을 표시한다. 기계적 각도와 제어권은 구분하며 저장된 ON을 자동 적용하지 않는다. 차량 제어용 OPEN과 OEM만 사용하고 자동 시동/정지 설정은 건드리지 않는다. 배기 관련 파일 로그는 생성하지 않는다.
 
-CHECK → FLAP TEST → READ DME는 기어 위치와 무관하게 읽기만 수행한다. 테스트 화면 활성, 세션 연결, 시동 확인 및 제어 OFF가 필요하다. TEST 100%와 TEST 50%는 기어 신호와 무관하게 계기판 모의 아이콘만 10초간 표시하며 차량에 명령을 보내지 않는다. 인덱스/계열/피드백을 표시한다. READ DME와 수동 OPEN은 식별값과 플랩 피드백으로 계열을 확인한다. SW 버전은 조회하지 않는다. READ DME만으로 제어권을 얻지 않는다. DME8의 %는 구동 출력률이며 기계적인 개방률은 미확인이다. 실차에서 확인한 기능은 [참조 패키지](../../docs/EXHAUST_FLAP_AND_GENTLEMAN.md)이며 이 앱의 실차 적용 결과는 미검증이다. 점화 상태가 불명확하거나 진단 응답이 없으면 제어를 중단한다. 통신이 끊기거나 앱이 강제 종료되면 OEM 반납 응답을 확인할 수 없다. 확인되지 않은 상태는 UNKNOWN으로 처리한다.
+CHECK → Exhaust → Test → READ DME는 기어 위치와 무관하게 읽기만 수행한다. 테스트 화면 활성, 세션 연결, 시동 확인 및 제어 OFF가 필요하다. TEST 100%와 TEST 50%는 기어 신호와 무관하게 계기판 모의 아이콘만 10초간 표시하며 차량에 명령을 보내지 않는다. 인덱스/계열/피드백을 표시한다. READ DME와 수동 OPEN은 식별값과 플랩 피드백으로 계열을 확인한다. SW 버전은 조회하지 않는다. READ DME만으로 제어권을 얻지 않는다. DME8의 %는 구동 출력률이며 기계적인 개방률은 미확인이다. 실차에서 확인한 기능은 [참조 패키지](../../docs/EXHAUST_FLAP_AND_GENTLEMAN.md)이며 이 앱의 실차 적용 결과는 미검증이다. 점화 상태가 불명확하거나 진단 응답이 없으면 제어를 중단한다. 통신이 끊기거나 앱이 강제 종료되면 OEM 반납 응답을 확인할 수 없다. 확인되지 않은 상태는 UNKNOWN으로 처리한다.
 
 ### 배기 플랩 조회 주기와 계기판 아이콘
 
 | 동작 | 읽는 시점 | 계기판 반영 |
 |---|---|---|
-| 순정 제어(AUTO/OEM) | 시동 ON 확인 및 계기판 기능 ON 시 최초 조회. 조회가 끝나면 10초 뒤 다음 읽기 전용 조회 실행 | 열림·닫힘·미확인 중 결과가 달라질 때 갱신 |
-| 강제 OPEN | 최초 개방 요청에 대한 긍정 응답 직후 검증. 이후 검증 완료 약 2초 뒤 재확인 | 같은 상태와 메시지가 반복되면 추가 갱신 생략 |
-| OPEN 유지 | 직전 개방 검증 성공 후 15초가 지난 첫 확인 시점에 개방 요청을 갱신하고 응답을 다시 검증 | 같은 OPEN이면 아이콘 유지. 검증 실패 시 미확인으로 전환 |
-| OFF → OEM | 제어권 반환 응답을 확인하고 자동 조회 조건이 맞으면 10초 뒤 다시 관찰 | 반환 확인 직후 회색. 이후 순정 개방 구동이 확인되면 흰색 |
-| CHECK → FLAP TEST → READ DME | 누를 때 한 번 읽기. 자동 조회와 동시 실행하지 않음 | 수동 조회를 시작할 때 이전 표본을 지우고 응답으로 갱신 |
+| 순정 제어(AUTO/OEM) | 시동 및 계기판 활성 확인 후 최초 조회. 이후 완료 10초 뒤 읽기 | 회색 유지. 구동 표본은 MGU에서 확인 |
+| 강제 OPEN | 요청 응답 후 검증. 이후 검증 완료 약 2초 뒤 재확인 | 요청·제어권·개방 검증이 모두 유효할 때만 흰색 |
+| OPEN 유지 | 개방 요청 갱신 후 재검증 | 유지 중 흰색, 검증 실패 시 회색 |
+| OFF → OEM | 제어권 반환 응답 확인 후 조건이 맞으면 10초 뒤 다시 관찰 | OFF를 누른 즉시 회색. 반환 실패는 별도 오류로 표시 |
+| CHECK → Exhaust → Test → READ DME | 수동 읽기 한 번 | 진단 표본만 갱신 |
 
 **시간 예시** — 통신 지연을 생략하면 OPEN은 0초에 개방과 검증, 2·4·6·8·10·12·14초에 검증, 16초에 개방 갱신과 검증을 수행한다. 15초는 갱신 가능한 최소 경과 시간이다. 마지막 성공 후 7.5초 동안 다음 검증이 끝나지 않으면 OPEN 유지를 중단하고 제어권 반환을 요청한다. 반환이 확인되지 않으면 UNKNOWN으로 처리한다.
 
-**냉간 시동 예시** — 순정 상태에서 처음 개방 구동을 읽으면 흰색이다. 이후 DME가 닫힘으로 바뀌면 다음 정상 조회 완료 시 회색으로 바뀐다. 통신 시간과 건너뛴 회차만큼 표시가 늦어질 수 있다. 시동 신호가 불명확하거나 세션이 중단되거나 계기판 기능이 꺼지면 자동 조회 예약과 표본을 폐기한다. 진행 중인 조회의 늦은 응답은 무시한다. 제어 중에는 별도 OEM 조회가 없으며, 테스트 아이콘 표시 중에는 자동 조회를 다음 회차로 미룬다.
-
-**표시 해석** — OEM은 제어권이 순정 DME에 있음을 뜻한다. DME8의 값은 플랩 구동 출력이며 실제 기계적 각도는 확인할 수 없다. CHECK를 닫아도 마지막 유효 표본을 유지한다.
-
-| 근거 | MAP Detail / Compact 아이콘 |
-|---|---|
-| DME8 자동·수동 조회에서 개방 구동 10±5% 또는 OPEN 응답과 구동값·지령값 검증 성공 | 흰색 100% |
-| DME8 닫힘 구동 90±5%, 중간값, 무응답 또는 미확인 | 회색 50% |
-| DME9 위치 응답 또는 OPEN ACK만 확인. 해당 차량의 개방 임계값 미검증 | 회색 50% |
+**아이콘 의미** — MAP 상세·축소 화면 모두 TARO 강제 개방 유지가 확인되면 흰색 100%, 그 외에는 회색 50%다. 냉간 시동으로 순정 DME가 열어도 회색이다. 회색만으로 기계적 닫힘이나 OEM 반환 성공을 확정할 수 없다. DME8 구동값은 MGU와 로그에서 별도 확인한다. DME9의 OPEN ACK만으로는 흰색이 되지 않는다. Test의 모의 아이콘은 예외다.
 
 근거 코드 — [OEM 조회 및 계기판 갱신](main.js), [OPEN 검증·갱신 및 반환](flap_controller.js), [피드백 판정](exhaust.js), [아이콘 투명도](detail.js). 로컬 모의 검증은 `node kit/tools/test_taro_startup.js`와 `node kit/tools/test_taro_exhaust.js`를 사용한다. 실차 냉간 종료 후 아이콘 전환 시간은 미검증이다.
 
@@ -265,7 +294,7 @@ Cluster Settings → [Gear X Offset](GEAR.md)에서 Gear Number X(자동·패들
 
 사용자가 G02에서 기존 MAP 아이콘과 순정 우측 BC·미디어·안내 동시 표시 및 HUD 위치를 확인했다. 0.1.13는 계기판에서 MAP만 사용한다. [상세 표시·신호·BENCH](DETAIL.md)와 [검증 보고서](VALIDATION.md)를 참고한다.
 
-계기판을 켜고 Cluster Settings에서 MAP Detail Widget을 켠다. BMW 및 두 스마트폰 안내의 비활성이 확인되면 상세가 표시된다. CHECK → Summary → Next에서 안내와 기어 상태를 확인한다. MAP Detail Widget은 기본 ON이다. MAP을 사용할 수 없으면 계기판 자체 표시를 해제한다.
+계기판을 켜고 Cluster Settings에서 MAP Detail Widget을 켠다. BMW 및 두 스마트폰 안내의 비활성이 확인되면 상세가 표시된다. CHECK → Signals → Gearbox → Next에서 안내와 기어 상태를 확인한다. MAP Detail Widget은 기본 ON이다. MAP을 사용할 수 없으면 계기판 자체 표시를 해제한다.
 
 ## 계기판 하단 Drive Mode
 

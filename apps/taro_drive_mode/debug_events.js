@@ -39,12 +39,34 @@ function cameraRow(row) {
     }
     return selected;
 }
-function received(d, id, field, v, source, valid, eventId, iface) {
+// Read-only probes. The same operationModeButtons wrapper has two publishers.
+// Preserve the SDK enum shape and never interpret a diagnostic sample as an action.
+const mikoKeys = /^statusFunctionButton[23459]MIKO$/;
+const modeKeys = /^operationModeButton[123]$/;
+function buttonFields(id, field) {
+    if (id === 'MD' && field === 'statusActivationMIKO') return mikoKeys;
+    if ((id === 'MD' || id === 'MYCAR') && field === 'operationModeButtons') return modeKeys;
+    return null;
+}
+
+function received(d, id, field, v, source, valid, eventId, iface, rxAt) {
     if (!d.ready || (d.level === 'ERROR' && valid !== false)) return;
     try {
         const raw = d.level === 'RAW';
         if (!raw && valid !== false && (id === 'RPM' || id === 'SPEED')) return;
         let sample;
+        const buttons = buttonFields(id, field);
+        if (buttons) {
+            const values = {};
+            for (const key of Object.keys(v || {})) {
+                if (buttons.test(key)) values[key] = fields(v[key], /^(name|value)$/, 1);
+            }
+            const row = { id, iface, field, source, eventId, rxAt, raw: values };
+            if (source === 'snapshot') row.cached = true;
+            // Identical notifications are evidence too. Do not coalesce or infer presses.
+            d.event('button.signal', row);
+            return;
+        }
         if (field === names.dart) sample = cameraRow(v);
         else if (id === 'CP' || id === 'AA') sample = typeof v === 'boolean' ? v : null;
         else if (id === 'NAV') sample = fields(v, /^(name|value)$/, 2);
@@ -110,4 +132,4 @@ function layer(d, target, image, box, result) {
         target + '/' + image);
 }
 
-module.exports = { received, queryResult, layer, scalar };
+module.exports = { buttonFields, received, queryResult, layer, scalar };

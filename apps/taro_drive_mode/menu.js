@@ -45,7 +45,8 @@ module.exports = function menu(ctx, drive) {
     ];
     const positionActions = [
         { id: 'RESET_MODE_SPACING', group: 'Drive Mode Spacing' },
-    ];
+    ].filter(action => ctx.spec.screens.some(screen =>
+        screen.items && screen.items.some(row => row[1] === action.id)));
     for (const action of positionActions) {
         const fields = ctx.spec.settings.filter((f) => f.group === action.group);
         action.open = () => {
@@ -61,7 +62,8 @@ module.exports = function menu(ctx, drive) {
                 if (group.id === 'cluster') return s.key.startsWith('clusterCamera') && !s.key.endsWith('Height');
                 return s.key.startsWith(group.id);
             }
-            if (s.group === 'Drive Logic' || s.group === 'Gear Display' || s.group === 'HUD Box') return group.id === 'hud';
+            if (s.group === 'Gear Display') return group.id === 'hud' && !ctx.settings.item('hudGearEnabled').hidden;
+            if (s.group === 'Drive Logic' || s.group === 'HUD Box') return group.id === 'hud';
             if (s.key === 'hudX' || s.key === 'hudY') return group.id === 'hud';
             if (s.hidden || s.key === group.id) return false;
             if (['clusterShiftTest', 'clusterShiftAuto', 'clusterShiftManual', 'clusterShiftP', 'clusterShiftStart',

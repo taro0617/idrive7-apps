@@ -3,7 +3,8 @@
 const { services } = require('./services');
 const { program, logic, dummy, quality, mode, raw, staleMs } = require('./gearbox');
 const bg = '#0a1019', ice = '#60d6ff', white = '#f3f5fc', muted = '#a2b9cb', gold = '#ffbd64';
-const tabs = ['Summary', 'Powertrain', 'MDrive', 'History', 'TRACE'];
+const tabs = ['Summary', 'Signals', 'Exhaust', 'AppLogs', 'USB'];
+const signals = ['Gearbox', 'Powertrain', 'MDrive', 'History', 'TRACE'];
 
 function clock(ms) {
     if (ms === null) return '-';
@@ -106,10 +107,16 @@ function wrap(cv, items) {
 
 module.exports = function checkPage(ctx, drive) {
     const diag = drive.check;
-    // Tab 4 opens TRACE. Page 4 is the separate test panel.
-    const TRACE = 5;
-    let usbPage = false;
-    let tab = 0, page = 0, previous = '', due = 0;
+    const log = drive.debug;
+    let section = 'Summary', tab = 0, page = 0, previous = '', due = 0;
+    function select(name, index) {
+        if (section === 'Exhaust' && tab === 2) drive.testVisible(false);
+        if (section === 'AppLogs') log.appLog.hide();
+        section = name;
+        tab = index || 0;
+        page = 0;
+        if (name === 'Exhaust' && tab === 2) drive.testVisible(true);
+    }
     let overlay = null;
     function backToMain() {
         if (overlay) return overlay.back();
@@ -126,18 +133,27 @@ module.exports = function checkPage(ctx, drive) {
         const time = Date.now();
         if (time < due) return;
         due = time + 500;
-        if (usbPage) {
-            const canvas = frame ? frame.reset() : ctx.canvas(1600, 520);
-            const showCheck = () => {
-                usbPage = false;
-                drive.debug.page(false);
-            };
-            return require('./debug_ui').draw(canvas, ctx.settings, drive.debug, refresh, backToMain, showCheck, present);
-        }
-        const view = diag.view(), frozen = tab < TRACE && view.time !== undefined;
-        if (frozen && previous) return;
-        const test = tab === 4 ? drive.flapTest() : null;
-        const items = tab === TRACE ? drive.traceRows() : tab === 6 ? drive.flapHistory() : test ? [
+        const local = log.appLog;
+        const status = (log.enabled ? (log.ready ? 'REC' : 'LOG !') : 'OFF') + '   /   ' + log.level;
+        const view = diag.view();
+        const frozen = section === 'Signals' && tab < 4 && view.time !== undefined;
+        const test = section === 'Exhaust' && tab === 2 ? drive.flapTest() : null;
+        let items;
+        if (section === 'Summary') {
+            const gear = view.cluster || {};
+            const state = drive.overview();
+            items = [
+                ['Drive Mode', view.fes || 'Unknown', 'Signals'],
+                ['Gear / Program / DL', [gear.position, gear.mode, gear.gear, gear.step].map(v => v || '--').join('   /   '), 'Signals'],
+                ['HUD', state.hud, 'Signals', 4],
+                ['MAP / Navigation', state.map, 'Signals', 4],
+                ['Exhaust', drive.exhaust.message, 'Exhaust'],
+                ['App Logs', local.status + '   /   ' + local.files.length + ' files', 'AppLogs'],
+            ];
+        } else if (section === 'Signals') {
+            items = tab === 4 ? drive.traceRows() : lines(view, tab, frozen ? view.time : time, view.cluster);
+        } else if (section === 'Exhaust') {
+            items = test ? [
             ['Last control result', test.status],
             ['Read conditions', test.ready ? 'READY' : test.reason],
             ['MAP preview', !test.cluster ? 'Enable cluster' : test.reason || test.mode + '    /    ' +
@@ -145,20 +161,25 @@ module.exports = function checkPage(ctx, drive) {
             ['READ DME #' + test.readTaps, test.readStatus],
             ['Control status', drive.exhaust.confirmed],
             ['Control', 'MAIN switch only. Keep Engine Config off.'],
-        ] : lines(view, tab, frozen ? view.time : time, view.cluster);
-        const signature = JSON.stringify([tab, page, frozen, items, test]);
-        if (signature === previous) return;
+            ] : drive.flapHistory().slice(0, tab ? undefined : 6);
+        } else if (section === 'USB') {
+            items = [['USB connection', log.access]];
+        } else if (tab) {
+            items = local.files.map(file => [file.name, file.size + ' bytes']);
+            if (!items.length) items.push(['App Logs', 'No files']);
+        }
+        const cut = section === 'Signals' && tab === 4 && drive.navigationCut ? drive.navigationCut() : null;
+        const signature = JSON.stringify([section, tab, page, frozen, items, test, status, log.access, cut,
+            local.status, !!local.dir, !!local.pending, !!local.stream]);
+        if (items && signature === previous) return;
         previous = signature;
         const cv = (frame ? frame.reset() : ctx.canvas(1600, 520)).clear(bg);
-        const all = wrap(cv, items);
-        const pages = Math.ceil(all.length / 6);
-        page = Math.min(Math.max(0, page), pages - 1);
-        function button(key, title, x, y, width, action, active) {
-            cv.roundRect(x, y, width, 71, 12, active ? '#17394c' : '#162332');
-            cv.text(title, x + width / 2, y + 37, 30, active ? ice : white, { align: 'center', literal: true });
-            cv.target(x, y, width, 71, () => {
+        function button(key, title, x, y, width, action, active, height = 71) {
+            cv.roundRect(x, y, width, height, 12, active ? '#17394c' : '#162332');
+            cv.text(title, x + width / 2, y + height / 2, 30, active ? ice : white, { align: 'center', literal: true });
+            cv.target(x, y, width, height, () => {
                 const debug = drive.debug;
-                if (debug && debug.ready) debug.event('panel.click', { key, x, y, w: width, h: 71, tab });
+                if (debug && debug.ready) debug.event('panel.click', { key, x, y, w: width, h: height, tab: section });
                 try {
                     const result = action();
                     if (debug) debug.event('panel.action', { key, result: 'handled', tab });
@@ -170,45 +191,70 @@ module.exports = function checkPage(ctx, drive) {
                 }
             }, key, 10);
         }
-        tabs.forEach((name, n) => button(name, name, 48 + 303 * n, 9, 288,
-            () => { if (tab === 4) drive.testVisible(false); page = 0; tab = n === 4 ? TRACE : n; }, n === 4 ? tab >= TRACE : tab === n));
-        all.slice(page * 6, page * 6 + 6).forEach(([key, value], i) => {
-            const y = 119 + i * 53;
-            cv.text(key, 59, y, 27, muted, { literal: true });
-            cv.text(value, 551, y, 29, white, { literal: true });
-            cv.line(53, y + 26, 1547, y + 26, 1, '#223344');
-        });
+        function header() {
+            tabs.forEach((key, i) => button(key, key === 'AppLogs' ? 'App Logs' : key,
+                48 + 303 * i, 8, 288, () => select(key), section === key, 64));
+            cv.text('App Logs   /   ' + status, 56, 100, 24, log.enabled ? gold : ice, { literal: true });
+            cv.text('USB   /   ' + log.access, 1540, 100, 24, muted, { align: 'right', literal: true });
+        }
+        if (!items) return require('./debug_ui').draw(cv, ctx.settings, log, refresh, backToMain,
+            () => select('Summary'), present, header, () => select('AppLogs', 1));
+        header();
         button('Back', 'Back', 48, 435, 165, backToMain);
+        if (section === 'Summary') {
+            items.forEach(([key, value, target, index], i) => {
+                const x = 48 + i % 2 * 760, y = 127 + Math.floor(i / 2) * 99;
+                cv.roundRect(x, y, 742, 89, 10, '#162332');
+                cv.text(key, x + 20, y + 24, 23, muted, { literal: true });
+                cv.text(String(value).slice(0, 42), x + 20, y + 61, 28, white, { literal: true });
+                cv.target(x, y, 742, 89, () => { select(target, index); refresh(); }, 'Detail' + i, 10);
+            });
+            if (local.dir && !local.pending && (!local.stream || log.enabled)) {
+                button('QuickRecord', log.enabled ? 'Stop recording' : 'Start recording', 1160, 435, 390, () => log.toggle(), log.enabled);
+            }
+            return present(cv);
+        }
+        const hasSub = section === 'Signals' || section === 'Exhaust';
+        if (hasSub) {
+            const keys = section === 'Signals' ? signals : ['FlapStatus', 'FlapLog', 'FlapTest'];
+            keys.forEach((key, i) => button(key, section === 'Signals' ? key : ['Status', 'History', 'Test'][i],
+                48 + 303 * i, 122, 288, () => select(section, i), tab === i, 58));
+        }
+        const all = wrap(cv, items);
+        const count = hasSub ? 5 : 6;
+        const pages = Math.max(1, Math.ceil(all.length / count));
+        page = Math.min(Math.max(0, page), pages - 1);
+        all.slice(page * count, page * count + count).forEach(([key, value], i) => {
+            const y = (hasSub ? 207 : 156) + i * 48;
+            cv.text(key, 59, y, 26, muted, { literal: true });
+            cv.text(value, 551, y, 29, white, { literal: true });
+            cv.line(53, y + 23, 1547, y + 23, 1, '#223344');
+        });
         if (test) {
             button('FlapRead', 'READ DME', 226, 435, 260, drive.readFlap);
             button('FlapFull', 'TEST 100%', 508, 435, 260, () => drive.previewIcon(1), test.preview === 1);
             button('FlapHalf', 'TEST 50%', 790, 435, 260, () => drive.previewIcon(0.5), test.preview === 0.5);
             button('FlapHide', 'HIDE', 1072, 435, 190, () => drive.previewIcon(0));
-            button('FlapExit', 'SUMMARY', 1280, 435, 270, () => { drive.testVisible(false); tab = 0; });
+            button('FlapExit', 'Exhaust', 1280, 435, 270, () => select('Exhaust'));
             return present(cv);
         }
-        if (tab >= TRACE) {
-            if (tab === TRACE && drive.navigationCut && drive.navigationCut() !== null) {
+        if (section === 'Signals') {
+            if (tab === 4 && drive.navigationCut && drive.navigationCut() !== null) {
                 const cut = drive.navigationCut();
                 button('NavCompare', cut ? 'Restore NAV' : 'Cut NAV RX', 226, 435, 286, () => {
                     page = 0;
                     drive.toggleNavigation();
                 }, cut);
             }
-            button('FlapLog', tab === TRACE ? 'FLAP LOG' : 'TRACE', 799, 435, 226, () => { tab = tab === TRACE ? 6 : TRACE; page = 0; });
-        } else if (!frozen) button('FlapTest', 'FLAP TEST', 799, 435, 226, () => { drive.testVisible(true); tab = 4; page = 0; });
-        if (tab < TRACE) button('Clear', 'CLEAR', 226, 435, 181, () => { page = 0; diag.clear(); });
-        if (tab < TRACE) button('Freeze', frozen ? 'RESUME' : 'FREEZE', 420, 435, 205, () => frozen ? diag.resume() : diag.freeze(), frozen);
-        if (drive.debug) button('UsbDebug', drive.debug.enabled ? (drive.debug.ready ? 'REC' : 'USB !') : 'DEBUG', 633, 435, 151, () => {
-            usbPage = true;
-            drive.debug.page(true);
-        });
-        const note = frozen ? 'FROZEN   ' + clock(view.time) : tab === 3 ? '*  Missing / stale' : 'LIVE';
-        if (tab < TRACE && drive.debug) {
-            cv.text(note, 910, 473, 19, frozen ? gold : ice, { align: 'center', literal: true });
-        } else if (tab < TRACE) cv.text(note, 658, 473, 28, frozen ? gold : ice, { literal: true });
+            if (tab < 4) {
+                button('Clear', 'Clear', 226, 435, 181, () => { page = 0; diag.clear(); });
+                button('Freeze', frozen ? 'Resume' : 'Freeze', 420, 435, 205, () => frozen ? diag.resume() : diag.freeze(), frozen);
+                cv.text(frozen ? 'Frozen   ' + clock(view.time) : 'Live', 658, 473, 25, frozen ? gold : ice, { literal: true });
+            }
+        }
+        if (section === 'AppLogs') button('AppReturn', 'App Logs', 228, 435, 260, () => select('AppLogs'));
         if (page) button('Prev', '< Prev', 1040, 435, 161, () => page--);
-        cv.text((page + 1) + ' / ' + pages, 1289, 472, 30, white, { align: 'center', literal: true });
+        if (pages > 1) cv.text((page + 1) + ' / ' + pages, 1289, 472, 30, white, { align: 'center', literal: true });
         if (page + 1 < pages) button('Next', 'Next >', 1385, 435, 165, () => page++);
         return present(cv);
     }
@@ -218,13 +264,13 @@ module.exports = function checkPage(ctx, drive) {
         visibility(visible);
     });
     function visibility(visible) {
-        if (!visible && usbPage) { usbPage = false; drive.debug.page(false); }
-        if (!visible) tab = page = 0;
+        if (!visible) select('Summary');
+        log.page(visible);
         drive.checking(visible);
         if (visible) refresh();
     }
     ctx.onLayout(refresh);
-    if (ctx.ui.isVisible('CHECK')) drive.checking(true);
+    if (ctx.ui.isVisible('CHECK')) visibility(true);
     if (ctx.app) ctx.app.on('shutdown', loop.stop);
 
     // Use the same CHECK painter and actions on the Kit settings sheet.
@@ -233,7 +279,7 @@ module.exports = function checkPage(ctx, drive) {
         const { Recorder } = require('./kit/record');
         const frame = new Recorder(1600, 520);
         let focus = null, buttons = [], closed = false;
-        tab = TRACE;
+        select('Summary');
         page = 0;
         visibility(true);
         function close() {

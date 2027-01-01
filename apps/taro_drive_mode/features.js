@@ -16,6 +16,7 @@ function demandFor(flags) {
         VI: gear || flags.logic || flags.position || flags.hudRpm,
         MD: gear || flags.logic || flags.hudRpm,
         PT: flags.record,
+        MYCAR: flags.record,
         // Only Live needs manoeuvres. A parked preview reads route state to yield.
         NAV: flags.route || flags.camera || flags.tbt || flags.fixture,
         TBT: !!flags.tbt,

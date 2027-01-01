@@ -126,6 +126,7 @@ function receiver(store, debug, init, cameras, cameraIndex, nativeSignals, reque
                 return;
             }
             debug.event('service', { id, value }, /Failed|Unsupported|Offline/.test(value) ? 'error' : null, id);
+            if (id === 'MYCAR') return;
             if (id === 'SPEED') {
                 if (value !== 'Online') cameras.input('speed', null);
                 return;

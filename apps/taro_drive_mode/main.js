@@ -21,10 +21,11 @@ function background(ctx) {
         if (field.tbtRange && (!Number.isInteger(v) || v < field.tbtRange[0] || v > field.tbtRange[1]) ||
             field.options && !field.options.some(opt => opt[0] === v)) settings.set(field.key, field.default, 'app');
     }
-    const { UsbDebug } = require('./usb_debug');
+    const { UsbDebug, USB_LOGGING } = require('./usb_debug');
     const debug = new UsbDebug();
     const { AppLog } = require('./app_log');
     debug.appLog = new AppLog(ctx.dataDir, ctx.spec.id, ctx.signals);
+    debug.appMode = !USB_LOGGING;
     const trace = require('./trace').observe(debug, () => model);
     const { line, history } = trace;
     const events = require('./debug_events');
@@ -141,7 +142,6 @@ function background(ctx) {
         if (next === exhaust.lastDrive) return;
         exhaust.lastDrive = next;
         if (exhaust.changeUI) exhaust.changeUI();
-        cluster();
     }
     function canObserve() {
         return nativeSignals && flapLink && flapLink.probe && exhaustLive() && enabled('cluster') &&
@@ -225,7 +225,7 @@ function background(ctx) {
             readStatus = 'BLOCKED / ' + blocked;
             return;
         }
-        endPreview();
+        if (preview) { endPreview(); cluster(); }
         displayObservation(null);
         const session = ++readSession;
         const ready = () => session === readSession && !readBlock();
@@ -401,9 +401,10 @@ function background(ctx) {
         }
         if (preview && (testBlock() || !enabled('cluster') || exhaust.requested || exhaust.pending)) endPreview();
         view.flapPreview = preview;
-        // OPEN ACK alone has no calibrated position. Keep control status separate.
-        const verified = exhaust.confirmed === 'OPEN' && exhaust.message === 'OPEN';
-        view.flap = (verified || exhaust.lastDrive === true) ? 'OPEN' : 'UNKNOWN';
+        // The icon reports a verified TARO override. OEM feedback stays in diagnostics.
+        const verified = exhaust.requested && exhaust.owner &&
+            exhaust.confirmed === 'OPEN' && exhaust.message === 'OPEN';
+        view.flap = verified ? 'OPEN' : 'UNKNOWN';
         model.vehicle = view;
         const on = outputReady(panel) && enabled('cluster');
         const previous = panel.value;
@@ -729,11 +730,11 @@ function background(ctx) {
         const current = snapshot(model, model.driveMode);
         debug.event('gear.snapshot', { position: current.position, selector: current.selector, step: current.step,
             mode: current.mode, shift: current.shift, gear: current.gear, guidance: current.guidance });
-        for (const id of ['FES', 'VI', 'NAV', 'VIEW', 'MD']) {
+        for (const id of ['FES', 'VI', 'NAV', 'VIEW', 'MD', 'MYCAR']) {
             if (!model[id] || !active.has(id)) continue;
             model[id].fields.forEach((f, i) => {
                 if (f.live && f.sample != null) events.received(debug, id, f.name || String(i),
-                    f.sample, 'snapshot', true);
+                    f.sample, 'snapshot', true, f.event, f.iface, f.rxAt);
             });
         }
     };
@@ -793,6 +794,12 @@ function background(ctx) {
         toggleNavigation,
         navigationCut() { return canCut() ? navCut : null; },
         flush: output.flush,
+        overview() {
+            return {
+                hud: enabled('hud') ? hudMode() + ' / ' + (hud.client ? hud.components() : 'no content') : hudOffReason(),
+                map: mapRoute + ' / ' + (panel.value || '-'),
+            };
+        },
         flapHistory() {
             const rows = history.flap.map((e) => [new Date(e.at).toTimeString().slice(0, 8), e.message]);
             return [['Native / control link', (nativeSignals ? 'native' : 'mock') + ' / ' + (flapLink ? 'present' : 'unavailable')],
