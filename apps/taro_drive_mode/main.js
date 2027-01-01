@@ -108,8 +108,8 @@ function background(ctx) {
     try { flapLink = linkFor(ctx, exhaustLive, debug); }
     catch (_) { trace.firstFailure = 'ADAPTER INIT ERROR'; flapLink = null; }
     const linkIssue = !flapLink && (history.flap.length ? history.flap[0].message : trace.firstFailure || 'NO NATIVE LINK');
-    // One read per confirmed ignition cycle. Observation never arms the switch.
-    let initialReadDone = false, ignitionEpoch = 0;
+    const OEM_SAMPLE_MS = 10000;
+    let observationTimer = null, ignitionEpoch = 0;
     const exhaust = new Exhaust(flapLink, () => {
         exhaust.lastDrive = null;
         model.exhaust.requested = exhaust.requested;
@@ -119,44 +119,59 @@ function background(ctx) {
             state: exhaust.confirmed, requested: exhaust.requested, owned: exhaust.owner, status: exhaust.message
         }, exhaust.confirmed === 'UNKNOWN' && exhaust.message !== 'OFF' ? 'error' : null);
         if (stopped) return;
+        if (exhaust.requested || exhaust.owner) cancelObservation();
+        else scheduleObservation();
         if (settings.get('exhaustFlap') !== exhaust.requested) settings.set('exhaustFlap', exhaust.requested, 'app');
         line('flap', 'switch ' + (settings.get('exhaustFlap') ? 'ON' : 'OFF') + ' / ' + exhaust.confirmed);
         if (exhaust.changeUI) exhaust.changeUI();
         cluster();
     });
     exhaust.lastDrive = null;
-    function forgetObservation() {
+    function cancelObservation() {
+        clearTimeout(observationTimer);
+        observationTimer = null;
         ignitionEpoch++;
-        initialReadDone = false;
+    }
+    function forgetObservation() {
+        cancelObservation();
         exhaust.lastDrive = null;
     }
     function displayObservation(value) {
-        exhaust.lastDrive = typeof value === 'boolean' ? value : null;
+        const next = typeof value === 'boolean' ? value : null;
+        if (next === exhaust.lastDrive) return;
+        exhaust.lastDrive = next;
         if (exhaust.changeUI) exhaust.changeUI();
         cluster();
     }
-    async function initialFlapRead() {
-        if (!nativeSignals || !flapLink || !flapLink.probe || !exhaustLive() ||
-            initialReadDone || reading || exhaust.pending || exhaust.requested || exhaust.owner) return;
-        initialReadDone = true;
+    function canObserve() {
+        return nativeSignals && flapLink && flapLink.probe && exhaustLive() && enabled('cluster') &&
+            !exhaust.requested && !exhaust.owner && !flapLink.claimed;
+    }
+    function scheduleObservation() {
+        if (!canObserve() || observationTimer !== null || reading) return;
         const epoch = ignitionEpoch;
-        const ready = () => epoch === ignitionEpoch && exhaustLive() &&
-            !exhaust.requested && !exhaust.pending && !exhaust.owner;
+        observationTimer = setTimeout(() => {
+            if (epoch !== ignitionEpoch) return;
+            observationTimer = null;
+            observeFlap();
+        }, OEM_SAMPLE_MS);
+    }
+    async function observeFlap() {
+        if (!canObserve() || observationTimer !== null || reading) return;
+        if (exhaust.pending || preview) return scheduleObservation();
+        const epoch = ignitionEpoch;
+        const ready = () => epoch === ignitionEpoch && canObserve() && !exhaust.pending;
         reading = true;
-        exhaust.sampling = true;
-        if (exhaust.changeUI) exhaust.changeUI();
+        let sample = null;
         try {
-            const result = await flapLink.probe(ready, false, value => {
-                if (ready()) displayObservation(value);
-            });
-            if (ready()) debug.event('exhaust.check', { result });
+            await flapLink.probe(ready, false, value => { sample = value; });
         } catch (_) {
-            if (ready()) displayObservation(null);
+            sample = null;
         } finally {
             reading = false;
-            exhaust.sampling = false;
-            if (!stopped && exhaust.changeUI) exhaust.changeUI();
-            if (epoch !== ignitionEpoch) initialFlapRead();
+            if (ready()) displayObservation(sample);
+            if (epoch !== ignitionEpoch) observeFlap();
+            else scheduleObservation();
         }
     }
     // Preview is separate from the confirmed control status and expires
@@ -234,6 +249,7 @@ function background(ctx) {
             finish('NO RESPONSE');
         } finally {
             reading = false;
+            scheduleObservation();
         }
     }
     function outputReady(widget) {
@@ -524,6 +540,7 @@ function background(ctx) {
         settleLetter(null);
         if (stopped) return;
         stopped = true;
+        forgetObservation();
         if (pendingView) clearImmediate(pendingView);
         guidance.enabled = guidance.active = false;
         guidance.clear();
@@ -579,6 +596,10 @@ function background(ctx) {
             }
             if (hud.boxActive) return hud.present();
             return;
+        }
+        if (!key || key === 'cluster') {
+            if (enabled('cluster')) observeFlap();
+            else forgetObservation();
         }
         if (!key || ['signalCapture', 'hudMOnly', 'hud', 'cluster', 'clusterDetail', 'clusterIcon', 'clusterAuto'].includes(key)) return sync();
         if (previews[key] && !enabled(previews[key])) {
@@ -641,14 +662,14 @@ function background(ctx) {
         debug.event('session', { reason, live: liveSession(), sleeping, paused, ignitionOff, starting });
         if (!liveSession() || starting) {
             debug.appLog.hide();
-            if (!liveSession()) forgetObservation();
+            forgetObservation();
             clearTests('SESSION NOT READY');
             exhaust.reset();
             if (!stopped) stopCalibration();
         }
         init(reason + ' cluster=' + enabled('cluster') + ' detail=' + detail() + ' hud=' + enabled('hud'));
         sync();
-        initialFlapRead();
+        observeFlap();
     }
     if (ctx.onPanic) ctx.onPanic((on) => {
         if (stopped || paused === on) return;
@@ -678,13 +699,13 @@ function background(ctx) {
                 return;
             }
             ignitionKnownOn = n === 7 || n === 10;
-            if (n <= 5 || n === 12) forgetObservation();
+            if (!ignitionKnownOn) forgetObservation();
             if (!ignitionKnownOn && (preview || exhaust.lastDrive !== null || reading || readStatus !== 'NOT READ')) { clearTests('IGNITION NOT CONFIRMED'); cluster(); }
             if (!ignitionKnownOn && exhaust.requested) exhaust.reset();
             const off = n <= 5 || n === 12;
             const hold = n === 8;
             if (ignitionOff === off && starting === hold) {
-                if (ignitionKnownOn) initialFlapRead();
+                if (ignitionKnownOn) observeFlap();
                 if (enabled('hudBoxPreview') || enabled('hudBoxTbtPreview')) cluster();
                 return;
             }

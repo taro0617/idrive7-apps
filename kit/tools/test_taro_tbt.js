@@ -83,6 +83,35 @@ for (const n of [1, 2]) {
 }
 console.log('PASS independent priority and best lane arrows on both rows');
 const first = render({});
+{
+    const preview = new TbtPreview();
+    const prefs = Object.assign({}, values, { hudTbtPreset: '95', hudTbtNextMode: 'both',
+        hudBoxHangul: true, hudTbtNext: true });
+    const opts = { get: key => prefs[key] };
+    const layers = () => planLayers(preview.doc, preview.state.sample, opts);
+    const base = layers();
+    const name = '우회전 좌회전 유턴 초월이편한세상 뽀록이';
+    for (const [key, digits, unit] of [['km', '999.9', 'km'], ['m', '999', 'm']]) {
+        prefs.hudTbtTemplate = key;
+        const plan = layers();
+        assert.deepStrictEqual(plan.map(v => v.id), base.map(v => v.id));
+        for (const part of plan) {
+            const original = base.find(v => v.id === part.id);
+            assert.deepStrictEqual(part.rect, original.rect);
+            if (part.id === 'street') assert.strictEqual(part.payload.text, name);
+            else if (part.id === 'distanceNow' || part.id === 'distanceNext')
+                assert.deepStrictEqual(part.payload.formatted, { digits, unit });
+            else assert.deepStrictEqual(part, original);
+        }
+        const frame = preview.compose(opts);
+        assert(frame && frame === preview.compose(opts));
+        for (const id of ['distanceNow', 'distanceNext', 'street'])
+            assert(preview.cache.items.get(id).tile.rgba.some(Boolean), id);
+    }
+    prefs.hudTbtTemplate = 'json';
+    assert.deepStrictEqual(layers(), base);
+    console.log('PASS preview templates share Korean text, exact distances, unchanged layout and cache');
+}
 const initialPixels = Buffer.from(first.rgba);
 assert.strictEqual(first.rgba.length, 224400);
 assert.strictEqual(draws.length, 7);
@@ -237,7 +266,7 @@ console.log('PASS TBT timing, stale callbacks, lane windows, cache, fonts, layou
     compare('intersection', 'direction', 10);
     compare('branch', 'branchType', 16);
     console.log('PASS local Redline turn and branch decode comparison including unmapped values');
-    const style = { get: key => ({ hudTbtSampleIcon: 'tunnel', hudTbtPreset: '25', hudBoxHangul: true }[key]) };
+    const style = { get: key => ({ hudTbtSampleIcon: 'tunnel', hudTbtPreset: '25', hudTbtTemplate: 'm', hudBoxHangul: true }[key]) };
     const blocks = planLayers(live.doc, decoded, style);
     assert.strictEqual(live.metres(style), 1200);
     assert.strictEqual(blocks.find(p => p.id === 'turnNow').payload.artwork, 'RIGHT');

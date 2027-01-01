@@ -20,14 +20,28 @@ function block(doc, settings, id, prefix, boxWidth) {
     };
 }
 
+// Exact display fixtures bypass the live 5 m rounding rule.
+const templates = {
+    km: { metres: 999900, formatted: { digits: '999.9', unit: 'km' } },
+    m: { metres: 999, formatted: { digits: '999', unit: 'm' } }
+};
+function mockTemplate(settings, sample) {
+    if (sample.live) return null;
+    const key = settings.get('hudTbtTemplate');
+    return key === 'km' || key === 'm' ? templates[key] : null;
+}
+
 function distanceOf(settings, sample) {
     if (sample.live) return sample.currentMetres;
+    const template = mockTemplate(settings, sample);
+    if (template) return template.metres;
     const value = settings.get('hudTbtPreset');
     return !value || value === 'json' ? sample.currentMetres : Number(value);
 }
 
 function planLayers(doc, sample, settings, boxWidth = doc.canvas.box.width) {
     const { styles, location } = doc;
+    const template = mockTemplate(settings, sample);
     const plan = [];
     const get = (name, fallback) => read(settings, name, fallback);
     function add(id, rect, payload) {
@@ -50,7 +64,7 @@ function planLayers(doc, sample, settings, boxWidth = doc.canvas.box.width) {
         add(id, block(doc, settings, id, tag), { direction });
     }
     function distance(id, tag, metres, defaultSize, gray) {
-        const value = formatDistance(metres);
+        const value = template ? template.formatted : formatDistance(metres);
         if (!value) return;
         add(id, block(doc, settings, id, tag), {
             formatted: value, size: get(tag + 'Size', defaultSize), gray,
@@ -81,7 +95,8 @@ function planLayers(doc, sample, settings, boxWidth = doc.canvas.box.width) {
     });
     const street = block(doc, settings, 'street', 'Street');
     const maximum = get('StreetMax', location.maximum);
-    const name = !sample.live && settings.get('hudBoxHangul') ? '테헤란로 (삼성역) · 올림픽대로' : sample.street;
+    const name = template ? '우회전 좌회전 유턴 초월이편한세상 뽀록이' :
+        !sample.live && settings.get('hudBoxHangul') ? '테헤란로 (삼성역) · 올림픽대로' : sample.street;
     const text = Array.from((name || '').normalize('NFC').replace(/\s+/g, ' ').trim()).slice(0, maximum).join('');
     if (text) add('street', street, {
         text, size: get('StreetSize', Number(location.size)), weight: settings.get('hudBoxStreet')

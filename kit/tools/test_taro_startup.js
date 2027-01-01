@@ -254,13 +254,14 @@ async function test() {
         menu(ctx, driver);
     };
     const sent = [];
-    let observations = 0;
+    let observations = 0, holdSample = null;
     flap.linkFor = (ctx, guard) => ({
         onLoss() {},
         async probe(ready, forControl, sample) {
             assert.strictEqual(forControl, false, 'ignition may only read');
             assert(ready());
             observations++;
+            if (holdSample) await holdSample;
             sample(observations === 1);
             return 'SIMULATED';
         },
@@ -808,8 +809,8 @@ async function test() {
     await settle();
     console.log('PASS HUD camera and live Shift Light coexist, MAP priority and latest RPM restored');
     md.handlers.dataDisplayGearbox({ [program]: 'DUNKELSCHALTUNG', [logic]: '_2' });
-    const guide = only('NAV');
-    const guidance = guide.handlers[services.find((s) => s.id === 'NAV').fields[0]];
+    // Cluster OFF may have released the previous NAV subscription.
+    const guidance = value => only('NAV').handlers[services.find(s => s.id === 'NAV').fields[0]](value);
     const subscriptions = [vi.count, md.count, fes.count];
     const recovered = () => has(98, 78) && has(48, 21);
     guidance('ACTIVE');
@@ -872,13 +873,70 @@ async function test() {
     assert(background.flapHistory()[5][1].includes('IGNITION'));
     assert.deepStrictEqual(sent, [], 'missing ignition is visible before any transport work');
     assert.strictEqual(observations, 0);
-    condition(10);
-    condition(10);
-    await settle();
-    assert.strictEqual(observations, 1);
-    assert.strictEqual(background.exhaust.lastDrive, true);
-    assert.strictEqual(background.exhaust.requested, false);
-    assert.deepStrictEqual(sent, [], 'a positive sample does not send OPEN');
+    // Drive the OEM polling timer without sleeping or contacting a vehicle.
+    const timers = new Set(), cancelTimer = global.clearTimeout;
+    try {
+        global.setTimeout = (fn, ms, ...args) => {
+            if (ms !== 10000 || fn.toString().indexOf('observeFlap') < 0) return schedule(fn, ms, ...args);
+            timers.add(fn);
+            return fn;
+        };
+        global.clearTimeout = handle => { if (!timers.delete(handle)) cancelTimer(handle); };
+        async function tick() {
+            assert.strictEqual(timers.size, 1);
+            const next = timers.values().next().value;
+            timers.delete(next);
+            next();
+            await settle();
+        }
+        condition(10);
+        condition(10);
+        await settle();
+        assert.strictEqual(observations, 1);
+        assert.strictEqual(background.exhaust.lastDrive, true);
+        assert.strictEqual(background.exhaust.requested, false);
+        assert.deepStrictEqual(sent, [], 'a positive sample does not send OPEN');
+        await tick();
+        assert.strictEqual(observations, 2);
+        assert.strictEqual(background.exhaust.lastDrive, false, 'OEM cold-start closure');
+        const ui = background.exhaust.changeUI;
+        let refreshes = 0;
+        background.exhaust.changeUI = () => { refreshes++; };
+        await tick();
+        background.exhaust.changeUI = ui;
+        assert.strictEqual(refreshes, 0, 'unchanged feedback skips display work');
+        assert.strictEqual(observations, 3);
+        assert.deepStrictEqual(sent, []);
+        let release;
+        holdSample = new Promise(resolve => { release = resolve; });
+        await tick();
+        condition(10);
+        assert.strictEqual(observations, 4);
+        assert.strictEqual(timers.size, 0, 'no concurrent timer during a slow read');
+        hu.settings.set('cluster', false);
+        release();
+        await settle();
+        holdSample = null;
+        assert.strictEqual(background.exhaust.lastDrive, null, 'ignore late result after OFF');
+        assert.strictEqual(timers.size, 0);
+        hu.settings.set('cluster', true);
+        await settle();
+        assert.strictEqual(observations, 5);
+        assert.strictEqual(timers.size, 1);
+        const stale = timers.values().next().value;
+        hu.settings.set('cluster', false);
+        assert.strictEqual(timers.size, 0);
+        stale();
+        assert.strictEqual(observations, 5);
+        hu.settings.set('cluster', true);
+        await settle();
+        assert.strictEqual(observations, 6);
+        assert.strictEqual(timers.size, 1);
+        console.log('PASS OEM 10 s observation, cold-start closure, no writes, cluster OFF and restart');
+    } finally {
+        global.setTimeout = schedule;
+        global.clearTimeout = cancelTimer;
+    }
     // Use the existing VI fixture, independently of the other HUD tiles.
     selection({ statusGearSelectionDrive: 'P' });
     vi.handlers.statusGearboxDrive({ statusActualStageDrive: 'P' });
@@ -952,6 +1010,19 @@ async function test() {
         hu.settings.set('hudTbtArrowOpacity', percent);
         assert.strictEqual(arrowAlpha(), Math.round(255 * percent / 100), 'next turn opacity ' + percent);
     }
+    const beforeTemplate = Buffer.from(hudBox().outline);
+    hu.settings.set('hudTbtTemplate', 'km');
+    await delay(450);
+    assert.strictEqual(hudBox(), positioned);
+    assert(!beforeTemplate.equals(hudBox().outline));
+    const kmFrame = Buffer.from(hudBox().outline);
+    hu.settings.set('hudTbtTemplate', 'm');
+    await delay(450);
+    assert(!kmFrame.equals(hudBox().outline));
+    hu.settings.set('hudTbtTemplate', 'json');
+    await delay(450);
+    assert(beforeTemplate.equals(hudBox().outline));
+    console.log('PASS HUD preview selects both templates in place and restores the original');
     hu.settings.set('hudTbtCount', '20');
     guidance('ACTIVE');
     assert(!hu.settings.get('hudBoxTbtPreview') && !hudBox(), 'guidance preempts scheduled mock');
