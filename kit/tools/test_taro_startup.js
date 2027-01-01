@@ -538,13 +538,13 @@ async function test() {
     route('ACTIVE');
     // A single persisted choice controls all TARO outputs. Keep the
     // simulated route active for the whole comparison, no live ECU.
-    hu.settings.set('hud', 'basic');
+    hu.settings.set('hud', true);
     await settle();
     hud = hudRequests()[0];
-    assert(hud && !hud.closed, 'basic can coexist with active guidance');
+    assert(hud && !hud.closed, 'ON can coexist with active guidance');
     hud.hello();
-    assert(hud.layers.size && overlay(34).length === 3, 'basic includes every enabled logic segment');
-    assert(!has(98, 78), 'basic does not override MAP compact');
+    assert(hud.layers.size && overlay(34).length === 3, 'ON includes every enabled logic segment');
+    assert(!has(98, 78), 'ON does not override MAP compact');
     const frozenHud = hud;
     const beforeDuplicate = frames.length;
     route('ACTIVE');
@@ -600,7 +600,7 @@ async function test() {
         assert.strictEqual(hudRequests()[0], frozenHud);
         assert.strictEqual(overlay(34).length, 3);
     }
-    console.log('PASS MAP follows Guidance with HUD OFF/ON/Basic; active guidance retains ambient HUD');
+    console.log('PASS MAP follows Guidance with HUD OFF/ON; active guidance retains ambient HUD');
     assert.strictEqual(overlay(34).length, 3);
     assert(has(98, 78) && has(48, 21), 'restore detail with no extra VI/MD event');
     assert.deepStrictEqual([vi.count, md.count], bound);
@@ -1224,6 +1224,11 @@ async function test() {
         hu.settings.set('hud', false);
         await flushView();
         assert(!content().length, 'master OFF wins over M');
+        assert.strictEqual(hu.settings.get('hudMOnly'), true);
+        select(1);
+        select(3);
+        await flushView();
+        assert(!content().length, 'late M view cannot reactivate HUD while master is OFF');
         hu.settings.set('hudModePreview', 'off');
         hu.settings.set('hudMOnly', false);
         await flushView();

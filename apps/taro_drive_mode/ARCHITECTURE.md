@@ -71,6 +71,6 @@
 
 ### HUD 단일 선택 정책
 
-- hud 키의 기존 false, true를 OFF와 ON으로 유지한다. Normal은 basic으로 저장한다. 메뉴와 BENCH가 한 설정만 사용한다.
-- ON·Normal은 안내 여부와 무관하게 동일한 보조 출력을 유지한다. Normal에서는 TRACE에서 내비 구독을 임시 해제해 영향도를 비교할 수 있다.
+- hud는 OFF(false)와 ON(true)만 저장한다. Kit aliases로 기존 basic을 true로 읽는다. M View Only는 ON에서만 출력에 관여하며 미수신 시 출력을 보류한다.
+- 개발자 TRACE의 내비 구독 비교는 HUD 출력이 허용될 때 사용할 수 있다.
 - 순정 안내의 표시는 차량이 결정한다. 초기 버전처럼 ambient, 비독점, 비경합, yield=1, guide_hold=0을 유지한다. 순정 슬롯이나 표시 상태를 강제로 변경하지 않는다. 모의 화살표는 BENCH의 브라우저에서만 그린다.

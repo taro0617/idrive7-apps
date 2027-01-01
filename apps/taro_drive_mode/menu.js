@@ -37,7 +37,6 @@ module.exports = function menu(ctx, drive) {
     }
     const { listSheet } = require('./kit/sheet');
     const { order, adjustable, labels } = require('./calibration');
-    const { hudOutput } = require('./features');
     const rows = ctx.spec.settings.filter((s) => s.key === 'hud' || s.key === 'cluster');
     const panels = [
         { id: 'cluster', title: '[C] Settings', reset: 'RESET_CLUSTER' },
@@ -262,13 +261,13 @@ module.exports = function menu(ctx, drive) {
         rows.forEach((item, i) => {
             const y = 119 + i * 162;
             const isHud = item.key === 'hud';
-            const selected = ctx.settings.get(item.key);
-            const on = isHud ? hudOutput(ctx.settings) !== 'off' : selected;
+            // Show the saved selection even when M View Only suspends HUD output.
+            const on = ctx.settings.get(item.key) === true;
             symbol(cv, item.key, 119, y, on ? ice : '#8e99a2');
             cv.text(item.label, 203, y, 39, white, { literal: true });
             if (isHud) {
                 cv.roundRect(565, y - 37, 220, 74, 12, '#263644');
-                const label = selected === 'basic' ? 'Normal' : on ? 'ON' : 'OFF';
+                const label = on ? 'ON' : 'OFF';
                 cv.text(label, 675, y, 36, on ? ice : white, { align: 'center', literal: true });
             } else {
                 cv.roundRect(713, y - 26, 52, 52, 9, on ? ice : '#94a8bb');

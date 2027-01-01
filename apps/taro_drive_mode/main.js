@@ -493,10 +493,10 @@ function background(ctx) {
     const { fes } = sink;
 
     // Session-only passive comparison. Leaving CID focus does not change
-    // subscriptions. The driver must explicitly select Basic before isolating.
+    // subscriptions. The HUD must be active before isolating.
     let navCut = false;
     function canCut() {
-        return checkVisible && enabled('developerMode') && hudMode() === 'basic' &&
+        return checkVisible && enabled('developerMode') && enabled('hud') &&
             liveSession() && !starting;
     }
     function toggleNavigation() {
@@ -521,7 +521,7 @@ function background(ctx) {
 
     function sync() {
         const live = liveSession();
-        if (!live || starting || hudMode() !== 'basic' || !enabled('developerMode')) navCut = false;
+        if (!live || starting || !enabled('hud') || !enabled('developerMode')) navCut = false;
         if (!live || starting) {
             model.hudView = 'Unknown';
             model.hudCode = null;
@@ -766,7 +766,7 @@ function background(ctx) {
             starting ? 'starting' :
             hud.client ? hudMode() + ' / ' + hud.components() : 'no content';
         const watching = ['NAV', 'CP', 'AA'].filter((key) => active.has(key));
-        const test = navCut ? 'B  NAV CUT' : hudMode() === 'basic' ? 'A  NORMAL' : 'Normal';
+        const test = navCut ? 'B  NAV CUT' : enabled('hud') ? 'A  HUD ON' : 'HUD OFF';
         const result = [
             ['Guidance.guidanceState', navState.availability + ' / ' + (active.has('NAV') ? (f.sync || 'waiting') : 'unsubscribed')],
             ['BMW raw / received', String(f.lastValue === undefined ? '--' : f.lastValue).slice(0, 36) + ' / ' + time(f.receivedAt) + ' / ' + (f.live ? 'live' : 'invalid')],

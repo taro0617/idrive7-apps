@@ -16,8 +16,8 @@ assert.deepStrictEqual([values.hudTbtFace, values.hudBoxDin, values.hudBoxStreet
     values.hudTbtStreetMax], ['din', '400', 'kr400', 21, 30]);
 for (const [key, expected] of Object.entries({
     Turn: [160, 45, 68, 68, 65], Now: [239, 77, 85, 28, 95],
-    Arrow: [229, 43, 30, 30, 50], NextDist: [257, 43, 67, 34, 78],
-    Lane1: [0, 148, 330, 30, 90], Lane2: [0, 125, 330, 25, 80], Street: [322, 3, 320, 22, 90],
+    Arrow: [230, 43, 30, 30, 55], NextDist: [257, 43, 67, 34, 85],
+    Lane1: [0, 143, 330, 30, 90], Lane2: [0, 122, 330, 25, 85], Street: [322, 3, 320, 22, 90],
 })) {
     assert.deepStrictEqual(['X', 'Y', 'W', 'H', 'Opacity'].map(k => values['hudTbt' + key + k]), expected, key);
 }
@@ -81,19 +81,37 @@ for (const n of [1, 2]) {
     assert.strictEqual(style.InkAlpha, 85);
     assert.strictEqual(values[key + 'Center'], true);
     assert.strictEqual(style.Ink, '#00ffb0');
-    // Inspect the gradient before the arrow, with the actual packed masks.
+    const drawStyle = changes => scene.draw(Object.assign({}, defaults, {
+        payload: Object.assign({}, defaults.payload, { options: Object.assign({}, style, changes) })
+    }));
     const tile = scene.draw(defaults);
-    const colors = new Set();
+    const arrows = drawStyle({ FillAlpha: 0 });
+    const withoutBest = drawStyle({ InkAlpha: 0 });
+    let gray = false, mint = false, blended = false;
     for (let i = 0; i < tile.rgba.length; i += 4) {
-        if (tile.rgba[i + 3]) colors.add(tile.rgba.readUIntBE(i, 3));
+        if (tile.rgba[i + 3] && tile.rgba.readUIntBE(i, 3) === 0x98a2a5) gray = true;
+        if (arrows.rgba[i + 3] && arrows.rgba.readUIntBE(i, 3) === 0x00ffb0) {
+            mint = true;
+            if (tile.rgba.readUInt32BE(i) !== withoutBest.rgba.readUInt32BE(i)) blended = true;
+        }
     }
-    assert(colors.has(0x98a2a5), 'visible gray on row ' + n);
-    assert(colors.has(0x00ffb0), 'visible mint on row ' + n);
+    assert(gray && mint && blended, 'gray gradient and visible mint arrow on row ' + n);
     const opts = { Count: '0', Limit: 12, Fill: '#ffffff', FillAlpha: 0,
         Ink: '#38bdf8', InkAlpha: 70, PriorityAlpha: 40 };
     const masks = new (require(dir + 'tbt_lanes').LaneRows)({ 'straight:straight': Buffer.alloc(4096, 255).toString('base64') });
     const row = { lanes: ['priority', 'best', 'normal'].map(kind => ({ kind, follow: ['straight'], others: [] })), lines: [] };
     const box = { width: 90, height: 30 };
+    const backdrop = masks.draw(row, { width: 90, height: defaults.rect.height },
+        Object.assign({}, style, { PriorityAlpha: 0, InkAlpha: 0 }), false);
+    for (const x of [15, 45]) {
+        const opacity = y => backdrop.rgba[(y * backdrop.iw + x) * 4 + 3];
+        assert.strictEqual(opacity(0), 0);
+        const visible = Array.from({ length: backdrop.ih }, (_, y) => y).filter(y => opacity(y));
+        // Original pixel spans were 13..29 and 11..24. Trim the bottom and lift by one.
+        const [first, last] = n === 1 ? [12, 27] : [10, 22];
+        assert.deepStrictEqual(visible, Array.from({ length: last - first + 1 }, (_, i) => first + i));
+        assert(opacity(visible[visible.length - 1]) > opacity(Math.floor(backdrop.ih / 2)), 'bottom-up gradient row ' + n);
+    }
     const pixels = masks.draw(row, box, opts, false);
     const alpha = tile => [15, 45, 75].map(x => tile.rgba[(15 * 90 + x) * 4 + 3]);
     assert.deepStrictEqual(alpha(pixels), [102, 179, 255]);

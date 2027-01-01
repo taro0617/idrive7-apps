@@ -675,7 +675,7 @@ async function test() {
         assert(!hu.display.pageTargets.some((target) => target.key === 'NavCompare'));
         hu.settings.set('clusterDetail', true);
         hu.settings.set('cluster', true);
-        hu.settings.set('hud', 'basic');
+        hu.settings.set('hud', true);
         // Exercise MAP previews only after MAP is enabled. Keep the earlier
         // CHECK-only subscription and reconnect assertions independent.
         await hit('Signals');
@@ -709,15 +709,14 @@ async function test() {
         await shot('nav-b');
         for (const id of ['NAV', 'CP', 'AA', 'SPEED']) assert(!bench.peers.has(id));
         assert(bench.peers.has('VI') && bench.peers.has('MD'));
-        assert.strictEqual(hu.settings.get('hud'), 'basic');
+        assert.strictEqual(hu.settings.get('hud'), true);
         await hit('NavCompare');
         await shot('nav-a2');
         for (const id of ['NAV', 'CP', 'AA']) assert(bench.peers.has(id));
         await hit('NavCompare');
-        hu.settings.set('hud', true);
-        await pause(110);
-        assert(bench.peers.has('NAV'), 'leaving Basic clears the session cut');
         hu.settings.set('hud', false);
+        await pause(110);
+        assert(bench.peers.has('NAV'), 'HUD OFF clears the session cut and keeps cluster guidance');
         hu.settings.set('cluster', false);
         await pause(130);
         for (const id of ['NAV', 'CP', 'AA']) assert(!bench.peers.has(id));

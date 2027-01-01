@@ -359,12 +359,11 @@ async function run() {
         const key = id.toLowerCase();
         const before = hu.settings.get(key);
         if (key === 'hud') {
-            assert.deepStrictEqual(hu.settings.item(key).options.map((row) => row[0]), [false, true, 'basic']);
-            assert.strictEqual(hu.settings.item(key).options[2][1], 'Normal');
+            assert.strictEqual(hu.settings.item(key).type, 'bool');
         }
         await targets.find((t) => t.key === key).run();
         await delay(50);
-        const next = key === 'hud' ? (before === false ? true : before === true ? 'basic' : false) : !before;
+        const next = !before;
         assert.strictEqual(hu.settings.get(key), next);
     }
     await delay(100);
@@ -532,10 +531,6 @@ async function run() {
     console.log('CHECK controls preserve HUD, cluster and the shared FES watch');
     await hu.ui.close('MAIN');
     await press('HUD');
-    assert.strictEqual(hu.settings.get('hud'), 'basic');
-    await capture('hud-basic');
-    await expect('hud,map');
-    await press('HUD');
     await expect('map');
     await press('HUD');
     await expect('hud,map');
@@ -676,6 +671,7 @@ async function run() {
     shot('hud');
     const mRow = sheet.rows().findIndex(row => row.label === 'M View Only');
     assert.strictEqual(mRow, sheet.rows().findIndex(row => row.label === '[H] Display Mode') + 1);
+    assert.strictEqual(sheet.rows()[mRow - 1].kind, 'toggle');
     assert.strictEqual(sheet.rows()[mRow].kind, 'toggle');
     const savedM = hu.settings.get('hudMOnly');
     assert.strictEqual(savedM, false);
@@ -935,15 +931,38 @@ async function run() {
     await press('CLUSTER');
     await expect('hud');
     await press('HUD');
-    assert.strictEqual(hu.settings.get('hud'), 'basic');
-    await expect('hud');
-    await press('HUD');
     await expect('');
     watches[2].send({ [member]: 1 });
     assert.strictEqual(watches[2].stops, 1);
     await expect('');
     hu.ctx.app.emit('shutdown');
     await hu.ui.close('MAIN');
+    const savedFile = path.join(tmp, 'saved-hud');
+    fs.mkdirSync(savedFile);
+    fs.writeFileSync(path.join(savedFile, 'settings.json'), JSON.stringify({ hud: 'basic', hudMOnly: true }));
+    hu = start(savedFile);
+    await delay(150);
+    assert.strictEqual(hu.settings.get('hud'), true, 'saved Normal loads as ON');
+    assert.strictEqual(hu.settings.get('hudMOnly'), true);
+    await press('hud');
+    // The saved mode must be legible even before the first BMW view sample.
+    const buttonFrames = [];
+    for (const mOnly of [false, true]) {
+        hu.settings.set('hudMOnly', mOnly, 'user');
+        for (const label of ['ON', 'OFF']) {
+            await press('hud');
+            const frame = await capture('hud-' + label + (mOnly ? '-m-only' : '-manual'));
+            if (mOnly) assert(frame.equals(buttonFrames.shift()), 'M View Only changed the saved ' + label + ' button');
+            else {
+                assert(!buttonFrames.some(previous => previous.equals(frame)), 'distinct HUD mode ' + label);
+                buttonFrames.push(frame);
+            }
+        }
+    }
+    hu.settings.set('hudMOnly', false, 'user');
+    hu.ctx.app.emit('shutdown');
+    await hu.ui.close('MAIN');
+    console.log('PASS HUD OFF/ON x M View Only and legacy Normal');
     console.log('Canvas targets, persisted switches, FES loss, independent outputs, renderer retry and shutdown OK');
 }
 

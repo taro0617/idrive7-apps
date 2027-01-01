@@ -1,10 +1,8 @@
 'use strict';
 
-// Keep saved ON and Basic selections compatible with ambient HUD output.
 function hudOutput(settings, view) {
-    if (settings.get('hudMOnly') === true && view !== 'M') return 'off';
-    const value = settings.get('hud');
-    return value === 'basic' ? 'basic' : value === true ? 'on' : 'off';
+    if (settings.get('hud') !== true) return 'off';
+    return settings.get('hudMOnly') === true && view !== 'M' ? 'off' : 'on';
 }
 
 // Count feature consumers, never screen visibility.
@@ -55,7 +53,7 @@ function requirements(ctx, live, starting, expanded, benchSample, cameras, nativ
     cameras.note('rpm subscription', needRpm ? 'requested' : 'outputs or mode gates off / preview');
 
     return demandFor({
-        view: live && !starting && (enabled('hudMOnly') || recording),
+        view: live && !starting && ((ctx.settings.get('hud') === true && enabled('hudMOnly')) || recording),
         detail: expanded, record: recording,
         outputs: live && ((enabled('hud') && enabled('hudModeEnabled')) || enabled('cluster')),
         route: !suppressNav && live && expanded && enabled('clusterAuto') && enabled('clusterIcon'),

@@ -94,6 +94,10 @@ class LaneRows {
         const rgba = Buffer.alloc(iw * ih * 4);
         const step = Math.min(ih, iw / ids.length);
         const left = (iw - step * ids.length) / 2, top = (ih - step) / 2;
+        // Keep arrow and divider geometry independent of the backdrop.
+        // Trim 1px at the bottom, then lift the remaining gradient by 1px.
+        const bottom = top + step - 2;
+        const fadeHeight = step * .953125 * .6 - 1;
         const fill = rgb(options.Fill), ink = rgb(options.Ink);
         function paint(x, y, color, a) {
             if (x < 0 || y < 0 || x >= iw || y >= ih || a <= 0) return;
@@ -126,8 +130,8 @@ class LaneRows {
             const lane = row.lanes[id];
             if (lane.kind === 'priority' || lane.kind === 'best') {
                 for (let j = 0; j < ih; j++) {
-                    const t = (j + .5 - top - step * .046875) / (step * .953125);
-                    if (t < 0 || t >= .6) continue;
+                    const t = (bottom - j - .5) * .6 / fadeHeight;
+                    if (fadeHeight <= 0 || t < 0 || t >= .6) continue;
                     const coverage = t < .23 ? 1 - .58 * t / .23 : .42 * (.6 - t) / .37;
                     for (let i = x; i < Math.round(left + (col + 1) * step); i++)
                         paint(i, j, fill, 255 * coverage * options.FillAlpha / 100);

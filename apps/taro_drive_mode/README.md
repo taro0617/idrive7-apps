@@ -1,4 +1,4 @@
-# Drive Mode 0.1.126
+# Drive Mode 0.1.132
 
 ## 기어 패널 버튼 수신 확인
 
@@ -31,7 +31,8 @@ Settings → Developer Mode ON → Gearbox Signal Capture ON → Debug UI / Logs
 
 ## BMW HUD 자동 전환
 
-Settings → [H] Settings → M View Only (기본 OFF). HUD Display Mode를 ON 또는 Normal으로 설정한 뒤 사용한다.
+Settings → [H] Settings → M View Only (기본 OFF). HUD Display Mode를 ON으로 설정한 뒤 사용한다.
+메인 HUD 버튼은 저장된 OFF / ON을 표시한다. M View Only에 따른 실제 출력 상태는 별도로 판정한다.
 ON이면 확인된 M 보기에서만 선택한 TARO HUD 기능을 표시한다. 일반 보기, 신호 미확인, 연결 단절 시 자체 HUD 연결을 해제한다.
 기능 OFF는 기존 수동 모드로 복귀한다. Display Mode OFF는 항상 우선한다. MAP과 순정 HUD 설정은 독립적이다.
 CHECK → Signals → TRACE에서 BMW HUD / TARO를 확인한다. [실차 확인 절차](USB_DEBUG.md#hud-view).
@@ -95,25 +96,24 @@ Speed Camera는 BMW Guidance의 카메라 알림과 GuidanceEventList의 차량 
 
 ### 실차 비교용 NAV RX A/B
 
-1. 정차 상태에서 순정 안내가 보이는 목적지로 경로를 유지한다. MAIN의 HUD를 Normal로 선택하고 순정 안내와 TARO가 함께 보이는지 먼저 본다. 조수석 동승자가 촬영하거나 P에서 확인한다.
-2. Settings → Developer Mode ON → Debug UI / Logs → Signals → TRACE 첫 쪽에서 A NORMAL과 HUD / MAP을 확인한다. A가 no route feeds / no local handles면 이미 모든 TARO 내비 읽기가 해제된 상태다. 비교를 위해 새 서비스를 켜지 않는다.
+1. 정차 상태에서 순정 안내가 보이는 목적지로 경로를 유지한다. MAIN의 HUD를 ON으로 선택하고 순정 안내와 TARO가 함께 보이는지 먼저 본다. 조수석 동승자가 촬영하거나 P에서 확인한다.
+2. Settings → Developer Mode ON → Debug UI / Logs → Signals → TRACE 첫 쪽에서 A HUD ON과 HUD / MAP을 확인한다. A가 no route feeds / no local handles면 이미 모든 TARO 내비 읽기가 해제된 상태다. 비교를 위해 새 서비스를 켜지 않는다.
 3. Cut NAV RX를 누른다. B NAV CUT / no route feeds / no local handles가 될 때까지 기다린다. handles 또는 pending이 남거나 RELEASE ERROR이면 해제 성공으로 보지 않는다. 이 버튼은 TARO가 쓰는 경로와 카메라 소스만 끈다. 안내 자체와 ECU에는 명령을 보내지 않는다. 미수신 정책상 MAP은 안내 전 배치로 돌아가고 카메라 실시간 경고는 중지된다. TEST 전에 카메라 Preview는 꺼 둔다.
 4. 동일 화면에서 Restore NAV로 원래 기능 수요를 복구한다. 기존 HUD 연결과 모드·단계, 카메라 스위치 및 저장값은 건드리지 않는다. CID 화면을 나가도 비교 상태는 유지된다. HUD 모드를 바꾸거나 개발자 모드를 끄거나 앱을 재시작·절전하면 해제가 풀린다. USB 기록이 필요 없다.
 5. 실제 경로 유지 상태에서 순정 안내와 TRACE를 A→B→A 순서로 비교한다. 마지막으로 HUD OFF 결과를 본다. TEST의 local handles는 Kit 호출의 종료 결과까지만 의미하며, 순정 화면의 물리적 표시·다른 앱의 소유 상태는 판정하지 않는다.
 
 ### HUD Display Mode
 
-메인 화면의 HUD 행을 누르면 OFF → ON → Normal → OFF 순서로 바뀐다. HUD Settings 첫 행에서 동일한 값을 직접 선택할 수도 있다. 기존 저장된 OFF·ON 값은 유지한다.
+메인 화면의 HUD 행을 누르면 OFF → ON → OFF 순서로 바뀐다. HUD Settings 첫 행에서 동일한 값을 직접 선택할 수도 있다. 기존 Normal 저장값은 ON으로 읽는다.
 
 | HUD | 평소 | 경로 안내 수신 중 |
 |---|---|---|
 | OFF | TARO HUD 전체 해제 | 순정 표시만 사용 |
 | ON | 활성화한 TARO 기능 표시 | 경로 수신과 무관하게 같은 출력 유지 |
-| Normal | 활성화한 TARO 기능 표시 | 안내가 시작돼도 활성 기능을 유지하며 순정 안내와 함께 표시 시도 |
 
-Normal은 이미지의 유효성, 위치, 투명도와 기존 기능별 스위치를 유지한다. 순정 안내 표시와 경고를 강제로 제어하지 않는다. 실차에서 순정 화살표와 남은 거리가 보이지 않으면 HUD를 OFF로 전환한다. 앱 재시작 후에도 선택은 유지된다.
+ON은 이미지의 유효성, 위치, 투명도와 기존 기능별 스위치를 유지한다. 순정 안내 표시와 경고를 강제로 제어하지 않는다. 실차에서 순정 화살표와 남은 거리가 보이지 않으면 HUD를 OFF로 전환한다. 앱 재시작 후에도 선택은 유지된다.
 
-MAP 상세 화면에서 Auto Compact on Guidance와 Compact Engine이 모두 켜져 있으면 BMW 경로 상태, CarPlay와 Android Auto의 실제 안내 활성 필드를 함께 읽는다. 어느 하나라도 활성인 동안 컴팩트 엔진을 유지한다. 휴대폰 연결만으로는 전환하지 않는다. HUD ON과 Normal은 내비 신호와 독립적이며 순정 안내의 동시 표시는 실차 검증이 필요하다.
+MAP 상세 화면에서 Auto Compact on Guidance와 Compact Engine이 모두 켜져 있으면 BMW 경로 상태, CarPlay와 Android Auto의 실제 안내 활성 필드를 함께 읽는다. 어느 하나라도 활성인 동안 컴팩트 엔진을 유지한다. 휴대폰 연결만으로는 전환하지 않는다. HUD ON은 내비 신호와 독립적이며 순정 안내의 동시 표시는 실차 검증이 필요하다.
 
 MAIN → Settings에서 순정 RHMI 메뉴를 연다. Cluster Settings와 HUD Settings의 첫 항목은 해당 출력 스위치다. 최초 이관 때 각 보정 좌표를 중심으로 1픽셀씩 ±50을 제공한다. 저장 후 재시작해도 중심은 유지된다. Reset은 설치 시 확보한 기준으로 돌아간다. 저장 위치가 화면 가장자리에 있으면 실제 출력은 기존 대상의 안전 범위에서 제한된다.
 
@@ -138,7 +138,7 @@ Runtime이 체크박스 두 개를 저장한다. 앱을 다시 시작하면 설�
 
 ## HUD 기능별 해제와 순정 안내 비교
 
-HUD Settings에서 HUD Display Mode는 OFF / ON / Normal을 유지한다. Gear Display → HUD P/R/N Enable, HUD Drive Mode Enable, HUD Drive Logic Enable, HUD Speed Camera Enable 및 HUD Shift Light는 각자 독립적이다. Drive Mode는 기존 사용자 표시를 유지하기 위해 기본 ON이다. COMFORT는 그 안의 별도 옵션이다.
+HUD Settings에서 HUD Display Mode는 OFF / ON을 유지한다. Gear Display → HUD P/R/N Enable, HUD Drive Mode Enable, HUD Drive Logic Enable, HUD Speed Camera Enable 및 HUD Shift Light는 각자 독립적이다. Drive Mode는 기존 사용자 표시를 유지하기 위해 기본 ON이다. COMFORT는 그 안의 별도 옵션이다.
 
 기능 OFF는 해당 Preview를 종료하고 숨겨 둔 레이어까지 drop한다. 다른 출력은 같은 연결을 계속 쓰고 마지막 출력이 사라지면 HUD 연결도 닫는다. CHECK → Signals → TRACE의 HUD 행에는 요청 중인 기능과 등록된 이미지 수(refs)가 표시된다. 이는 차량의 실제 슬롯 수와 다르다.
 
@@ -192,7 +192,7 @@ HUD와 MAP은 같은 [VI/MD 스냅샷](vehicle.js), [P/R/N 타일 및 단계 밝
 
 ## Shift Light
 
-Cluster Settings / HUD Settings → Shift Light. 각 화면의 기존 출력 스위치를 먼저 켠다. MAP은 경로 안내가 비활성인 상세 화면에서만 사용한다. HUD Normal에서는 안내 중에도 유지하며 주행 모드 색상 바와 별도 레이어를 쓴다. 공유 모드와 RPM 설정은 어느 쪽에서 변경해도 양쪽에 반영한다.
+Cluster Settings / HUD Settings → Shift Light. 각 화면의 기존 출력 스위치를 먼저 켠다. MAP은 경로 안내가 비활성인 상세 화면에서만 사용한다. HUD ON에서는 안내 중에도 유지하며 주행 모드 색상 바와 별도 레이어를 쓴다. 공유 모드와 RPM 설정은 어느 쪽에서 변경해도 양쪽에 반영한다.
 
 | 항목 | 기본값 | 동작 |
 |---|---|---|
@@ -409,7 +409,7 @@ Drive Mode Spacing의 Icon to Text는 알파 기준 0~16px, 기본 16이다. Com
 ## BENCH
 
 - MAP · Vehicle Signals → MAP Route Guidance는 BMW ON, CarPlay ON, Android Auto ON을 제공한다. 마지막 두 모의 입력에서 BMW는 INACTIVE다. 안내 종료나 미수신을 확인한 뒤 자동 축소를 해제하면 두 휴대폰 읽기 경로도 해제된다.
-- HUD · Vehicle Signals → OEM TBT sample을 ON으로 한 채 HUD Display Mode만 바꾼다. 화살표와 200 m는 브라우저가 따로 그리는 모의 안내다. 드라이브로직을 켜고 유효한 프로그램 단계를 공급하면 Normal에서 주행 모드와 함께 표시된다.
+- HUD · Vehicle Signals → OEM TBT sample을 ON으로 한 채 HUD Display Mode만 바꾼다. 화살표와 200 m는 브라우저가 따로 그리는 모의 안내다. 드라이브로직을 켜고 유효한 프로그램 단계를 공급하면 ON에서 주행 모드와 함께 표시된다.
 - 두 서버에는 서로 다른 화면용 입력만 나타난다. HUD에서 기어·RPM·주행 모드 변경은 MAP 안내를 전송하지 않는다.
 
 
