@@ -267,9 +267,12 @@ class Detail extends ImageLayers {
     }
 
     background(cr, compact) {
-        const src = this.sprites.background;
-        const get = (field) => this.settings.get('clusterBackground' + field);
-        const enabled = !compact && src && get('Enabled') && get('Opacity') > 0;
+        const v2 = this.settings.get('clusterBackgroundImage') === 'V2';
+        const key = v2 ? 'background_v2' : 'background';
+        const src = this.sprites[key];
+        const prefix = v2 ? 'clusterBackgroundV2' : 'clusterBackground';
+        const get = field => this.settings.get(prefix + field);
+        const enabled = !compact && src && this.settings.get('clusterBackgroundEnabled') && get('Opacity') > 0;
         const layer = this.layers.get('background');
         if (!enabled) {
             if (layer && layer.visible) {
@@ -279,11 +282,17 @@ class Detail extends ImageLayers {
             }
             return;
         }
+        // Renderer textures have immutable dimensions. Replace just the background
+        // when switching profiles; reuse it for position, opacity and size edits.
+        if (layer && layer.token !== key) {
+            cr.drop(layer.ref);
+            this.layers.delete('background');
+        }
         // Fit inside the requested box without stretching the source.
         const scale = Math.min(get('Width') / src.iw, get('Height') / src.ih);
         const box = { x: get('X'), y: get('Y'), w: Math.max(1, Math.round(src.iw * scale)),
             h: Math.max(1, Math.round(src.ih * scale)), opacity: get('Opacity') / 100 };
-        if (!this.show(cr, 'background', box, src, 'background')) {
+        if (!this.show(cr, 'background', box, src, key)) {
             const failed = this.layers.get('background');
             if (failed) cr.drop(failed.ref);
             this.layers.delete('background');

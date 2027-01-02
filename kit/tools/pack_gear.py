@@ -42,8 +42,9 @@ def compile_sprites(app, store=False):
         def read(file, columns=1):
             with file.open('rb') as stream:
                 header = stream.read(29)
-            if header[:8] != b'\x89PNG\r\n\x1a\n' or header[24:29] != bytes([8, 6, 0, 0, 0]):
-                raise ValueError('Expected non-interlaced RGBA8: ' + file.name)
+            formats = (2, 6) if file.name in ('cluster_background_v3.png', 'bar_v4.png') else (6,)
+            if header[:8] != b'\x89PNG\r\n\x1a\n' or header[24:29] not in [bytes([8, c, 0, 0, 0]) for c in formats]:
+                raise ValueError('Unsupported PNG format: ' + file.name)
             w, h = struct.unpack('>II', header[16:24])
             if not w or w % columns or not h or w > 1920 or h > 720:
                 raise ValueError('Invalid sprite dimensions: ' + file.name)
@@ -86,7 +87,7 @@ def compile_sprites(app, store=False):
                 save('auto' + str(i), *read(root / ('gear_%d.png' % i)))
             for i in range(1, 4):
                 save('dl' + str(i), *read(root / ('gear_drive_logic_%d.png' % i)))
-            save('bar', *read(root / 'bar.png'))
+            save('bar', *read(root / 'bar_v4.png'))
             save('exhaust', *read(root / 'exhaust.png'))
             for stage, height in ((1, 7), (2, 13), (3, 16)):
                 file = root.parent.parent / 'hud' / 'drive_logic' / ('drive_logic_%d_hud.png' % stage)
@@ -140,6 +141,10 @@ def compile_sprites(app, store=False):
             if background[:2] != (1088, 480):
                 raise ValueError('Expected a 1088x480 MAP background')
             save('background', *background)
+            background = read(root / 'cluster_background_v3.png')
+            if background[:2] != (380, 62):
+                raise ValueError('Expected a 380x62 MAP background')
+            save('background_v2', *background)
             for stage in list(range(9)) + ['red']:
                 key = 'shift_light_' + str(stage)
                 sprite = read(root.parent / 'shift_light' / (key + '.png'))
@@ -158,7 +163,7 @@ def compile_sprites(app, store=False):
 
         expected = set('PRND0123456789-') | {'bar', 'exhaust'} | {'auto%d' % i for i in range(1, 9)} | {'dl1', 'dl2', 'dl3'}
         if not store:
-            expected.add('background')
+            expected.update(('background', 'background_v2'))
             expected.update('hud_mode_' + mode for mode in hud_modes)
             expected.update(('hud_dl1', 'hud_dl2', 'hud_dl3'))
             expected.update(stem + '_' + colour for stem, (_, colours) in speed.items() for colour in colours)

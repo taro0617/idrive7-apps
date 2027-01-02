@@ -337,7 +337,7 @@ function render() {
         eq(m.target, 'map');
         assert(!m.exclusive && !m.contend && m.yield && !m.guide_hold);
         const safe = m.iw === 454 && m.ih === 56 ? { x: 0, y: 0, width: 1088, height: 156 } :
-            m.iw === 1088 ? { x: 0, y: 0, width: 1088, height: 480 } : widget.value === 'compact' && ![56, 84].includes(m.iw) ? { x: 258, y: 360, width: 420, height: 120 } : [56, 84].includes(m.iw) && m.y >= 360 ? { x: 286, y: 360, width: 504, height: 120 } : layout.map.safe;
+            m.z === -1000 ? { x: 0, y: 0, width: 1088, height: 480 } : widget.value === 'compact' && ![56, 84].includes(m.iw) ? { x: 258, y: 360, width: 420, height: 120 } : [56, 84].includes(m.iw) && m.y >= 360 ? { x: 286, y: 360, width: 504, height: 120 } : layout.map.safe;
         assert(m.x >= safe.x && m.y >= safe.y && m.x + m.w <= safe.x + safe.width && m.y + m.h <= safe.y + safe.height);
         assert(refs.size < 30);
         refs.set(++seq, m);
@@ -364,10 +364,9 @@ function render() {
     draw({});
     const total = calls.length, first = bytes;
     eq(total, Object.keys(blocks).length + 5 + 6 + 1 + 1); // background and idle flap
-    const bg = widget.detail.layers.get('background').ref;
-    const bgBox = refs.get(bg);
-    assert.deepStrictEqual([bgBox.x, bgBox.y, bgBox.w, bgBox.h, bgBox.opacity], [60, 10, 1020, 450, 0.35]);
-    assert(Array.from(refs.values()).every((m) => m === bgBox || m.z > bgBox.z));
+    const initialBox = refs.get(widget.detail.layers.get('background').ref);
+    assert.deepStrictEqual([initialBox.x, initialBox.y, initialBox.w, initialBox.h, initialBox.opacity], [354, 249, 380, 62, 0.9]);
+    assert(Array.from(refs.values()).every((m) => m === initialBox || m.z > initialBox.z));
     for (let i = 0; i < 1000; i++) draw({});
     eq(calls.length, total);
     eq(edits.length, 0);
@@ -410,11 +409,14 @@ function render() {
     delete prefs.clusterGearNumberY;
     draw({});
     console.log('PASS Auto/Paddle/Manual, warmed paddle-only transitions = 1 opacity edit, 0 uploads');
-    const uploads = calls.length;
     const applyBackground = (values) => {
         Object.assign(prefs, values);
         widget.reposition();
     };
+    applyBackground({ clusterBackgroundImage: 'V1' });
+    const bg = widget.detail.layers.get('background').ref;
+    const bgBox = refs.get(bg);
+    const uploads = calls.length;
     applyBackground({ clusterBackgroundEnabled: false });
     eq(bgBox.visible, false);
     for (const [x, y, w, h] of [[-200, -100, 544, 240], [200, 100, 1632, 720], [8, 3, 952, 420]]) {
@@ -432,10 +434,43 @@ function render() {
     }
     applyBackground({ clusterBackgroundOpacity: 0 });
     eq(bgBox.visible, false);
-    applyBackground(Object.fromEntries(app.settings.filter((s) => s.group === 'Background').map((s) => [s.key, s.default])));
+    applyBackground({ ...Object.fromEntries(app.settings.filter((s) => s.group === 'Background').map((s) => [s.key, s.default])), clusterBackgroundImage: 'V1' });
     eq(bgBox.visible, true);
     assert.deepStrictEqual([bgBox.x, bgBox.y, bgBox.w, bgBox.h, bgBox.opacity], [60, 10, 1020, 450, 0.35]);
     eq(calls.length, uploads);
+    // Switch while preserving both sets of user edits. One live background
+    // texture at a time, no foreground transfers or repeated uploads.
+    const layersBeforeSwitch = refs.size;
+    const currentBox = () => refs.get(widget.detail.layers.get('background').ref);
+    const bounds = () => {
+        const m = currentBox();
+        return [m.x, m.y, m.w, m.h, m.opacity];
+    };
+    applyBackground({ clusterBackgroundX: 64, clusterBackgroundY: 11, clusterBackgroundWidth: 952,
+        clusterBackgroundHeight: 420, clusterBackgroundOpacity: 75 });
+    applyBackground({ clusterBackgroundImage: 'V2' });
+    assert(!refs.has(bg));
+    eq(refs.size, layersBeforeSwitch);
+    assert.deepStrictEqual(bounds(), [354, 249, 380, 62, 0.9]);
+    eq(calls.length, uploads + 1);
+    eq(calls[uploads][3], 380 * 62 * 4);
+    applyBackground({ clusterBackgroundV2X: 357, clusterBackgroundV2Y: 300,
+        clusterBackgroundV2Width: 361, clusterBackgroundV2Height: 38, clusterBackgroundV2Opacity: 80 });
+    assert.deepStrictEqual(bounds(), [357, 300, 233, 38, 0.8]);
+    draw({});
+    eq(calls.length, uploads + 1);
+    applyBackground({ clusterBackgroundImage: 'V1' });
+    assert.deepStrictEqual(bounds(), [64, 11, 952, 420, 0.75]);
+    applyBackground({ clusterBackgroundEnabled: false, clusterBackgroundImage: 'V2' });
+    eq(currentBox().visible, false);
+    eq(calls.length, uploads + 2);
+    applyBackground({ clusterBackgroundEnabled: true });
+    assert.deepStrictEqual(bounds(), [357, 300, 233, 38, 0.8]);
+    eq(refs.size, layersBeforeSwitch);
+    applyBackground(Object.fromEntries(app.settings.filter(s => s.group === 'Background').map(s => [s.key, s.default])));
+    assert.deepStrictEqual(bounds(), [354, 249, 380, 62, 0.9]);
+    eq(calls.length, uploads + 3);
+    console.log('PASS MAP backgrounds V1/V2, independent position/size/opacity, one texture and no redundant uploads');
     const before = seq;
     // Drop all detail refs before entering compact mode.
     const image = cr.image;

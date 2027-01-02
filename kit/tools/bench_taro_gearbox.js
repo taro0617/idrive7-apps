@@ -147,18 +147,20 @@ function driveControls(sections, target) {
         row.dataset.setting = s.key;
         parent.appendChild(row);
     }
-    function settings(schema) {
+    function settings(schema, values = settingVals) {
         groups.clear();
         const visible = schema.filter((item) => !hiddenPositions.has(item.key) &&
             !/^clusterCamera.*Height$/.test(item.key));
         const panels = sections(visible, target === 'map' ? 'cluster' : 'hud');
         layoutSettings = panels.reduce((acc, p) => acc.concat(p.fields), []).filter((item) =>
             /^hudTbtLane[12](Fill|Ink)$/.test(item.key) ||
-            item.type === 'number' || item.key === 'clusterBackgroundEnabled' || item.group === 'Shift Light' || item.group === 'Speed Camera');
+            item.type === 'number' || item.group === 'Background' || item.group === 'Shift Light' || item.group === 'Speed Camera');
         reset.disabled = !layoutSettings.length;
         const rows = [];
         for (const section of panels) {
             for (const item of section.fields) {
+                if (item.when && item.when.clusterBackgroundImage &&
+                    item.when.clusterBackgroundImage !== (values.clusterBackgroundImage || 'V1')) continue;
                 const prefix = target === 'hud' ? '[H] ' : '[C] ';
                 const sub = (item.group || '').replace(/^TBT - /, '');
                 const submenu = section.title === '[H] TBT' && sub !== 'Display' ? prefix + sub : '';
@@ -314,7 +316,7 @@ function mapPage(html, target) {
         '<button type="button" id="taro-reset" disabled>Reset Layout Defaults</button></div><div id="sliders">')
         .replace('>Manual</button>', '>Manual (RPM slider)</button>')
         .replace("if (s.type === 'bool') {", "if (s.tbtRange || s.group === 'Gear X Offset' || ['hudBoxX', 'hudBoxY', 'hudBoxWidth', 'hudBoxHeight', 'clusterCameraPreviewDistance', 'clusterCameraX', 'clusterCameraY', 'hudCameraX', 'hudCameraY', 'hudDriveLogicX', 'hudDriveLogicY', 'hudGearX', 'hudGearY', 'hudX', 'hudY'].includes(s.key)) { ctl = taroFixtures.cameraInput(s, m.values); } else if (s.type === 'bool') {")
-        .replace('m.schema.forEach((s) => {', 'taroFixtures.settings(m.schema).forEach((s) => {')
+        .replace('m.schema.forEach((s) => {', 'taroFixtures.settings(m.schema, m.values || {}).forEach((s) => {')
         .replace('<span id="fps">', '<label class="chk"><input id="taro-grid" type="checkbox"> MAP Grid</label><span id="fps">')
         .replace('</button></div>\n      <div id="taro-fixtures">', '</button><button data-v="3">SPORT IND</button><button data-v="9">ECO IND</button></div>\n      <div id="taro-fixtures">')
         .replace(' MAP Grid</label>', ' [C] Grid</label>')
@@ -373,7 +375,7 @@ if (process.env.BENCH_TARGET !== 'panel' && entry && path.basename(entry) === 'r
         const keys = new Set(['clusterX', 'clusterY', 'clusterExhaustX', 'clusterExhaustY', 'clusterExhaustWidth']);
         const sets = Object.assign({}, opts.sets);
         for (const item of manifest.settings) {
-            if (keys.has(item.key) || item.group === 'Background') sets[item.key] = item.default;
+            if (keys.has(item.key)) sets[item.key] = item.default;
         }
         const hu = create(stage, Object.assign({}, opts, { sets }));
         const bench = fixture(hu);

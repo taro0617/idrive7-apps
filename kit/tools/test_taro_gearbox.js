@@ -86,6 +86,16 @@ async function benchNavigation() {
         };
         for (const key of Object.keys(laneDefaults)) savedLayout[key] = '#ffffff';
         for (const field of parked) savedLayout[field.key] = field.type === 'bool' ? !field.default : field.default + 1;
+        if (map) {
+            const fields = version => populate(spec.settings, { clusterBackgroundImage: version })
+                .filter(i => i.group === 'Background').map(i => i.key);
+            const common = ['clusterBackgroundEnabled', 'clusterBackgroundImage'];
+            const axes = ['X', 'Y', 'Width', 'Height', 'Opacity'];
+            for (const version of ['V1', 'V2']) {
+                const prefix = version === 'V2' ? 'clusterBackgroundV2' : 'clusterBackground';
+                assert.deepStrictEqual(Array.from(fields(version)), common.concat(axes.map(axis => prefix + axis)));
+            }
+        }
         populate(spec.settings);
         await fields['taro-reset'].onclick();
         for (const field of parked) assert(!(field.key in resets), field.key);

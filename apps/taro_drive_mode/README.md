@@ -1,4 +1,4 @@
-# M Drive 0.1.148
+# M Drive 0.1.162
 
 ## 앱 구동 팝업 확인
 
@@ -239,9 +239,20 @@ Shift Light 설정은 Bench 재시작 시에도 유지된다. 전용 기본값�
 
 ## MAP Background
 
-경로 안내 OFF 및 MAP Detail 활성 시 로컬 `assets/cluster/main/cluster_background.png`를 MAP overlay 최하단(z -1000)에 표시한다. 기어와 모드 등 전경은 -999다. 안내 중 배경을 해제한다. 기존 로컬 gear.pack에 RGBA8로 포함하며 공개 Store 패키지에서는 제외한다.
+M Drive → Settings → Cluster → Background Image 버튼을 누르면 V1과 V2가 전환된다. 기본값은 V2이다. Background ON/OFF는 공통이며 Center Widget 활성 시 경로 안내가 꺼져 있는 MAP 상세 화면 최하단(z -1000)에 배경을 표시한다. 운전 모드·기어 등 전경의 위치는 두 이미지에 공통이다.
 
-`./cluster_map_run.sh` → MAP Route Guidance OFF/ON으로 전환한다. Background Enabled 기본 ON, X 60(±200px 범위), Y 10(±100px 범위), Width 1020(544–1632), Height 460(240–720), Opacity 35%(0–100%, 5% 단위). 원본 비율을 유지하며 지정한 너비와 높이에 맞춰 작은 배율을 적용한다. Reset Layout Defaults로 복원한다.
+Developer Mode의 Cluster → Background와 MAP BENCH에는 선택한 프로필의 5개 값만 나온다. X/Y는 MAP 좌상단 기준이며, 원본 비율을 유지하고 Width/Height 상자에 맞춰 표시한다. Opacity 100%는 PNG 원본의 알파를 유지한다.
+
+| Background Image | 로컬 PNG (assets/cluster/main) | X / Y | Width × Height | Opacity |
+|---|---|---|---|---|
+| V1 | cluster_background.png | 60 / 10 | 1020 × 460 | 35% |
+| V2 | cluster_background_v3.png | 354 / 249 | 380 × 62 | 90% |
+
+V2의 Y는 MGU와 MAP BENCH에서 200~300px 범위를 1px씩 조정하며 기본값은 249px이다.
+
+V1은 기존 clusterBackgroundX/Y/Width/Height/Opacity를 사용한다. V2는 clusterBackgroundV2X/Y/Width/Height/Opacity에 독립적으로 저장한다. Cluster 설정 전체 초기화 또는 BENCH Reset Layout Defaults를 누르면 두 배경이 모두 기본값으로 돌아간다.
+
+로컬 gear.pack에 두 PNG와 계기판 배기 아이콘 exhaust.png를 RGBA8로 포함한다. 소유자 제공 원본은 Git 제외 대상이며 Store 스테이징은 기존 정책대로 배경을 포함하지 않는다. ./cluster_map_run.sh에서 Background Image를 바꾼 뒤 MAP Route Guidance 전환으로 숨김과 복원을 확인한다.
 
 ## Exhaust Flap · 0.1.61
 

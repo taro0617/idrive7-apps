@@ -1,0 +1,48 @@
+{
+  "id": "taro_passenger_seat",
+  "title": "Passenger Seat",
+  "version": "0.1.8",
+  "vendor": "taro",
+  "loggingId": "TPS1",
+  "description": "Front passenger seat adjustment and app memory slots 1 and 2.",
+  "iconGlyph": "PS",
+  "mguHmi": [
+    "ID7"
+  ],
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "list",
+      "title": "Passenger Seat",
+      "items": [
+        ["text", "TXT_STATUS", ""],
+        ["header", "HDR_ADJUST", "Gentleman"],
+        ["checkbox", "BTN_FWD", "Forward", {"preview": "taro_passenger_seat_forward.png"}],
+        ["checkbox", "BTN_BACK", "Back", {"preview": "taro_passenger_seat_back.png"}],
+        ["checkbox", "BTN_UP", "Up", {"preview": "taro_passenger_seat_up.png"}],
+        ["checkbox", "BTN_DOWN", "Down", {"preview": "taro_passenger_seat_down.png"}],
+        ["checkbox", "BTN_RFWD", "Backrest forward", {"preview": "taro_passenger_seat_backrest_forward.png"}],
+        ["checkbox", "BTN_RBACK", "Backrest back", {"preview": "taro_passenger_seat_backrest_back.png"}],
+        ["header", "HDR_MEM", "MEMORY"],
+        ["button", "BTN_MEM1", "Memory 1", {"preview": "taro_passenger_seat_memory_m1.png"}],
+        ["button", "BTN_MEM2", "Memory 2", {"preview": "taro_passenger_seat_memory_m2.png"}],
+        ["button", "BTN_MEMSAVE", "Save to memory", {"preview": "taro_passenger_seat_memory_save.png"}]
+      ]
+    }
+  ],
+  "settings": []
+}

@@ -1,0 +1,39 @@
+{
+  "id": "taro_m_drive_setup",
+  "title": "M Setup",
+  "vendor": "taro",
+  "version": "0.1.1",
+  "loggingId": "TMDS",
+  "description": "Manual drive mode, Sport Individual and Drivelogic tests with vehicle feedback.",
+  "iconGlyph": "MS",
+  "mguHmi": [
+    "ID7"
+  ],
+  "signals": {
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "statusFESVehicleDynamicSwitchHMI": "rs",
+      "statusFESDriveStrategy": "rs",
+      "statusFESDriveDynamics": "rs",
+      "fesVehicleDynamicSwitchHMI": "w",
+      "fesDriveStrategy": "w",
+      "fesDriveDynamics": "w"
+    },
+    "de.bmw.infotainment.misc.MDrive": {
+      "dataDisplayGearbox": "s",
+      "controlDisplayMSystemsMDrive": "rs",
+      "operationMSystemsMDrive": "w"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "statusGearboxDrive": "s"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "M Setup",
+      "buttons": []
+    }
+  ],
+  "settings": []
+}

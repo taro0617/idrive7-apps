@@ -114,7 +114,7 @@ async function test() {
         app.emit('visible', page.name, false);
     }
     assert.strictEqual(images.length, 5);
-    assert.strictEqual(countRows, 39);
+    assert.strictEqual(countRows, 40);
     assert.strictEqual(requests, 0);
     ui.open('ROOT');
     comp('MD_SHIFT').emit('action', { subType: 'scroll' });
@@ -212,6 +212,6 @@ async function test() {
     app.emit('shutdown');
     comp('FLAP_OPEN').emit('action');
     assert.strictEqual(requests, 2);
-    console.log('PASS ID7 menu, ROOT + six submenus, 39 rows / shared right preview, no dropdown, settings, navigation, disabled controls, shutdown');
+    console.log('PASS ID7 menu, ROOT + six submenus, 40 rows / shared right preview, no dropdown, settings, navigation, disabled controls, shutdown');
 }
 test().catch(e => { console.error(e); process.exitCode = 1; });

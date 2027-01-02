@@ -8,6 +8,8 @@ const marker = '_taroOrigins1';
 const validPixel = (n) => Number.isSafeInteger(n) && Math.abs(n) <= 100000;
 
 function adjustable(item) {
+    // The V2 strip uses the full fixed range, independent of its saved position.
+    if (item.key === 'clusterBackgroundV2Y') return false;
     return item.type === 'number' && /^(cluster|hud).*?[XY]$/.test(item.key) &&
         item.key !== 'clusterX' && item.key !== 'clusterY' && item.group !== 'HUD Box' && !item.key.startsWith('hudTbt');
 }

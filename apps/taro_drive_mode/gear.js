@@ -57,7 +57,7 @@ function sprites(hudOnly) {
         images[key] = image;
         // Include the automatic digit's soft edge before applying 50% opacity.
         const threshold = key.indexOf('auto') === 0 ? 64 : 128;
-        if (key !== 'bar' && key !== 'background' && key.indexOf('shift_light_') !== 0) image.ink = alphaBounds(rgba, image.iw, image.ih, threshold);
+        if (key !== 'bar' && key !== 'background' && key !== 'background_v2' && key.indexOf('shift_light_') !== 0) image.ink = alphaBounds(rgba, image.iw, image.ih, threshold);
     });
     for (const key of hudOnly ? hudKeys : letters) common[key] = images[key];
     return hudOnly ? common : images;

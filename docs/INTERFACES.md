@@ -644,3 +644,46 @@ CATALOG_CONFIRMED · 로컬 HU 정의와 앱의 읽기 권한 대조. 차량에�
 | CID2 | de.bmw.infotainment.hmi.hmicontext2.HMIContext2 | 1 | currentGraphicalContext (rs) |
 
 [참고 앱의 호출 경로](AUTO_DRIVE_MODE_AND_BUTTONS.md) · [실차 수집 절차](../apps/taro_drive_mode/USB_DEBUG.md#button-probe)
+
+## TARO Passenger Seat · 0.1.0 (최초 구현)
+
+[앱 선언](../apps/taro_passenger_seat/app.json) · [요청/응답](../apps/taro_passenger_seat/seat.js) · [Gentleman 2.1.0 분석](EXHAUST_FLAP_AND_GENTLEMAN.md)
+
+- CATALOG_CONFIRMED · 로컬 someip-interfaces.json: Vehicle2 46361 v1.3 인스턴스 1, statusCarSpeed2 getter 8 / notifier 32776 (group 1, 3), Kit parked.watch 사용. 유효 raw × 0.015625 km/h, 65535 무효.
+- CATALOG_CONFIRMED · InternalTasu 63654 v1.2 인스턴스 SystemFunctionsInternalTasuInst1 (128), sendTasuRequest method 1, sendTasuResponse event 32769 (group 1). Kit Diag의 응답 ECU·서비스·에코 검사 사용.
+- REFERENCE_CONFIRMED · 조수석 ECU 동작·카운트·세션 해석은 위 분석 §G와 같은 패키지 경로에 근거한다. 실측 거리로 환산하지 않는다. 상태 조회와 구동·정지 응답은 구분한다.
+- UNVERIFIED · TARO 빌드의 실제 HU 권한, 축별 방향·정지, 메모리 재현성과 종료 시 동작. 원본 조수석 앱의 사용자 실차 확인과 별도로 관리한다.
+
+### taro_passenger_seat 0.1.1 · 순정 조수석 버튼
+
+- 로컬 someip-interfaces.json 카탈로그 기준 de.bmw.infotainment.misc.ComfortFunctionIuK, 46354 v1.1 인스턴스 1. 버튼별로 statusMemoryModePS getter 16을 읽는다. statusModeMemoryStoreupPS가 NICHT_AKTIV(0)일 때만 진행하며 AKTIV(1)·유효하지 않음(3)·미수신·거부는 중단한다.
+- seatAdjustmentPS setter 29, ControlSeatAdjustmentPSWrapper. 앞 조수석 BFS와 HMI 요청자를 지정한다. operationFunctionMemoryButtonPSS의 1 또는 2 누름 뒤 동작 없음으로 해제한다. storeEventMemoryPSS와 나머지 조절·리셋·수면 항목 모두 KEINE_AKTION. 세션별 proxy를 공유한다. 전송 실패 시 번호 누름 재시도 없이 해제만 시도한다.
+- MOCK_CONFIRMED: 동일 번호 재입력, 전송 직렬화, 저장 대기/미수신 차단, 쓰기 실패 후 해제, 로컬 좌석 메모리 파일 미사용. getter와 setter 간 물리 버튼 상태 변경은 원자적으로 막을 수 없다.
+- UNVERIFIED: 대상 HU의 권한·서비스 가용성, 버튼 처리 주기, 이동 개시·정지 및 원래 저장 위치 보존. MemoryStatus.ABBRUCH_MEMORY는 상태값이고 별도 서비스의 stopSeatOperation은 요청 ID가 필요하다. 이 경로에는 해당 요청 ID가 없다.
+
+### taro_passenger_seat 0.1.4 · 앱 위치 복원
+
+순정 메모리 버튼 인터페이스를 제거했다. 기존 조수석 위치 조회 및 수동 조정·정지를 재사용한다. 복원 조건은 VehicleInformation 인스턴스 1 statusGearboxDrive.statusActualStageDrive P(1) 이벤트와 Vehicle2 인스턴스 1 statusCarSpeed2.speedVehicleCentreOfGravity 원시값 0(4초 미만)이다. 두 서비스가 모두 사용 가능해야 한다. P는 변경 알림 전용이며 시작 후 미수신 시 복원을 차단한다. 모의 위치 저장·복원 확인, 실차 수신과 기계 동작 미검증.
+
+### taro_passenger_seat 0.1.5 · 조수석 메모리
+
+VehicleInformation 구독과 별도 P·속도 0 조건을 제거했다. 수동 조절과 메모리 모두 Kit parked.watch의 moving()을 공유한다. 속도 미수신 시에도 입력이 가능하다.
+
+## taro_m_drive_setup
+
+대상 HU 카탈로그 대조(CATALOG_CONFIRMED). 아래 서비스는 인스턴스 1이다. 요청 응답과 실차 상태 통지는 별도다.
+
+| 서비스 | 상태 필드 · getter / notifier (그룹) | 변경 필드 · setter |
+|---|---|---|
+| de.bmw.infotainment.drivingexcitement.FES · 46349 v1.3 | statusFESVehicleDynamicSwitchHMI · 37 / 32805 (1) | fesVehicleDynamicSwitchHMI · 293 |
+| FES | statusFESDriveStrategy · 35 / 32803 (1) | fesDriveStrategy · 291 |
+| FES | statusFESDriveDynamics · 34 / 32802 (1) | fesDriveDynamics · 290 |
+| de.bmw.infotainment.misc.MDrive · 46367 v1.3 | controlDisplayMSystemsMDrive · 20 / 32791 (1) | operationMSystemsMDrive · 19 |
+| MDrive | dataDisplayGearbox · 알림 전용 32785 (1) | 없음 |
+| de.bmw.infrastructure.VehicleInformation · 5430 v1.0 | statusGearboxDrive · 알림 전용 32776 (8) | 없음 |
+
+- REFERENCE_CONFIRMED · Auto Drive Mode 기본판의 수동 모드 요청과 동일한 HMI 구조체. operationTargetModeDrivingExperience에 ECO PRO/Individual 7·9, Comfort 4, Sport/Plus/Individual 1·2·3에 해당하는 기호를 보낸다. actualValueModeDrivingExperience를 확인한다. 초기화 0과 미설정 63은 선택값으로 쓰지 않는다.
+- CATALOG_CONFIRMED · Sport Individual 상태 statusSportClusterGroupEngineDrivingExperience 1/2/3, statusSportClusterGroupHandlingDrivingExperience 1/2, statusSportClusterGroupVerticalDynamicsDrivingExperience 1/2. 각각 operationSportClusterGroupEngineDrivingExperience, operationSportClusterGroupHandlingDrivingExperience, operationSportClusterGroupVerticalDynamicsDrivingExperience만 바꾼다. 다른 FES 멤버는 카탈로그 초기값(미채움/무효)을 사용한다. 이 값의 실제 HU 무시 여부는 UNVERIFIED다.
+- CATALOG_CONFIRMED · operationMSystemsDLMDrive 단계 1/2/3의 전송값은 1/2/4다. 나머지 멤버는 무조작·무변경 또는 주행 프로그램 미채움이다. displayDriveLogicGearbox 1/2/3은 계기판 표시값이다. controlDisplayMSystemsDLMDrive는 1/2/4 및 비활성 9/10/12로 따로 해석한다. statusActualStageDrive=D(4)와 displayProgramGearbox=0/1/2의 조합으로 D/S/M을 구분한다. 단독 0은 D의 증거가 아니다. 프리셋 쓰기 권한은 선언하지 않는다.
+- MOCK_CONFIRMED · 모드 6건의 요청 구조가 기본판과 일치한다. 서비스별 프록시 하나, 조회 3초, 변경 4초. 기동·재연결과 수동 Refresh로만 조회한다. 서비스 연결 종료 시 표본을 폐기하고 지연된 조회 응답보다 최신 알림을 우선한다.
+- UNVERIFIED · 실제 권한, 옵션별 지원 여부, 나머지 필드 보존, D/S 단계 반영과 변속 특성. 이벤트 전용 필드는 구독 성공 후에도 알림이 올 때까지 미수신이다.

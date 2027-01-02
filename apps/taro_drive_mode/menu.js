@@ -159,7 +159,7 @@ module.exports = function menu(ctx, drive) {
         });
         const move = sheet.move;
         sheet.move = function (delta) {
-            const fine = this.open && (adjustable(this.open) || this.open.group === '[H] Box (P)' || this.open.group === '[C] Gear X Offset' ||
+            const fine = this.open && (adjustable(this.open) || this.open.key === 'clusterBackgroundV2Y' || this.open.group === '[H] Box (P)' || this.open.group === '[C] Gear X Offset' ||
                 /^(?:clusterCamera|hud(?:Camera|DriveLogic|Gear)?)[XY]$/.test(this.open.key));
             return move.call(this, fine ? Math.sign(delta) : delta);
         };

@@ -13,6 +13,7 @@ module.exports = function nativeMenu(ctx, drive) {
         switch (name) {
         case 'FLAP_OPEN':
         case 'FLAP_AUTO': return get('exhaustEnabled');
+        case 'MAP_BACKGROUND_IMAGE':
         case 'MAP_BACKGROUND': return get('clusterDetail');
         case 'MAP_AUTO': return get('clusterIcon');
         case 'H_COMFORT': return get('hudModeEnabled');

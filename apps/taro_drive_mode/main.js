@@ -679,7 +679,7 @@ function background(ctx) {
             if (key === 'clusterShiftInterval' && hud.frame === 'flash') hud.present();
             return sync();
         }
-        if (key === 'clusterBackgroundEnabled') return panel.reposition();
+        if (key === 'clusterBackgroundEnabled' || key === 'clusterBackgroundImage') return panel.reposition();
         const moveMode = modeOffsets.indexOf(key) >= 0;
         if (!moveMode && !['clusterX', 'clusterY', 'hudX', 'hudY'].includes(key)) return;
         const accepted = coordinate(settings, key);

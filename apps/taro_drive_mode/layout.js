@@ -15,7 +15,9 @@ const modeTuning = ['clusterIconTextGap', 'clusterCompactTextX', 'clusterCompact
     'clusterCompactBlockX', 'clusterCompactBlockY', 'clusterBlockOverlap', 'clusterBlockWidth'];
 const modeOffsets = modeTuning.concat(['clusterGearNumberOffsetX', 'clusterGearModeOffsetX', 'clusterLogicOffsetX',
     'clusterBackgroundX', 'clusterBackgroundY', 'clusterBackgroundWidth',
-    'clusterBackgroundHeight', 'clusterBackgroundOpacity', 'clusterExhaustX', 'clusterExhaustY', 'clusterExhaustWidth',
+    'clusterBackgroundHeight', 'clusterBackgroundOpacity',
+    'clusterBackgroundV2X', 'clusterBackgroundV2Y', 'clusterBackgroundV2Width',
+    'clusterBackgroundV2Height', 'clusterBackgroundV2Opacity', 'clusterExhaustX', 'clusterExhaustY', 'clusterExhaustWidth',
     'clusterCompactModeX', 'clusterCompactModeY']);
 
 function coordinate(settings, key) {
